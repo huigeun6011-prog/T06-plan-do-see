@@ -1,0 +1,50 @@
+import { describe, expect, it } from "vitest";
+import { bar, characterColors, cubeSections, inner, pct, remainingMinutes, ringOffset, RING_C, ticks } from "../lib/ui/summary-chart";
+import type { WeekSummary } from "../lib/week-summary";
+
+describe("bars", () => {
+  it("scales and keeps a minimum for non-zero values", () => {
+    expect(bar(2.5, 5)).toEqual({ width: "50%", minWidth: 14 });
+    expect(bar(0, 5)).toEqual({ width: "0%", minWidth: 0 });
+    expect(bar(9, 5).width).toBe("100%");
+    expect(bar(1, 0).width).toBe("0%");
+    expect(inner(0, 10)).toEqual({ width: "0%", minWidth: 0 });
+    expect(inner(5, 10).width).toBe("50%");
+  });
+  it("ticks", () => {
+    expect(ticks(30)).toEqual([0, 15, 30]);
+    expect(ticks(30, true)).toEqual([30, 15, 0]);
+  });
+});
+
+describe("ring", () => {
+  it("offset", () => {
+    expect(ringOffset(0)).toBeCloseTo(RING_C);
+    expect(ringOffset(1)).toBe(0);
+    expect(pct(1, 4)).toBe(0.25);
+    expect(pct(1, 0)).toBe(0);
+  });
+  it("remaining minutes never negative", () => expect(remainingMinutes({ totalMinutes: 10, doneMinutes: 12 })).toBe(0));
+});
+
+describe("cube sections", () => {
+  it("divider only between non-empty sections", () => {
+    expect(cubeSections({ gold: 0, silver: 0, bronze: 5 }).map((s) => s.divider)).toEqual([false, false, false]);
+    expect(cubeSections({ gold: 1, silver: 0, bronze: 3 }).map((s) => s.divider)).toEqual([false, false, true]);
+    expect(cubeSections({ gold: 1, silver: 1, bronze: 2 })[2].width).toBe("50%");
+  });
+});
+
+it("character colors: own color else pastel by position", () => {
+  const z = { gold: 0, silver: 0, bronze: 0 };
+  const t = { confirmedMeso: 0, earnedMeso: 0, confirmedCubes: z, earnedCubes: z, totalMinutes: 0, doneMinutes: 0, items: 0, doneItems: 0 };
+  const per = { period: "w" as const, characters: [
+    { ...t, characterId: "a", name: "a", kind: "char" as const, color: null },
+    { ...t, characterId: "b", name: "b", kind: "char" as const, color: "#123456" },
+    { ...t, characterId: "c", name: "계정", kind: "char" as const, color: null }],
+    totals: t, scales: { mesoOk: 5, cubes: 50, minutes: 30 }, overLimit: false, cutEntryIds: [] };
+  const m = characterColors({ weekly: per, monthly: per } as WeekSummary);
+  expect(m.get("a")).toBe("#b5e0c8");
+  expect(m.get("b")).toBe("#123456");
+  expect(m.get("c")).toBe("#bcd6f4");
+});

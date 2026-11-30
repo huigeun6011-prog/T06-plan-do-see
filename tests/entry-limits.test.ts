@@ -14,7 +14,7 @@ const limit = { field: "boss_limit", message: `보스는 캐릭터당 최대 ${m
 const remaining = (slots: number) => ({
   field: "boss_limit", message: `보스는 캐릭터당 최대 ${max}개입니다 (남은 칸 ${slots}).`,
 });
-const account = { field: "kind", message: "계정 단위에는 미션만 등록할 수 있습니다." };
+const missingOwner = { field: "character_id", message: "캐릭터를 선택하세요." };
 
 it.each([
   [[], "boss"], [["mission", "boss"], "boss"], [["mission"], "mission"],
@@ -74,26 +74,26 @@ describe("registration limits", () => {
     await expect(createEntry(sql, { ...base, title: "Extra", character_id: character.id })).rejects.toMatchObject(limit);
   });
 
-  it("requires missions at account level on creation, batch commit and edits", async () => {
+  it("requires a character on creation, batch commit and edits for either kind", async () => {
     await expect(createEntry(sql, base)).rejects.toBeInstanceOf(ValidationError);
-    await expect(createEntry(sql, { ...base, period_kind: "monthly", tags: ["unknown"] })).rejects.toMatchObject(account);
-    await expect(commitEntryLines(sql, paste(null, 2, "Account boss"), now)).rejects.toMatchObject(account);
+    await expect(createEntry(sql, { ...base, period_kind: "monthly", tags: ["unknown"] })).rejects.toMatchObject(missingOwner);
+    await expect(commitEntryLines(sql, paste(null, 2, "Ownerless boss"), now)).rejects.toMatchObject(missingOwner);
     const character = await createCharacter(sql, "First");
     const boss = await createEntry(sql, { ...base, character_id: character.id });
-    await expect(editEntry(sql, boss.root_id, boss.id, { ...base, character_id: null })).rejects.toMatchObject(account);
+    await expect(editEntry(sql, boss.root_id, boss.id, { ...base, character_id: null })).rejects.toMatchObject(missingOwner);
     await expect(getEntryHistory(sql, boss.root_id)).resolves.toEqual([boss]);
-    const mission = await createEntry(sql, { ...base, tags: ["mission"] });
-    expect(mission.character_id).toBeNull();
-    await expect(editEntry(sql, mission.root_id, mission.id, base)).rejects.toMatchObject(account);
-    await expect(commitEntryLines(sql, paste(null, 1, "Account mission", "mission"), now))
-      .resolves.toMatchObject({ entries: [{ character_id: null, tags: ["mission"] }] });
+    const mission = await createEntry(sql, { ...base, title: "Mission", tags: ["mission"], character_id: character.id });
+    expect(mission.character_id).toBe(character.id);
+    await expect(editEntry(sql, mission.root_id, mission.id, base)).rejects.toMatchObject(missingOwner);
+    await expect(commitEntryLines(sql, paste(null, 1, "Ownerless mission", "mission"), now))
+      .rejects.toMatchObject(missingOwner);
   });
 
   it("rejects an oversized mixed batch in full, reports remaining slots and accepts an exact fit", async () => {
     const character = await createCharacter(sql, "First");
     const before = await seed(character.id, max - 2);
     const tooMany = paste(character.id, 3, "Too many");
-    const rows = [...tooMany, { ...paste(null, 1, "Account mission", "mission")[0], line: 4 }];
+    const rows = [...tooMany, { ...paste(character.id, 1, "Mission", "mission")[0], line: 4 }];
     await expect(checkBossSlots(sql, bossSlotRequests(rows.map(({ input }) => input))))
       .rejects.toMatchObject(remaining(2));
     await expect(commitEntryLines(sql, rows, now)).rejects.toMatchObject(remaining(2));

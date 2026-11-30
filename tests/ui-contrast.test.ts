@@ -49,7 +49,21 @@ describe("contrast", () => {
       const s = hex(t[surface], surface);
       expect(contrast(hex(t["--fg"], "--fg"), s)).toBeGreaterThanOrEqual(7);
       expect(contrast(hex(t["--dim"], "--dim"), s)).toBeGreaterThanOrEqual(4.5);
-      expect(contrast(hex(t["--done"], "--done"), s)).toBeGreaterThanOrEqual(3);
     });
+
+    it.each([["--donefg", "--done"], ["--donefgM", "--doneM"]])("%s on %s", (fg, bg) => {
+      expect(contrast(hex(t[fg], fg), hex(t[bg], bg))).toBeGreaterThanOrEqual(4.5);
+    });
+  });
+});
+
+describe("filled buttons", () => {
+  const week = readFileSync("app/week/week.css", "utf8");
+  // `.pd button { color: inherit }` has specificity 0,1,1: the filled variants must beat it.
+  it("the apply button label is readable (rule beats .pd button)", () => {
+    expect(week).toMatch(/\.pd \.pd-primary \{[^}]*background: var\(--fg\);[^}]*color: var\(--bg\)/);
+  });
+  it.each(["--fg"])("%s on --bg is readable in both themes", (fg) => {
+    for (const t of [light, dark]) expect(contrast(hex(t[fg], fg), hex(t["--bg"], "--bg"))).toBeGreaterThanOrEqual(7);
   });
 });

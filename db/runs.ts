@@ -24,6 +24,7 @@ export type Run = Omit<RunRow, "started_at" | "ended_at" | "created_at"> & {
 };
 export type CompletionResult = { run: Run; todo: TodoState } | { alreadyDone: true };
 export type TodoRunMode = "plain" | "cumulative";
+export const LOCKED_RUN_MESSAGE = "이전 날짜의 기록은 수정할 수 없습니다.";
 
 const RUN_MODE_SQL = `
   CASE current_setting('pds.run_target_count', true)
@@ -36,7 +37,11 @@ const RUN_MODE_SQL = `
 function lockTodoRunTarget(tx: NeonQueryFunctionInTransaction<false, false>, id: string) {
   return tx`
     SELECT set_config('pds.run_target_count', COALESCE((
-      SELECT target_count::text FROM todo WHERE id = ${id} AND use_yn = 'Y' FOR UPDATE
+      SELECT target_count::text FROM todo WHERE id = ${id} AND use_yn = 'Y'
+        AND (character_id IS NULL OR EXISTS (
+          SELECT 1 FROM game_character c WHERE c.id = todo.character_id AND c.use_yn = 'Y'
+        ))
+      FOR UPDATE
     ), ''), true) AS target_count
   `;
 }
@@ -72,6 +77,11 @@ export async function completeTodo(
           ${details.actual_minutes}, ${details.started_at}, ${details.ended_at}
         WHERE current_setting('pds.run_target_count', true) <> ''
           AND (${mode ?? null}::text IS NULL OR ${tx.unsafe(RUN_MODE_SQL)} = ${mode ?? null})
+          AND (${mode ?? null}::text IS DISTINCT FROM 'cumulative' OR COALESCE(${details.units}::int, 1) <= (
+            SELECT NULLIF(current_setting('pds.run_target_count', true), '')::int - COALESCE(sum(units), 0)
+            FROM run_record
+            WHERE todo_id = ${id} AND run_date < ${runDate} AND use_yn = 'Y' AND done
+          ))
           AND (current_setting('pds.run_target_count', true) <> '1' OR (
             COALESCE(${details.units}::int, 1) = 1 AND NOT EXISTS (
               SELECT 1 FROM run_record
@@ -91,6 +101,9 @@ export async function completeTodo(
     if (target.target_count === "1" && details.units !== null && details.units !== 1) {
       throw new ValidationError("units", "Use one unit for this todo.");
     }
+    if (!run && mode === "cumulative") {
+      throw new ValidationError("units", "이전 날짜의 기록을 포함해 목표 횟수를 넘길 수 없습니다.");
+    }
     if (!run) return { alreadyDone: true };
     return { run: serializeRun(run as RunRow), todo: serializeTodo(todo as TodoStateRow) };
   } catch (error) {
@@ -101,23 +114,26 @@ export async function completeTodo(
   }
 }
 
-async function uncompleteWithMode(sql: SqlClient, id: string, day: string | null, mode: TodoRunMode): Promise<boolean> {
-  const [[target], rows] = await sql.transaction((tx) => [
+async function uncompleteWithMode(sql: SqlClient, id: string, day: string, mode: TodoRunMode): Promise<boolean> {
+  const [[target], [result]] = await sql.transaction((tx) => [
     lockTodoRunTarget(tx, id),
     tx`
-      UPDATE run_record SET done = false
-      WHERE todo_id = ${id} AND use_yn = 'Y' AND done
-        AND (${day}::date IS NULL OR run_date = ${day})
-        AND ${tx.unsafe(RUN_MODE_SQL)} = ${mode}
-      RETURNING id
+      WITH updated AS (
+        UPDATE run_record SET done = false
+        WHERE todo_id = ${id} AND use_yn = 'Y' AND done AND run_date = ${day}
+          AND ${tx.unsafe(RUN_MODE_SQL)} = ${mode}
+        RETURNING id
+      )
+      SELECT EXISTS (SELECT 1 FROM updated) AS changed,
+        (${mode} = 'plain' AND EXISTS (
+          SELECT 1 FROM run_record
+          WHERE todo_id = ${id} AND run_date < ${day} AND use_yn = 'Y' AND done
+        )) AS locked
     `,
   ], { isolationLevel: "ReadCommitted" });
   checkRunMode(target.target_count, mode);
-  return rows.length > 0;
-}
-
-export async function uncompletePlainTodo(sql: SqlClient, todoId: string): Promise<boolean> {
-  return uncompleteWithMode(sql, validateId(todoId, "todo_id"), null, "plain");
+  if (!result.changed && result.locked) throw new ValidationError("run_date", LOCKED_RUN_MESSAGE);
+  return result.changed === true;
 }
 
 export async function uncompleteTodo(sql: SqlClient, todoId: string, runDate: string, mode?: TodoRunMode): Promise<boolean> {
@@ -133,14 +149,19 @@ export async function uncompleteTodo(sql: SqlClient, todoId: string, runDate: st
 }
 
 export async function setRunMinutes(
-  sql: SqlClient, todoId: string, runDate: string, minutes: number | null,
+  sql: SqlClient, todoId: string, runDate: string, minutes: number | null, now?: Date,
 ): Promise<Run | null> {
   const id = validateId(todoId, "todo_id");
   const day = validateRunDate(runDate);
   const actualMinutes = validateRunMinutes(minutes);
+  if (now && day < todaySeoul(now)) throw new ValidationError("run_date", LOCKED_RUN_MESSAGE);
   const [row] = await sql`
     UPDATE run_record SET actual_minutes = ${actualMinutes}
     WHERE todo_id = ${id} AND run_date = ${day} AND use_yn = 'Y'
+      AND (${now === undefined} OR EXISTS (
+        SELECT 1 FROM todo t LEFT JOIN game_character c ON c.id = t.character_id
+        WHERE t.id = run_record.todo_id AND t.use_yn = 'Y' AND (t.character_id IS NULL OR c.use_yn = 'Y')
+      ))
     RETURNING id, todo_id, run_date::text, units, actual_minutes, started_at, ended_at, done, use_yn, created_at
   ` as RunRow[];
   return row ? serializeRun(row) : null;

@@ -15,7 +15,8 @@
   },
   "enums": {
     "period_kind": ["weekly", "monthly", "event"],
-    "use_yn": ["Y", "N"]
+    "use_yn": ["Y", "N"],
+    "character_color": ["#b5e0c8", "#f6bfcb", "#bcd6f4", "#f7df9c", "#d3c6f2", "#f8c9b0", "#b3e2e0", "#eec1e0", "#d5e6a8", "#c5cbea"]
   },
   "tables": {
     "game_character": {
@@ -24,13 +25,15 @@
         "id": { "type": "bigint", "nullable": false, "default": "GENERATED ALWAYS AS IDENTITY" },
         "name": { "type": "text", "nullable": false, "default": null },
         "sort_order": { "type": "integer", "nullable": false, "default": "0" },
-        "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" }
+        "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" },
+        "color": { "type": "text", "nullable": true, "default": null },
+        "use_yn": { "type": "character(1)", "nullable": false, "default": "'Y'" }
       },
       "primary_key": ["id"],
       "unique_indexes": [
-        { "name": "game_character_name_key", "columns": ["name"], "where": null }
+        { "name": "game_character_one_active_name", "columns": ["name"], "where": "use_yn = 'Y'" }
       ],
-      "checks": ["Name is nonempty."]
+      "checks": ["Name is nonempty.", "Color is NULL or one of enums.character_color.", "Use flag is Y or N."]
     },
     "entry": {
       "kind": "table",
@@ -40,7 +43,7 @@
         "character_id": { "type": "bigint", "nullable": true, "default": null },
         "title": { "type": "text", "nullable": false, "default": null },
         "period_kind": { "type": "text", "nullable": false, "default": null },
-        "clear_minutes": { "type": "integer", "nullable": false, "default": null },
+        "clear_minutes": { "type": "integer", "nullable": true, "default": null },
         "reward_meso": { "type": "bigint", "nullable": false, "default": "0" },
         "party_size": { "type": "integer", "nullable": false, "default": "1" },
         "doping": { "type": "text", "nullable": false, "default": "'base'" },
@@ -59,7 +62,7 @@
       "checks": [
         "Title is nonempty.",
         "Period kind is weekly or monthly.",
-        "Clear minutes, party size and target count are at least 1.",
+        "Clear minutes are null or at least 1. Party size and target count are at least 1.",
         "Reward meso is nonnegative.",
         "Use flag is Y or N."
       ]
@@ -99,6 +102,7 @@
         "id": { "type": "bigint", "nullable": false, "default": "GENERATED ALWAYS AS IDENTITY" },
         "plan_id": { "type": "bigint", "nullable": false, "default": null },
         "entry_id": { "type": "bigint", "nullable": true, "default": null },
+        "entry_version_id": { "type": "bigint", "nullable": true, "default": null },
         "source_plan_id": { "type": "bigint", "nullable": true, "default": null },
         "title": { "type": "text", "nullable": false, "default": null },
         "note": { "type": "text", "nullable": false, "default": "''" },
@@ -106,7 +110,7 @@
         "due_at": { "type": "timestamp with time zone", "nullable": false, "default": null },
         "priority": { "type": "smallint", "nullable": false, "default": "2" },
         "tags": { "type": "text[]", "nullable": false, "default": "'{}'" },
-        "expected_minutes": { "type": "integer", "nullable": false, "default": "0" },
+        "expected_minutes": { "type": "integer", "nullable": true, "default": "0" },
         "target_count": { "type": "integer", "nullable": false, "default": "1" },
         "miss_reason": { "type": "text", "nullable": true, "default": null },
         "use_yn": { "type": "character(1)", "nullable": false, "default": "'Y'" },
@@ -120,7 +124,7 @@
       "checks": [
         "Title is nonempty.",
         "Priority is 1 through 3.",
-        "Expected minutes are nonnegative and target count is at least 1.",
+        "Expected minutes are null or nonnegative and target count is at least 1.",
         "Miss reason is null or nonempty and at most 200 characters.",
         "Use flag is Y or N."
       ]
@@ -171,7 +175,8 @@
         "done_n": { "type": "integer", "nullable": true, "default": null },
         "actual_minutes": { "type": "integer", "nullable": true, "default": null },
         "blocked": { "type": "boolean", "nullable": true, "default": null },
-        "is_done": { "type": "boolean", "nullable": true, "default": null }
+        "is_done": { "type": "boolean", "nullable": true, "default": null },
+        "entry_version_id": { "type": "bigint", "nullable": true, "default": null }
       },
       "primary_key": [],
       "unique_indexes": [],
@@ -181,12 +186,13 @@
   },
   "relations": [
     { "from": "entry.root_id", "to": "entry.id", "kind": "foreign_key", "note": "First version ID." },
-    { "from": "entry.character_id", "to": "game_character.id", "kind": "foreign_key", "note": "NULL is account-level." },
+    { "from": "entry.character_id", "to": "game_character.id", "kind": "foreign_key", "note": "The server requires an owner for new registrations." },
     { "from": "plan.root_id", "to": "plan.id", "kind": "foreign_key", "note": "First version ID." },
     { "from": "todo.plan_id", "to": "plan.id", "kind": "foreign_key", "note": "Holds the plan ROOT ID." },
     { "from": "todo.entry_id", "to": "entry.id", "kind": "foreign_key", "note": "Holds the registration ROOT ID. NULL is hand-made." },
+    { "from": "todo.entry_version_id", "to": "entry.id", "kind": "foreign_key", "note": "Registration version used for the todo snapshot, when recorded." },
     { "from": "todo.source_plan_id", "to": "plan.id", "kind": "foreign_key", "note": "Source plan ROOT ID for an improvement." },
-    { "from": "todo.character_id", "to": "game_character.id", "kind": "foreign_key", "note": "NULL is account-level." },
+    { "from": "todo.character_id", "to": "game_character.id", "kind": "foreign_key", "note": "Generated todos inherit the registration owner." },
     { "from": "run_record.todo_id", "to": "todo.id", "kind": "foreign_key" },
     { "from": "todo_state", "to": "todo", "kind": "view_source" },
     { "from": "todo_state.id", "to": "run_record.todo_id", "kind": "view_aggregate" }

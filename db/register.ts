@@ -16,15 +16,17 @@ export type CommitEntryLinesResult = { entries: Entry[]; conflictingLines: numbe
 
 export async function loadRegistration(sql: SqlClient): Promise<RegistrationData> {
   const [characters, entries] = await Promise.all([listCharacters(sql), listEntries(sql)]);
-  const grouped = new Map<string | null, RegistrationEntry[]>();
+  const grouped = new Map<string, RegistrationEntry[]>();
   for (const entry of entries) {
+    if (entry.character_id === null) continue;
     const group = grouped.get(entry.character_id) ?? [];
     group.push({ ...entry, version_id: entry.id });
     grouped.set(entry.character_id, group);
   }
   return {
     characters: characters.map((character) => ({ character, entries: grouped.get(character.id) ?? [] })),
-    account: { character: null, entries: grouped.get(null) ?? [] },
+    // The legacy /register screen still expects this empty slot until edit mode replaces it.
+    account: { character: null, entries: [] },
   };
 }
 
@@ -42,18 +44,64 @@ export async function reorderEntries(sql: SqlClient, orderedRootIds: string[]): 
     UPDATE entry e SET sort_order = (ordered.position - 1)::int
     FROM unnest(${ids}::bigint[]) WITH ORDINALITY AS ordered(id, position)
     WHERE e.root_id = ordered.id AND e.use_yn = 'Y' AND e.sort_order IS DISTINCT FROM ordered.position - 1
+      AND (e.character_id IS NULL OR EXISTS (
+        SELECT 1 FROM game_character c WHERE c.id = e.character_id AND c.use_yn = 'Y'
+      ))
     RETURNING e.id
   `;
   return rows.length;
 }
 
-export async function reorderCharacters(sql: SqlClient, orderedIds: string[]): Promise<number> {
+export async function reorderOwnerEntries(sql: SqlClient, characterId: string, rootIds: string[]): Promise<number> {
+  const owner = validateId(characterId, "character_id");
+  const ids = validateOrder(rootIds, "root_id");
+  const [result] = await sql`
+    WITH owned AS (
+      SELECT id, root_id FROM entry WHERE use_yn = 'Y' AND character_id = ${owner}
+    ), checked AS (
+      SELECT EXISTS (
+        SELECT 1 FROM game_character WHERE id = ${owner} AND use_yn = 'Y'
+      ) AND (SELECT array_agg(root_id ORDER BY root_id) FROM owned) IS NOT DISTINCT FROM (
+        SELECT array_agg(id ORDER BY id) FROM unnest(${ids}::bigint[]) AS requested(id)
+      ) AS valid
+    ), updated AS (
+      UPDATE entry e SET sort_order = (ordered.position - 1)::int
+      FROM owned JOIN unnest(${ids}::bigint[]) WITH ORDINALITY AS ordered(id, position) ON owned.root_id = ordered.id
+      WHERE e.id = owned.id AND e.use_yn = 'Y' AND (SELECT valid FROM checked)
+        AND e.sort_order IS DISTINCT FROM ordered.position - 1
+      RETURNING e.id
+    )
+    SELECT valid, (SELECT count(*)::int FROM updated) AS changed FROM checked
+  ` as { valid: boolean; changed: number }[];
+  if (!result.valid) throw new ValidationError("root_id", "등록 목록이 바뀌었습니다. 새로고침 후 다시 시도하세요.");
+  return result.changed;
+}
+
+export async function reorderCharacters(sql: SqlClient, orderedIds: string[], requireAll = false): Promise<number> {
   const ids = validateOrder(orderedIds, "id");
+  if (requireAll) {
+    const [result] = await sql`
+      WITH checked AS (
+        SELECT (SELECT array_agg(id ORDER BY id) FROM game_character WHERE use_yn = 'Y') IS NOT DISTINCT FROM (
+          SELECT array_agg(id ORDER BY id) FROM unnest(${ids}::bigint[]) AS requested(id)
+        ) AS valid
+      ), updated AS (
+        UPDATE game_character c SET sort_order = (ordered.position - 1)::int
+        FROM unnest(${ids}::bigint[]) WITH ORDINALITY AS ordered(id, position)
+        WHERE c.id = ordered.id AND c.use_yn = 'Y' AND (SELECT valid FROM checked)
+          AND c.sort_order IS DISTINCT FROM ordered.position - 1
+        RETURNING c.id
+      )
+      SELECT valid, (SELECT count(*)::int FROM updated) AS changed FROM checked
+    ` as { valid: boolean; changed: number }[];
+    if (!result.valid) throw new ValidationError("id", "캐릭터 목록이 바뀌었습니다. 새로고침 후 다시 시도하세요.");
+    return result.changed;
+  }
   if (!ids.length) return 0;
   const rows = await sql`
     UPDATE game_character c SET sort_order = (ordered.position - 1)::int
     FROM unnest(${ids}::bigint[]) WITH ORDINALITY AS ordered(id, position)
-    WHERE c.id = ordered.id AND c.sort_order IS DISTINCT FROM ordered.position - 1
+    WHERE c.id = ordered.id AND c.use_yn = 'Y' AND c.sort_order IS DISTINCT FROM ordered.position - 1
     RETURNING c.id
   `;
   return rows.length;
@@ -75,12 +123,22 @@ export async function commitEntryLines(sql: SqlClient, rows: EntryLine[], now: D
     throw new ValidationError("line", "Include each line once.");
   }
   const requests = bossSlotRequests(inputs);
+  const ownerIds = inputs.flatMap(({ character_id }) => character_id === null ? [] : [character_id]);
 
   try {
     // Take character locks before the table lock, matching the order used by single writes.
-    const [, , results] = await sql.transaction((tx) => [
-      lockBossCharacters(tx, requests.map(({ character_id }) => character_id)),
+    const [, , [owners], results] = await sql.transaction((tx) => [
+      lockBossCharacters(tx, ownerIds),
       tx`LOCK TABLE entry IN SHARE ROW EXCLUSIVE MODE`,
+      tx`
+        WITH owners AS (
+          SELECT NOT EXISTS (
+            SELECT 1 FROM unnest(${ownerIds}::bigint[]) ids(id)
+            WHERE NOT EXISTS (SELECT 1 FROM game_character c WHERE c.id = ids.id AND c.use_yn = 'Y')
+          ) AS active
+        )
+        SELECT active, set_config('pds.entry_batch_valid', active::text, true) FROM owners
+      `,
       tx.query(`
         WITH capacity AS (${BOSS_OVERFLOW_SQL}), inputs AS (
           SELECT * FROM jsonb_to_recordset($3::jsonb) AS input(
@@ -105,6 +163,7 @@ export async function commitEntryLines(sql: SqlClient, rows: EntryLine[], now: D
             )) AS new_sort_order
           FROM inputs i
           WHERE NOT EXISTS (SELECT 1 FROM conflicts) AND NOT EXISTS (SELECT 1 FROM capacity)
+            AND current_setting('pds.entry_batch_valid', true) = 'true'
           ORDER BY i.line
         ), inserted AS (
           INSERT INTO entry (id, root_id, character_id, title, period_kind, clear_minutes, reward_meso,
@@ -119,6 +178,7 @@ export async function commitEntryLines(sql: SqlClient, rows: EntryLine[], now: D
         ORDER BY inserted.id, conflicts.line
       `, [JSON.stringify(requests), MAX_WEEKLY_BOSSES_PER_CHARACTER, JSON.stringify(inputs), timestamp]),
     ], { isolationLevel: "ReadCommitted" });
+    if (!owners.active) throw new ValidationError("character_id", "Choose an existing character.");
     const entries: Entry[] = [];
     const conflictingLines: number[] = [];
     for (const { conflict_line, remaining, ...row } of results as

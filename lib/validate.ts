@@ -1,3 +1,5 @@
+import { entryKind } from "./limits";
+
 export class ValidationError extends Error {
   constructor(public readonly field: string, message: string) {
     super(message);
@@ -11,7 +13,7 @@ export type PlanKind = PeriodKind | "event";
 export interface EntryInput {
   title: string;
   period_kind: PeriodKind;
-  clear_minutes: number;
+  clear_minutes: number | null;
   reward_meso: number | string;
   party_size: number;
   doping?: string;
@@ -88,16 +90,17 @@ export function validateEntry({
   sort_order = 0,
   character_id = null,
 }: EntryInput) {
+  const cleanTags = validateTags(tags, true);
   return {
     title: text(title, "title", 1, 100),
     period_kind: validatePeriodKind(period_kind),
-    clear_minutes: integer(clear_minutes, "clear_minutes", 1, 10000),
+    clear_minutes: clear_minutes === null ? null : integer(clear_minutes, "clear_minutes", 1, 10000),
     reward_meso: validateReward(reward_meso),
     party_size: integer(party_size, "party_size", 1, 99),
-    doping: text(doping, "doping", 1, 100),
+    doping: entryKind(cleanTags) === "mission" ? "" : text(doping, "doping", 1, 100),
     memo: text(memo, "memo", 0, 500, false),
     target_count: integer(target_count, "target_count", 1, 1000),
-    tags: validateTags(tags, true),
+    tags: cleanTags,
     sort_order: validateSortOrder(sort_order),
     character_id: character_id === null ? null : validateId(character_id, "character_id"),
   };
@@ -127,7 +130,7 @@ export interface TodoInput {
   due_at?: Date;
   priority?: number;
   tags?: string[];
-  expected_minutes: number;
+  expected_minutes: number | null;
   target_count?: number;
 }
 
@@ -155,7 +158,7 @@ const todoFields = {
   due_at: (value: unknown) => validateDate(value, "due_at"),
   priority: validateTodoPriority,
   tags: (value: unknown) => validateTags(value),
-  expected_minutes: (value: unknown) => integer(value, "expected_minutes", 0, 2147483647),
+  expected_minutes: (value: unknown) => value === null ? null : integer(value, "expected_minutes", 0, 2147483647),
   target_count: (value: unknown) => integer(value, "target_count", 1, 1000),
 };
 

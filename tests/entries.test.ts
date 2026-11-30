@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createCharacter, listCharacters, renameCharacter, setCharacterOrder } from "../db/characters";
+import { createCharacter, getCharacter, listCharacters, renameCharacter, setCharacterColor, setCharacterOrder } from "../db/characters";
 import { createEntry, deleteEntry, editEntry, getEntryHistory, listEntries } from "../db/entries";
 import { type EntryInput, ValidationError } from "../lib/validate";
 import { useTestDatabase } from "./helpers/db";
@@ -21,7 +21,7 @@ describe("characters and registrations", () => {
     const second = await createCharacter(sql, "팔라딘");
     const third = await createCharacter(sql, "Job 'quote'");
     expect(first).toEqual({
-      id: expect.any(String), name: "아크", sort_order: 0, created_at: expect.any(String),
+      id: expect.any(String), name: "아크", sort_order: 0, created_at: expect.any(String), color: null,
     });
     expect(new Date(first.created_at).toISOString()).toBe(first.created_at);
     await expect(createCharacter(sql, " 아크 ")).rejects.toMatchObject({ field: "name" });
@@ -35,17 +35,41 @@ describe("characters and registrations", () => {
     expect((await listCharacters(sql)).map(({ id }) => id)).toEqual([third.id, first.id, second.id]);
   });
 
+  it("sets and clears a character color in place and validates the ID and palette", async () => {
+    const character = await createCharacter(sql, "Hero");
+    const color = "#b5e0c8";
+    await expect(setCharacterColor(sql, character.id, color)).resolves.toBe(true);
+    await expect(setCharacterColor(sql, character.id, color)).resolves.toBe(false);
+    await expect(getCharacter(sql, character.id)).resolves.toEqual({ ...character, color });
+    await expect(listCharacters(sql)).resolves.toEqual([{ ...character, color }]);
+    for (const invalid of ["#ff0000", "", 123, "#B5E0C8", " #b5e0c8"]) {
+      await expect(setCharacterColor(sql, character.id, invalid)).rejects.toMatchObject({
+        name: "ValidationError", field: "color",
+      });
+    }
+    for (const id of ["999", "invalid"]) {
+      await expect(setCharacterColor(sql, id, color)).rejects.toMatchObject({
+        name: "ValidationError", field: "character_id", message: "캐릭터를 확인하세요.",
+      });
+    }
+    await expect(getCharacter(sql, character.id)).resolves.toEqual({ ...character, color });
+    await expect(setCharacterColor(sql, character.id, null)).resolves.toBe(true);
+    await expect(getCharacter(sql, character.id)).resolves.toEqual(character);
+    await expect(listCharacters(sql)).resolves.toEqual([character]);
+  });
+
   it("keeps the original and two edits under the same root in version order", async () => {
-    const original = await createEntry(sql, base);
+    const owned = { ...base, character_id: (await createCharacter(sql, "Owner")).id };
+    const original = await createEntry(sql, owned);
     expect(original).toMatchObject({
       id: expect.any(String), reward_meso: base.reward_meso, tags: base.tags, use_yn: "Y",
     });
     expect(original.id).toBe(original.root_id);
     expect(new Date(original.created_at).toISOString()).toBe(original.created_at);
 
-    const first = await editEntry(sql, original.root_id, original.id, { ...base, clear_minutes: 8 });
+    const first = await editEntry(sql, original.root_id, original.id, { ...owned, clear_minutes: 8 });
     if (!("id" in first)) throw new Error("First edit unexpectedly conflicted.");
-    const second = await editEntry(sql, original.root_id, first.id, { ...base, title: "New", memo: "edit two" });
+    const second = await editEntry(sql, original.root_id, first.id, { ...owned, title: "New", memo: "edit two" });
     if (!("id" in second)) throw new Error("Second edit unexpectedly conflicted.");
     const history = await getEntryHistory(sql, original.root_id);
     expect(history).toEqual([
@@ -55,7 +79,7 @@ describe("characters and registrations", () => {
     ]);
   });
 
-  it("enforces current title uniqueness per character and for account-level entries", async () => {
+  it("enforces current title uniqueness per character and requires an owner", async () => {
     const first = await createCharacter(sql, "First");
     const second = await createCharacter(sql, "Second");
     const entry = await createEntry(sql, { ...base, character_id: first.id });
@@ -63,8 +87,8 @@ describe("characters and registrations", () => {
     await expect(createEntry(sql, { ...base, character_id: second.id })).resolves.toMatchObject({ title: base.title });
     await expect(deleteEntry(sql, entry.root_id)).resolves.toBe(true);
     await expect(createEntry(sql, { ...base, character_id: first.id })).resolves.toMatchObject({ title: base.title });
-    await expect(createEntry(sql, base)).resolves.toMatchObject({ character_id: null });
-    await expect(createEntry(sql, { ...base, character_id: null })).rejects.toMatchObject({ field: "title" });
+    await expect(createEntry(sql, base)).rejects.toMatchObject({ field: "character_id" });
+    await expect(createEntry(sql, { ...base, character_id: null })).rejects.toMatchObject({ field: "character_id" });
   });
 
   it("requires an existing character when a character ID is supplied", async () => {
@@ -74,10 +98,11 @@ describe("characters and registrations", () => {
   });
 
   it("saves exactly one of five parallel edits of the same version", async () => {
-    const original = await createEntry(sql, base);
+    const owned = { ...base, character_id: (await createCharacter(sql, "Owner")).id };
+    const original = await createEntry(sql, owned);
     const results = await Promise.all(
       [1, 2, 3, 4, 5].map((attempt) =>
-        editEntry(sql, original.root_id, original.id, { ...base, memo: String(attempt) }),
+        editEntry(sql, original.root_id, original.id, { ...owned, memo: String(attempt) }),
       ),
     );
     const history = await getEntryHistory(sql, original.root_id);
@@ -90,27 +115,30 @@ describe("characters and registrations", () => {
   });
 
   it("returns a conflict after deletion and never resurrects the entry", async () => {
-    const original = await createEntry(sql, base);
+    const owned = { ...base, character_id: (await createCharacter(sql, "Owner")).id };
+    const original = await createEntry(sql, owned);
     await expect(deleteEntry(sql, original.root_id)).resolves.toBe(true);
-    await expect(editEntry(sql, original.root_id, original.id, base)).resolves.toEqual({ conflict: true });
+    await expect(editEntry(sql, original.root_id, original.id, owned)).resolves.toEqual({ conflict: true });
     await expect(deleteEntry(sql, original.root_id)).resolves.toBe(false);
     await expect(getEntryHistory(sql, original.root_id)).resolves.toEqual([{ ...original, use_yn: "N" }]);
   });
 
   it("keeps the old row current when PostgreSQL rejects the replacement", async () => {
-    const original = await createEntry(sql, base);
-    await createEntry(sql, { ...base, title: "Taken" });
-    await expect(editEntry(sql, original.root_id, original.id, { ...base, title: "Taken" }))
+    const owned = { ...base, character_id: (await createCharacter(sql, "Owner")).id };
+    const original = await createEntry(sql, owned);
+    await createEntry(sql, { ...owned, title: "Taken" });
+    await expect(editEntry(sql, original.root_id, original.id, { ...owned, title: "Taken" }))
       .rejects.toMatchObject({ field: "title" });
     await expect(getEntryHistory(sql, original.root_id)).resolves.toEqual([original]);
   });
 
   it("lists current entries ordered by sort order and ID, with both filters", async () => {
     const character = await createCharacter(sql, "Character");
+    const second = await createCharacter(sql, "Second");
     const original = await createEntry(sql, { ...base, character_id: character.id });
-    const monthly = await createEntry(sql, { ...base, title: "Monthly", period_kind: "monthly", sort_order: -1 });
-    const weekly = await createEntry(sql, { ...base, title: "Weekly" });
-    const deleted = await createEntry(sql, { ...base, title: "Deleted" });
+    const monthly = await createEntry(sql, { ...base, character_id: second.id, title: "Monthly", period_kind: "monthly", sort_order: -1 });
+    const weekly = await createEntry(sql, { ...base, character_id: second.id, title: "Weekly", sort_order: 0 });
+    const deleted = await createEntry(sql, { ...base, character_id: second.id, title: "Deleted" });
     await deleteEntry(sql, deleted.root_id);
     const edited = await editEntry(sql, original.root_id, original.id, { ...base, character_id: character.id });
     if (!("id" in edited)) throw new Error("Edit unexpectedly conflicted.");
@@ -120,8 +148,8 @@ describe("characters and registrations", () => {
     await expect(ids()).resolves.toEqual([monthly.id, weekly.id, edited.id]);
     await expect(ids({ period_kind: "weekly" })).resolves.toEqual([weekly.id, edited.id]);
     await expect(ids({ character_id: character.id })).resolves.toEqual([edited.id]);
-    await expect(ids({ character_id: null })).resolves.toEqual([monthly.id, weekly.id]);
+    await expect(ids({ character_id: second.id })).resolves.toEqual([monthly.id, weekly.id]);
     await expect(ids({ character_id: character.id, period_kind: "monthly" })).resolves.toEqual([]);
-    await expect(ids({ character_id: null, period_kind: "monthly" })).resolves.toEqual([monthly.id]);
+    await expect(ids({ character_id: second.id, period_kind: "monthly" })).resolves.toEqual([monthly.id]);
   });
 });

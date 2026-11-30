@@ -4,7 +4,7 @@ export type WeekTodoKind = "boss" | "mission" | "other";
 export type WeekProgress = {
   target_count: number;
   done_n: number;
-  expected_minutes: number;
+  expected_minutes: number | null;
   is_done: boolean;
 };
 export type WeekTotals = {
@@ -23,7 +23,7 @@ export function remainingUnits(todo: Pick<WeekProgress, "target_count" | "done_n
 }
 
 export function remainingMinutes(todo: Omit<WeekProgress, "is_done">): number {
-  return remainingUnits(todo) * Math.round(todo.expected_minutes / todo.target_count);
+  return remainingUnits(todo) * Math.round((todo.expected_minutes ?? 0) / todo.target_count);
 }
 
 export function weekTotals(todos: readonly WeekProgress[]): WeekTotals {

@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { revalidatePath } from "next/cache";
-import { loadWeekAction, setCountAction, setDoneAction, setMinutesAction } from "../app/week/actions";
+import { applyChangesAction, loadWeekAction, setCharacterColorAction, setCountAction, setDoneAction, setMinutesAction } from "../app/week/actions";
+import { createCharacter, getCharacter } from "../db/characters";
 import { connectDatabase } from "../db/client";
 import { ensureCurrentPlans } from "../db/plans";
-import { completeTodo, listRuns, setRunMinutes, uncompleteTodo } from "../db/runs";
+import { completeTodo, listRuns, setRunMinutes } from "../db/runs";
 import { createTodo, getTodo } from "../db/todos";
 import { useTestDatabase } from "./helpers/db";
 
@@ -14,7 +15,7 @@ vi.mock("../db/client", async (importOriginal) => ({
 }));
 
 const now = new Date("2026-11-27T15:00:00.000Z");
-const yesterday = new Date(now.getTime() - 1);
+const yesterday = new Date(now.getTime() - 1000);
 const today = "2026-11-28";
 
 describe("week actions", () => {
@@ -32,6 +33,35 @@ describe("week actions", () => {
     return createTodo(sql, weekly.root_id, { title: "Task", expected_minutes: 10, target_count });
   }
 
+  it("revalidates once after a batch change and returns per-change failures", async () => {
+    await expect(applyChangesAction([])).resolves.toEqual({ ok: true, data: { results: [] } });
+    expect(revalidatePath).not.toHaveBeenCalled();
+    await expect(applyChangesAction([
+      { op: "character.add", tempId: "first", name: "Hero", color: null },
+      { op: "character.add", tempId: "second", name: "Hero", color: null },
+      { op: "character.color", characterId: "first", color: "#b5e0c8" },
+    ])).resolves.toMatchObject({ ok: true, data: { results: [{ ok: true }, { ok: false }, { ok: true }] } });
+    expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/");
+  });
+
+  it("sets and clears a character color and revalidates only after a change", async () => {
+    const character = await createCharacter(sql, "Hero");
+    const color = "#bcd6f4";
+    await expect(setCharacterColorAction(character.id, color)).resolves.toEqual({ ok: true });
+    await expect(getCharacter(sql, character.id)).resolves.toEqual({ ...character, color });
+    await expect(setCharacterColorAction(character.id, color)).resolves.toEqual({ ok: true });
+    await expect(setCharacterColorAction(character.id, "#ff0000")).resolves.toEqual({
+      ok: false, message: "선택할 수 있는 캐릭터 색상을 확인하세요.",
+    });
+    await expect(setCharacterColorAction("999", color)).resolves.toEqual({
+      ok: false, message: "캐릭터를 확인하세요.",
+    });
+    expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/");
+    await expect(setCharacterColorAction(character.id, null)).resolves.toEqual({ ok: true });
+    await expect(getCharacter(sql, character.id)).resolves.toEqual(character);
+    expect(revalidatePath).toHaveBeenCalledTimes(2);
+  });
+
   it("is idempotent on both states, preserving today's run and minutes on undo", async () => {
     const todo = await makeTodo();
     const first = await setDoneAction(todo.id, true);
@@ -48,38 +78,38 @@ describe("week actions", () => {
     await expect(loadWeekAction()).resolves.toMatchObject({ ok: true, data: { today } });
   });
 
-  it("undoes an earlier plain completion and creates a new run when completed today", async () => {
-    const todo = await makeTodo();
+  it.each(["weekly", "monthly"] as const)("locks a %s check and its minutes at Seoul midnight", async (period) => {
+    const plans = await ensureCurrentPlans(sql, now);
+    const todo = await createTodo(sql, plans[period].root_id, {
+      title: period === "monthly" ? "하드 검은 마법사" : "Task", expected_minutes: 10,
+    });
     vi.setSystemTime(yesterday);
     const first = await setDoneAction(todo.id, true);
     expect(first).toMatchObject({ ok: true, run: { run_date: "2026-11-27", done: true } });
-    await setRunMinutes(sql, todo.id, "2026-11-27", 12);
+    await expect(setDoneAction(todo.id, false)).resolves.toEqual({ ok: true, run: null });
+    await expect(setDoneAction(todo.id, true)).resolves.toEqual(first);
+    await expect(setMinutesAction(todo.id, "2026-11-27", 12)).resolves.toMatchObject({ ok: true });
     const [previous] = await listRuns(sql, todo.id);
 
     vi.setSystemTime(now);
-    await expect(uncompleteTodo(sql, todo.id, today, "plain")).resolves.toBe(false);
     vi.mocked(revalidatePath).mockClear();
-    for (let repeat = 0; repeat < 2; repeat++) {
-      await expect(setDoneAction(todo.id, false)).resolves.toEqual({ ok: true, run: null });
-    }
-    expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/");
-    await expect(listRuns(sql, todo.id)).resolves.toEqual([{ ...previous, done: false }]);
-    await expect(getTodo(sql, todo.id)).resolves.toMatchObject({ done_n: 0, is_done: false });
-    await expect(loadWeekAction()).resolves.toMatchObject({
-      ok: true, data: { today, weekly: { groups: [{ others: [{ id: todo.id, done_n: 0, is_done: false }] }] } },
-    });
-
-    await expect(setDoneAction(todo.id, true)).resolves.toMatchObject({ ok: true, run: { run_date: today, done: true } });
-    const runs = await listRuns(sql, todo.id);
-    expect(runs).toHaveLength(2);
-    expect(runs[0]).toEqual({ ...previous, done: false });
-    expect(runs[1].id).not.toBe(previous.id);
+    const locked = { ok: false, field: "run_date", message: "이전 날짜의 기록은 수정할 수 없습니다." };
+    await expect(setDoneAction(todo.id, false)).resolves.toEqual(locked);
+    await expect(setDoneAction(todo.id, false)).resolves.toEqual(locked);
+    await expect(setDoneAction(todo.id, true)).resolves.toMatchObject({ ok: false });
+    await expect(setMinutesAction(todo.id, "2026-11-27", 13)).resolves.toEqual(locked);
+    expect(revalidatePath).not.toHaveBeenCalled();
+    await expect(listRuns(sql, todo.id)).resolves.toEqual([previous]);
     await expect(getTodo(sql, todo.id)).resolves.toMatchObject({ done_n: 1, is_done: true });
   }, 30_000);
 
   it("sets today's count and undoes only today while retaining the stored units", async () => {
     const todo = await makeTodo(6);
-    await completeTodo(sql, todo.id, yesterday, { units: 1 });
+    vi.setSystemTime(yesterday);
+    await expect(setCountAction(todo.id, 2)).resolves.toMatchObject({ ok: true, run: { units: 2 } });
+    await expect(setCountAction(todo.id, 1)).resolves.toMatchObject({ ok: true, run: { units: 1 } });
+    vi.setSystemTime(now);
+    await expect(setCountAction(todo.id, 0)).resolves.toEqual({ ok: true, run: null });
     await expect(setCountAction(todo.id, 3)).resolves.toMatchObject({ ok: true, run: { units: 3 } });
     await expect(setCountAction(todo.id, 3)).resolves.toMatchObject({ ok: true, run: { units: 3 } });
     await expect(getTodo(sql, todo.id)).resolves.toMatchObject({ done_n: 4 });

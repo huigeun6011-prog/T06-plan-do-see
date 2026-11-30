@@ -1,239 +1,118 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
-import { difficultyBadge, displayName } from "../../lib/ui/difficulty";
-import { koMessage } from "../../lib/ui/messages";
-import { boxStates, formatMinutes, groupHasVisible, hasAnyTodos, nextTodayCount, parseMinutesInput, visibleTodos } from "../../lib/ui/week-ui";
+import type { CSSProperties } from "react";
+import { setTodo, type Baseline, type Draft } from "../../lib/ui/draft";
+import { cycleCount, unitsToSend } from "../../lib/ui/pizza";
+import { characterColors } from "../../lib/ui/summary-chart";
+import { formatMinutes, hasAnyTodos } from "../../lib/ui/week-ui";
+import { isLockedDone } from "../../lib/ui/week-draft";
+import { BossCell } from "../components/BossCell";
 import { IconTile } from "../components/IconTile";
 import { Section } from "../components/Shell";
-import { setCountAction, setDoneAction, setMinutesAction } from "./actions";
-import type { WeekData, WeekGroup, WeekPeriod, WeekTodo } from "./types";
+import { SummaryPanel } from "../components/SummaryPanel";
+import type { WeekData, WeekGroup, WeekTodo } from "./types";
 
-type Report = (message: string | null) => void;
+export type Edits = { base: Baseline; setDraft: (f: (d: Draft) => Draft) => void; failed: Record<string, string> };
+type Item = { t: WeekTodo; monthly: boolean };
+type Ctx = Edits & { today: string; cut: Set<string> };
 
-function useRefresh() {
-  const router = useRouter();
-  const [, start] = useTransition();
-  return () => start(() => router.refresh());
-}
-
-const failText = (r: { field?: string; message: string }) => koMessage(r.field, r.message);
-
-function MinutesChip({ todo, runDate, report }: { todo: WeekTodo; runDate: string; report: Report }) {
-  const refresh = useRefresh();
-  const current = todo.last_run_date === runDate ? todo.last_run_minutes : null;
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState("");
-  const [bad, setBad] = useState(false);
-  const [busy, setBusy] = useState(false);
-
-  async function save() {
-    const parsed = parseMinutesInput(text);
-    if (!parsed.ok) return setBad(true);
-    setBusy(true);
-    const r = await setMinutesAction(todo.id, runDate, parsed.value);
-    setBusy(false);
-    if (r.ok) {
-      report(null);
-      setOpen(false);
-      refresh();
-    } else report(failText(r));
-  }
-
-  if (!open) {
-    return (
-      <button type="button" className="pd-chipbtn" aria-label={`${todo.title} 걸린 시간`} onClick={() => { setText(current === null ? "" : String(current)); setBad(false); setOpen(true); }}>
-        {current === null ? "분" : current}
-      </button>
-    );
-  }
-  return (
-    <form className="pd-minform" onSubmit={(e) => { e.preventDefault(); save(); }}>
-      <input aria-label="분" inputMode="numeric" value={text} onChange={(e) => { setText(e.target.value); setBad(false); }} aria-invalid={bad} autoFocus />
-      <button type="submit" className="pd-sq" aria-label="저장" disabled={busy}>✓</button>
-      <button type="button" className="pd-sq" aria-label="취소" onClick={() => setOpen(false)}>↩</button>
-    </form>
-  );
-}
-
-function WeekTile({ todo, owner, today, open, onOpen, report }: {
-  todo: WeekTodo; owner: string; today: string; open: boolean; onOpen: () => void; report: Report;
-}) {
-  const refresh = useRefresh();
-  const [optimistic, setOptimistic] = useState<boolean | null>(null);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (optimistic !== null && todo.is_done === optimistic) setOptimistic(null);
-  }, [todo.is_done, optimistic]);
-
-  const cumulative = todo.target_count > 1;
-  const done = cumulative ? todo.is_done : (optimistic ?? todo.is_done);
-  const badge = todo.kind === "boss" ? difficultyBadge(todo.title) : null;
+function WeekTile({ todo, monthly, owner, ctx }: { todo: WeekTodo; monthly: boolean; owner: string; ctx: Ctx }) {
+  const target = todo.target_count;
+  const counter = target >= 2;
+  const floor = todo.other_days_units;
+  const count = Math.min(target, floor + todo.today_units);
+  const done = todo.is_done;
+  const locked = !counter && isLockedDone(todo);
+  const state = counter ? `${count}/${target}` : done ? "완료" : "";
   const party = todo.party_size && todo.party_size > 1 ? todo.party_size : 0;
-  const state = cumulative ? `${todo.done_n}/${todo.target_count}` : done ? "완료" : "";
-  const label = [owner, todo.title, todo.expected_minutes ? `${todo.expected_minutes}분` : "", party ? `${party}인` : "", state].filter(Boolean).join(", ");
-  const runDate = cumulative ? (todo.today_done ? today : null) : done && todo.last_run_date ? todo.last_run_date : null;
-
-  async function click() {
-    if (cumulative) return onOpen();
-    if (busy) return;
-    const next = !done;
-    setOptimistic(next);
-    setBusy(true);
-    report(null);
-    const r = await setDoneAction(todo.id, next);
-    setBusy(false);
-    if (r.ok) refresh();
-    else {
-      setOptimistic(null);
-      report(failText(r));
-    }
-  }
+  const label = [owner, todo.title, todo.expected_minutes ? `${todo.expected_minutes}분` : "", party ? `${party}인` : "", state, locked ? "이전 날 기록" : ""].filter(Boolean).join(", ");
+  const click = () =>
+    ctx.setDraft((d) => setTodo(d, ctx.base, todo.id, counter ? { units: unitsToSend(floor, cycleCount(floor, count, target)) } : { done: !done }));
+  const err = ctx.failed[todo.id];
 
   return (
     <div className="pd-wtile">
-      <button
-        type="button"
-        className="pd-tile"
-        data-done={done}
-        aria-pressed={cumulative ? undefined : done}
-        aria-expanded={cumulative ? open : undefined}
-        aria-label={label}
-        title={label}
-        disabled={busy}
-        onClick={click}
-      >
-        <span className="pd-iconwrap">
-          <IconTile label={todo.title} />
-          {cumulative ? <span className="pd-mark">{todo.done_n}/{todo.target_count}</span> : done && <span className="pd-mark">✓</span>}
-        </span>
-        <span className="pd-meta">
-          {badge && <span className="pd-badge" data-tone={badge.tone}>{badge.letter}</span>}
-          {party ? <span className="pd-party">{party}</span> : null}
-        </span>
-        <span className="pd-name">{todo.kind === "boss" ? displayName(todo.title) : todo.title}</span>
-      </button>
-      {runDate && <MinutesChip todo={todo} runDate={runDate} report={report} />}
+      <BossCell
+        title={todo.title} label={err ? `${label}. ${err}` : label} kind={todo.kind === "boss" ? "boss" : todo.kind === "mission" ? "mission" : "other"} monthly={monthly}
+        minutes={todo.expected_minutes} done={done} count={counter ? `${count}/${target}` : undefined}
+        reward={todo.kind === "boss" ? { meso: todo.meso, ...todo.cubes } : null} imageUrl={todo.bossImageUrl} cut={!!todo.entry_id && ctx.cut.has(todo.entry_id)}
+        pizza={counter ? { target, floor, units: todo.today_units } : undefined} locked={locked}
+        pressed={counter ? undefined : done} mark={err ? "del" : undefined} onClick={click}
+      />
     </div>
   );
 }
 
-function BoxEditor({ todo, onClose, report }: { todo: WeekTodo; onClose: () => void; report: Report }) {
-  const refresh = useRefresh();
-  const [draft, setDraft] = useState(todo.today_units);
-  const [busy, setBusy] = useState(false);
-  const locked = todo.other_days_units;
-  const boxes = boxStates(todo.target_count, locked, draft);
-  const total = boxes.filter((b) => b !== "empty").length;
-
-  async function confirm() {
-    setBusy(true);
-    const r = await setCountAction(todo.id, boxes.filter((b) => b === "filled").length);
-    setBusy(false);
-    if (r.ok) {
-      report(null);
-      onClose();
-      refresh();
-    } else report(failText(r));
-  }
-
-  return (
-    <div className="pd-boxes" role="group" aria-label={`${todo.title} ${total}/${todo.target_count}`}>
-      <span className="pd-boxlist">
-        {boxes.map((b, i) =>
-          b === "locked" ? (
-            <button key={i} type="button" className="pd-box" data-state="locked" aria-disabled="true" aria-label={`${i + 1} 잠김`} />
-          ) : (
-            <button key={i} type="button" className="pd-box" data-state={b} aria-pressed={b === "filled"} aria-label={`${i + 1}`} disabled={busy} onClick={() => setDraft(nextTodayCount(draft, i, locked, todo.target_count))} />
-          ),
-        )}
-      </span>
-      <span className="pd-dim">{total}/{todo.target_count}</span>
-      <button type="button" className="pd-pill" disabled={busy} onClick={confirm}>확정</button>
-      <button type="button" className="pd-pill" disabled={busy} onClick={onClose}>취소</button>
-    </div>
-  );
-}
-
-function TileRow({ todos, owner, today, only }: { todos: WeekTodo[]; owner: string; today: string; only: boolean }) {
-  const [editing, setEditing] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  const shown = visibleTodos(todos, only);
-  if (!shown.length) return null;
-  const editor = shown.find((t) => t.id === editing && t.target_count > 1);
+function TileRow({ items, owner, ctx }: { items: Item[]; owner: string; ctx: Ctx }) {
+  if (!items.length) return null;
   return (
     <div className="pd-wrowbox">
       <div className="pd-wrow">
-        {shown.map((t) => (
-          <WeekTile key={t.id} todo={t} owner={owner} today={today} open={editing === t.id} onOpen={() => setEditing(editing === t.id ? null : t.id)} report={setMessage} />
-        ))}
+        {items.map(({ t, monthly }) => <WeekTile key={t.id} todo={t} monthly={monthly} owner={owner} ctx={ctx} />)}
       </div>
-      {editor && <BoxEditor key={editor.id} todo={editor} onClose={() => setEditing(null)} report={setMessage} />}
-      {message && <p className="pd-err" role="status">{message}</p>}
     </div>
   );
 }
 
-function GroupCard({ group, today, only }: { group: WeekGroup; today: string; only: boolean }) {
-  const owner = group.character?.name ?? "계정";
-  const t = group.totals;
+// One card per character: its weekly and monthly groups together.
+type Card = { key: string; name: string; weekly?: WeekGroup; monthly?: WeekGroup };
+
+function mergeCards(data: WeekData): Card[] {
+  const cards = new Map<string, Card>();
+  for (const [field, period] of [["weekly", data.weekly], ["monthly", data.monthly]] as const) {
+    for (const g of period.groups) {
+      const key = g.character?.id ?? "account";
+      const card = cards.get(key) ?? { key, name: g.character?.name ?? "계정" };
+      card[field] = g;
+      cards.set(key, card);
+    }
+  }
+  return [...cards.values()];
+}
+
+const pair = (c: Card, pick: (g: WeekGroup) => WeekTodo[]): Item[] => [
+  ...(c.weekly ? pick(c.weekly).map((t) => ({ t, monthly: false })) : []),
+  ...(c.monthly ? pick(c.monthly).map((t) => ({ t, monthly: true })) : []),
+];
+
+function CharacterCardView({ card, color, ctx }: { card: Card; color?: string; ctx: Ctx }) {
+  const groups = [card.weekly, card.monthly].filter((g): g is WeekGroup => !!g);
+  const done = groups.reduce((n, g) => n + g.totals.done_todos, 0);
+  const total = groups.reduce((n, g) => n + g.totals.total_todos, 0);
+  const remaining = groups.reduce((n, g) => n + g.totals.remaining_minutes, 0);
+  const rows = [pair(card, (g) => g.bosses), pair(card, (g) => g.missions), pair(card, (g) => g.others)];
   return (
-    <article className="pd-char" aria-label={owner}>
+    <article className="pd-char" aria-label={card.name} style={color ? ({ "--cc": color } as CSSProperties) : undefined}>
       <div className="pd-portrait">
-        <IconTile label={owner} round size={72} />
-        <span className="pd-job" title={owner}>{owner}</span>
+        <IconTile label={card.name} size={72} />
+        <span className="pd-job" title={card.name}>{card.name}</span>
       </div>
       <div className="pd-right">
-        <p className="pd-sum">
-          <span className="pd-sr">{`완료 ${t.done_todos}/${t.total_todos}, 남은 ${formatMinutes(t.remaining_minutes)}`}</span>
-          <span aria-hidden="true">☑ {t.done_todos}/{t.total_todos}</span>
-          <span aria-hidden="true">⏱ {formatMinutes(t.remaining_minutes)}</span>
-        </p>
-        <TileRow todos={group.bosses} owner={owner} today={today} only={only} />
-        <TileRow todos={group.missions} owner={owner} today={today} only={only} />
-        <TileRow todos={group.others} owner={owner} today={today} only={only} />
+        <p className="pd-sr">{`완료 ${done}/${total}, 남은 ${formatMinutes(remaining)}`}</p>
+        {rows.map((items, i) => <TileRow key={i} items={items} owner={card.name} ctx={ctx} />)}
       </div>
     </article>
   );
 }
 
-function Period({ no, title, period, today, only }: { no: string; title: string; period: WeekPeriod; today: string; only: boolean }) {
-  const groups = period.groups.filter((g) => groupHasVisible(g, only));
-  if (!groups.length) return null;
-  return (
-    <Section no={no} title={title}>
-      {groups.map((g) => (
-        <GroupCard key={g.character?.id ?? "account"} group={g} today={today} only={only} />
-      ))}
-    </Section>
-  );
-}
-
-export function WeekView({ data }: { data: WeekData }) {
-  const [only, setOnly] = useState(false);
-  const periods = [data.weekly, data.monthly];
-
-  if (!hasAnyTodos(periods)) {
+// `data` already has the draft applied (checks, counters, minutes, recomputed summary).
+export function WeekView({ data, edits }: { data: WeekData; edits: Edits }) {
+  if (!hasAnyTodos([data.weekly, data.monthly])) {
     return (
       <Section no="01" title="주간">
         <p>
-          <Link href="/register">수정</Link>
+          <Link href="/?edit=1">수정</Link>
           <span className="pd-dim"> 항목이 없습니다</span>
         </p>
       </Section>
     );
   }
-  const left = data.totals.remaining_todos;
+  const colors = characterColors(data.summary);
+  const ctx: Ctx = { ...edits, today: data.today, cut: new Set([...data.summary.weekly.cutEntryIds, ...data.summary.monthly.cutEntryIds]) };
   return (
     <>
-      <div className="pd-strip">
-        <span>남은 {left}개 · {formatMinutes(data.totals.remaining_minutes)}</span>
-        <button type="button" className="pd-pill" aria-pressed={only} onClick={() => setOnly(!only)}>남은 것만</button>
-      </div>
-      {only && left === 0 && <p className="pd-dim">모두 완료</p>}
-      <Period no="01" title="주간" period={data.weekly} today={data.today} only={only} />
-      <Period no="02" title="월간" period={data.monthly} today={data.today} only={only} />
+      <SummaryPanel summary={data.summary} colors={colors} />
+      {mergeCards(data).map((c) => <CharacterCardView key={c.key} card={c} color={colors.get(c.key)} ctx={ctx} />)}
     </>
   );
 }
