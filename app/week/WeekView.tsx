@@ -1,10 +1,12 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition } from "react";
-import { difficultyBadge, displayName } from "../../lib/ui/difficulty";
+import { Fragment, useEffect, useState, useTransition, type CSSProperties } from "react";
+import { findCatalogRow, type CatalogRow } from "../../lib/catalog";
+import { defaultCharacterColor } from "../../lib/ui/boss-cell";
 import { koMessage } from "../../lib/ui/messages";
-import { boxStates, formatMinutes, groupHasVisible, hasAnyTodos, nextTodayCount, parseMinutesInput, visibleTodos } from "../../lib/ui/week-ui";
+import { boxStates, formatMinutes, hasAnyTodos, nextTodayCount, parseMinutesInput } from "../../lib/ui/week-ui";
+import { BossCell } from "../components/BossCell";
 import { IconTile } from "../components/IconTile";
 import { Section } from "../components/Shell";
 import { setCountAction, setDoneAction, setMinutesAction } from "./actions";
@@ -57,8 +59,12 @@ function MinutesChip({ todo, runDate, report }: { todo: WeekTodo; runDate: strin
   );
 }
 
-function WeekTile({ todo, owner, today, open, onOpen, report }: {
-  todo: WeekTodo; owner: string; today: string; open: boolean; onOpen: () => void; report: Report;
+type Item = { t: WeekTodo; monthly: boolean };
+type Icons = Record<string, string>;
+type Ctx = { today: string; only: boolean; catalog: CatalogRow[]; icons: Icons };
+
+function WeekTile({ todo, monthly, owner, today, open, onOpen, report, catalog, icons }: {
+  todo: WeekTodo; monthly: boolean; owner: string; today: string; open: boolean; onOpen: () => void; report: Report; catalog: CatalogRow[]; icons: Icons;
 }) {
   const refresh = useRefresh();
   const [optimistic, setOptimistic] = useState<boolean | null>(null);
@@ -69,7 +75,6 @@ function WeekTile({ todo, owner, today, open, onOpen, report }: {
 
   const cumulative = todo.target_count > 1;
   const done = cumulative ? todo.is_done : (optimistic ?? todo.is_done);
-  const badge = todo.kind === "boss" ? difficultyBadge(todo.title) : null;
   const party = todo.party_size && todo.party_size > 1 ? todo.party_size : 0;
   const state = cumulative ? `${todo.done_n}/${todo.target_count}` : done ? "완료" : "";
   const label = [owner, todo.title, todo.expected_minutes ? `${todo.expected_minutes}분` : "", party ? `${party}인` : "", state].filter(Boolean).join(", ");
@@ -93,27 +98,12 @@ function WeekTile({ todo, owner, today, open, onOpen, report }: {
 
   return (
     <div className="pd-wtile">
-      <button
-        type="button"
-        className="pd-tile"
-        data-done={done}
-        aria-pressed={cumulative ? undefined : done}
-        aria-expanded={cumulative ? open : undefined}
-        aria-label={label}
-        title={label}
-        disabled={busy}
-        onClick={click}
-      >
-        <span className="pd-iconwrap">
-          <IconTile label={todo.title} />
-          {cumulative ? <span className="pd-mark">{todo.done_n}/{todo.target_count}</span> : done && <span className="pd-mark">✓</span>}
-        </span>
-        <span className="pd-meta">
-          {badge && <span className="pd-badge" data-tone={badge.tone}>{badge.letter}</span>}
-          {party ? <span className="pd-party">{party}</span> : null}
-        </span>
-        <span className="pd-name">{todo.kind === "boss" ? displayName(todo.title) : todo.title}</span>
-      </button>
+      <BossCell
+        title={todo.title} label={label} kind={todo.kind === "boss" ? "boss" : todo.kind === "mission" ? "mission" : "other"} monthly={monthly}
+        done={done} count={cumulative ? `${todo.done_n}/${todo.target_count}` : undefined}
+        reward={todo.kind === "boss" ? findCatalogRow(catalog, todo.title) ?? null : null} party={party || 1} icons={icons}
+        busy={busy} pressed={cumulative ? undefined : done} expanded={cumulative ? open : undefined} onClick={click}
+      />
       {runDate && <MinutesChip todo={todo} runDate={runDate} report={report} />}
     </div>
   );
@@ -143,9 +133,11 @@ function BoxEditor({ todo, onClose, report }: { todo: WeekTodo; onClose: () => v
       <span className="pd-boxlist">
         {boxes.map((b, i) =>
           b === "locked" ? (
-            <button key={i} type="button" className="pd-box" data-state="locked" aria-disabled="true" aria-label={`${i + 1} 잠김`} />
+            <button key={i} type="button" className="pd-box" data-state="locked" aria-disabled="true" aria-label={`${i + 1} 잠김`}>✓</button>
           ) : (
-            <button key={i} type="button" className="pd-box" data-state={b} aria-pressed={b === "filled"} aria-label={`${i + 1}`} disabled={busy} onClick={() => setDraft(nextTodayCount(draft, i, locked, todo.target_count))} />
+            <button key={i} type="button" className="pd-box" data-state={b} aria-pressed={b === "filled"} aria-label={`${i + 1}`} disabled={busy} onClick={() => setDraft(nextTodayCount(draft, i, locked, todo.target_count))}>
+              {b === "filled" ? "✓" : null}
+            </button>
           ),
         )}
       </span>
@@ -156,17 +148,21 @@ function BoxEditor({ todo, onClose, report }: { todo: WeekTodo; onClose: () => v
   );
 }
 
-function TileRow({ todos, owner, today, only }: { todos: WeekTodo[]; owner: string; today: string; only: boolean }) {
+// Weekly items first, then a thin divider and the monthly ones (the monthly boss is the last cell of the boss row).
+function TileRow({ items, owner, ctx }: { items: Item[]; owner: string; ctx: Ctx }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const shown = visibleTodos(todos, only);
+  const shown = ctx.only ? items.filter((i) => !i.t.is_done) : items;
   if (!shown.length) return null;
-  const editor = shown.find((t) => t.id === editing && t.target_count > 1);
+  const editor = shown.find((i) => i.t.id === editing && i.t.target_count > 1)?.t;
   return (
     <div className="pd-wrowbox">
       <div className="pd-wrow">
-        {shown.map((t) => (
-          <WeekTile key={t.id} todo={t} owner={owner} today={today} open={editing === t.id} onOpen={() => setEditing(editing === t.id ? null : t.id)} report={setMessage} />
+        {shown.map(({ t, monthly }, n) => (
+          <Fragment key={t.id}>
+            {monthly && n > 0 && !shown[n - 1].monthly && <span className="pd-sep" aria-hidden="true" />}
+            <WeekTile todo={t} monthly={monthly} owner={owner} today={ctx.today} open={editing === t.id} onOpen={() => setEditing(editing === t.id ? null : t.id)} report={setMessage} catalog={ctx.catalog} icons={ctx.icons} />
+          </Fragment>
         ))}
       </div>
       {editor && <BoxEditor key={editor.id} todo={editor} onClose={() => setEditing(null)} report={setMessage} />}
@@ -175,42 +171,53 @@ function TileRow({ todos, owner, today, only }: { todos: WeekTodo[]; owner: stri
   );
 }
 
-function GroupCard({ group, today, only }: { group: WeekGroup; today: string; only: boolean }) {
-  const owner = group.character?.name ?? "계정";
-  const t = group.totals;
+// One card per character: its weekly and monthly groups together.
+type Card = { key: string; name: string; weekly?: WeekGroup; monthly?: WeekGroup };
+
+function mergeCards(data: WeekData): Card[] {
+  const cards = new Map<string, Card>();
+  for (const [field, period] of [["weekly", data.weekly], ["monthly", data.monthly]] as const) {
+    for (const g of period.groups) {
+      const key = g.character?.id ?? "account";
+      const card = cards.get(key) ?? { key, name: g.character?.name ?? "계정" };
+      card[field] = g;
+      cards.set(key, card);
+    }
+  }
+  return [...cards.values()];
+}
+
+const pair = (c: Card, pick: (g: WeekGroup) => WeekTodo[]): Item[] => [
+  ...(c.weekly ? pick(c.weekly).map((t) => ({ t, monthly: false })) : []),
+  ...(c.monthly ? pick(c.monthly).map((t) => ({ t, monthly: true })) : []),
+];
+
+// `color` is not stored yet (default by position); the picker comes with the database column.
+function CharacterCardView({ card, color, ctx }: { card: Card; color?: string; ctx: Ctx }) {
+  const groups = [card.weekly, card.monthly].filter((g): g is WeekGroup => !!g);
+  const done = groups.reduce((n, g) => n + g.totals.done_todos, 0);
+  const total = groups.reduce((n, g) => n + g.totals.total_todos, 0);
+  const remaining = groups.reduce((n, g) => n + g.totals.remaining_minutes, 0);
+  const rows = [pair(card, (g) => g.bosses), pair(card, (g) => g.missions), pair(card, (g) => g.others)];
   return (
-    <article className="pd-char" aria-label={owner}>
+    <article className="pd-char" aria-label={card.name} style={color ? ({ "--cc": color } as CSSProperties) : undefined}>
       <div className="pd-portrait">
-        <IconTile label={owner} round size={72} />
-        <span className="pd-job" title={owner}>{owner}</span>
+        <IconTile label={card.name} size={72} />
+        <span className="pd-job" title={card.name}>{card.name}</span>
       </div>
       <div className="pd-right">
         <p className="pd-sum">
-          <span className="pd-sr">{`완료 ${t.done_todos}/${t.total_todos}, 남은 ${formatMinutes(t.remaining_minutes)}`}</span>
-          <span aria-hidden="true">☑ {t.done_todos}/{t.total_todos}</span>
-          <span aria-hidden="true">⏱ {formatMinutes(t.remaining_minutes)}</span>
+          <span className="pd-sr">{`완료 ${done}/${total}, 남은 ${formatMinutes(remaining)}`}</span>
+          <span aria-hidden="true">☑ {done}/{total}</span>
+          <span aria-hidden="true">⏱ {formatMinutes(remaining)}</span>
         </p>
-        <TileRow todos={group.bosses} owner={owner} today={today} only={only} />
-        <TileRow todos={group.missions} owner={owner} today={today} only={only} />
-        <TileRow todos={group.others} owner={owner} today={today} only={only} />
+        {rows.map((items, i) => <TileRow key={i} items={items} owner={card.name} ctx={ctx} />)}
       </div>
     </article>
   );
 }
 
-function Period({ no, title, period, today, only }: { no: string; title: string; period: WeekPeriod; today: string; only: boolean }) {
-  const groups = period.groups.filter((g) => groupHasVisible(g, only));
-  if (!groups.length) return null;
-  return (
-    <Section no={no} title={title}>
-      {groups.map((g) => (
-        <GroupCard key={g.character?.id ?? "account"} group={g} today={today} only={only} />
-      ))}
-    </Section>
-  );
-}
-
-export function WeekView({ data }: { data: WeekData }) {
+export function WeekView({ data, catalog, icons }: { data: WeekData; catalog: CatalogRow[]; icons: Icons }) {
   const [only, setOnly] = useState(false);
   const periods = [data.weekly, data.monthly];
 
@@ -225,6 +232,8 @@ export function WeekView({ data }: { data: WeekData }) {
     );
   }
   const left = data.totals.remaining_todos;
+  const ctx: Ctx = { today: data.today, only, catalog, icons };
+  const cards = mergeCards(data).filter((c) => !only || [c.weekly, c.monthly].some((g) => g && [...g.bosses, ...g.missions, ...g.others].some((t) => !t.is_done)));
   return (
     <>
       <div className="pd-strip">
@@ -232,8 +241,7 @@ export function WeekView({ data }: { data: WeekData }) {
         <button type="button" className="pd-pill" aria-pressed={only} onClick={() => setOnly(!only)}>남은 것만</button>
       </div>
       {only && left === 0 && <p className="pd-dim">모두 완료</p>}
-      <Period no="01" title="주간" period={data.weekly} today={data.today} only={only} />
-      <Period no="02" title="월간" period={data.monthly} today={data.today} only={only} />
+      {cards.map((c, i) => <CharacterCardView key={c.key} card={c} color={defaultCharacterColor(i)} ctx={ctx} />)}
     </>
   );
 }
