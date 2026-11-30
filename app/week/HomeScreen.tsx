@@ -39,7 +39,11 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
     setToast(null);
     const r = await applyChanges(keyed.map((k) => k.change));
     setBusy(false);
-    if (!r.ok) return setToast(koMessage(undefined, r.message));
+    if (!r.ok) {
+      setToast(koMessage(undefined, r.message));
+      router.refresh();
+      return;
+    }
     const okKeys: string[] = [];
     const ids: Record<string, string> = {};
     const fails: Record<string, string> = {};
