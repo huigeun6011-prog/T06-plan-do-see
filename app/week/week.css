@@ -40,12 +40,6 @@
 .pd-minform input[aria-invalid="true"] { border-color: var(--err, #b3261e); }
 .pd-minform .pd-sq { min-width: 0; width: 100%; }
 
-.pd-boxes { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.pd-boxlist { display: flex; gap: 10px; flex-wrap: wrap; }
-.pd-box { width: 44px; height: 44px; border-radius: var(--r-sm); border: 2px solid var(--line); background: var(--tile); display: grid; place-items: center; }
-.pd-box:active { background: var(--line); }
-.pd-box[data-state="filled"], .pd-box[data-state="locked"] { border-color: var(--done); background: var(--done); color: var(--donefg); font-size: 1.15rem; font-weight: 800; }
-.pd-box[data-state="locked"] { opacity: .55; cursor: default; }
 @media (min-width: 560px) {
   .pd-char { display: grid; grid-template-columns: 88px 1fr; gap: 16px 20px; align-items: start; }
 }

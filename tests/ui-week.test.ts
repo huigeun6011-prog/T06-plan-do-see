@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxStates, formatMinutes, hasAnyTodos, nextTodayCount, parseMinutesInput } from "../lib/ui/week-ui";
+import { formatMinutes, hasAnyTodos, parseMinutesInput } from "../lib/ui/week-ui";
 
 describe("formatMinutes", () => {
   it.each([[37, "37분"], [60, "1시간"], [80, "1시간 20분"], [120, "2시간"], [0, "0분"], [-5, "0분"], [NaN, "0분"], [59, "59분"]])("%s", (n, s) => {
@@ -12,41 +12,6 @@ describe("empty week", () => {
   it("detects an empty week", () => {
     expect(hasAnyTodos([{ groups: [] }, { groups: [{ bosses: [], missions: [], others: [] }] }])).toBe(false);
     expect(hasAnyTodos([{ groups: [{ bosses: [t(true)], missions: [], others: [] }] }])).toBe(true);
-  });
-});
-
-describe("boxStates", () => {
-  it("locked, filled, empty", () => {
-    expect(boxStates(6, 2, 1)).toEqual(["locked", "locked", "filled", "empty", "empty", "empty"]);
-  });
-  it("caps by the target", () => {
-    expect(boxStates(3, 5, 2)).toEqual(["locked", "locked", "locked"]);
-    expect(boxStates(3, 1, 9)).toEqual(["locked", "filled", "filled"]);
-    expect(boxStates(0, 0, 0)).toEqual([]);
-  });
-});
-
-describe("nextTodayCount", () => {
-  it("clicking inside the locked area does nothing", () => {
-    expect(nextTodayCount(1, 0, 2, 6)).toBe(1);
-    expect(nextTodayCount(1, 1, 2, 6)).toBe(1);
-  });
-  it("clicking beyond fills up to it", () => {
-    expect(nextTodayCount(0, 4, 2, 6)).toBe(3);
-    expect(nextTodayCount(1, 5, 2, 6)).toBe(4);
-  });
-  it("clicking the last filled box reduces by one", () => {
-    expect(nextTodayCount(3, 4, 2, 6)).toBe(2);
-    expect(nextTodayCount(1, 2, 2, 6)).toBe(0);
-  });
-  it("clicking an earlier filled box sets the count to it", () => {
-    expect(nextTodayCount(3, 2, 2, 6)).toBe(1);
-  });
-  it("never goes above target or below zero", () => {
-    expect(nextTodayCount(0, 99, 2, 6)).toBe(0);
-    expect(nextTodayCount(9, 5, 2, 6)).toBe(3);
-    expect(nextTodayCount(0, 5, 0, 6)).toBe(6);
-    expect(nextTodayCount(-3, 0, 0, 6)).toBe(1);
   });
 });
 

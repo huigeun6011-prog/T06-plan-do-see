@@ -13,26 +13,6 @@ export function formatMinutes(n: number): string {
 
 type GroupLike = { bosses: unknown[]; missions: unknown[]; others: unknown[] };
 
-export type BoxState = "locked" | "filled" | "empty";
-
-// One box per unit: boxes covered by other days are locked, then today's filled boxes, then empty ones.
-export function boxStates(target: number, lockedCount: number, todayCount: number): BoxState[] {
-  const t = Math.max(0, Math.floor(target));
-  const locked = Math.min(Math.max(0, lockedCount), t);
-  const today = Math.min(Math.max(0, todayCount), t - locked);
-  return Array.from({ length: t }, (_, i) => (i < locked ? "locked" : i < locked + today ? "filled" : "empty"));
-}
-
-// Click box `clickedIndex` (0-based): fill up to it; clicking today's last filled box takes one back. Locked boxes do nothing.
-export function nextTodayCount(currentToday: number, clickedIndex: number, lockedCount: number, target: number): number {
-  const locked = Math.min(Math.max(0, lockedCount), target);
-  const room = Math.max(0, target - locked);
-  const current = Math.min(Math.max(0, currentToday), room);
-  if (clickedIndex < locked || clickedIndex >= target) return current;
-  const k = clickedIndex - locked + 1;
-  return k === current ? current - 1 : Math.min(k, room);
-}
-
 // Digits only; empty clears (null); 0 to 10000 allowed.
 export function parseMinutesInput(text: string): { ok: true; value: number | null } | { ok: false } {
   const t = text.trim();
