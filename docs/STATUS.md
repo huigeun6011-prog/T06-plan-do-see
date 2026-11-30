@@ -4,7 +4,7 @@
 
 - **Phase:** Active
 - **Last updated:** 2026-11-30 by Claude (Orchestrator, design role)
-- **Branch in use:** `main` (edit-mode round merged locally as c63c9fb on 2026-11-30, NOT pushed yet; waiting for the production schema step below)
+- **Branch in use:** `main` (edit-mode round merged, production schema applied and pushed on 2026-11-30; live)
 
 ## Summary
 
@@ -22,7 +22,7 @@ ALEPH task 6: a Plan-Do-See diary for the owner's weekly MapleStory (KR) boss ro
 
 ## Next step
 
-**Right now (2026-11-30):** the human said: no Reviewer pass, merge to `main` and deploy, do docs. The merge is done locally (`c63c9fb`, tests not rerun on main yet). Do NOT push before the production schema is applied: the new code reads `game_character.color`, `game_character.use_yn` and `todo.entry_version_id`, which `production` does not have yet, so the live site would error. Order: (1) human downloads `/export` (production is empty, so low risk), (2) human OKs the schema step, (3) `npm run db:apply:production` from the main folder (additive and idempotent; it also moves ownerless registrations to a character named `계정`, a no-op on empty data), (4) push `main` (Vercel deploys), (5) check the live site in a private window.
+**DONE 2026-11-30: schema applied to production, `main` pushed, live site checked (home and ?edit=1 return 200). Older note follows.** The human said: no Reviewer pass, merge to `main` and deploy, do docs. The merge is done locally (`c63c9fb`, tests not rerun on main yet). Do NOT push before the production schema is applied: the new code reads `game_character.color`, `game_character.use_yn` and `todo.entry_version_id`, which `production` does not have yet, so the live site would error. Order: (1) human downloads `/export` (production is empty, so low risk), (2) human OKs the schema step, (3) `npm run db:apply:production` from the main folder (additive and idempotent; it also moves ownerless registrations to a character named `계정`, a no-op on empty data), (4) push `main` (Vercel deploys), (5) check the live site in a private window.
 
 **Current (2026-11-30): the week screen redesign.** Brief: `docs/design/week-redesign-brief.md` (with the data contract); sample: `docs/design/mockups/week-ab.html`; ADRs 0006 (font) and 0007 (character color column, images in `public/maple`). Chunks: A logic and edit lock (Implementer), B character color column (Implementer, after A, `dev` DB only), C2 tokens, font, cards, boss cells (UI), C1 summary panel and chart (UI, after A). Phone layout, license reading and anything on `production` are outside this round. Older suggested order:
 1. W1d follow-ups: the boss picker asks for minutes after a chip tap because the server needs `clear_minutes >= 1` and the catalog has none (option: a default such as 10, or accept 0 as unknown; ask). Check once a character exists in production that the catalog CSV is read on Vercel (the page falls back to the typed form if not). Boss images: the human gives files; decide repository versus external address.
