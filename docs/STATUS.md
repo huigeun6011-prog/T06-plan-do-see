@@ -56,7 +56,14 @@ Open question for the human: edits to a registration change only todos generated
 
 ## In flight
 
-No worker agent is running (no dev server is running either). Finished work (all merged to `main`):
+Running now (launched 2026-11-30, nothing merged yet):
+
+| Chunk | Agent | Worktree and branch | State |
+|---|---|---|---|
+| A logic, scales, 90 limit, image lookup, edit lock | Implementer `206fae59-07d8-474c-a439-d21b87695d1f` | `core-schema`, `feat/summary-logic` | running |
+| C2 tokens, font, cards, boss cells | UI `11f47c93-4b62-4cd2-8392-20fe1b5c44b3` | `ui-shell`, `feat/restyle-cards` | running |
+
+Next in order: B character color column (Implementer, after A, `dev` only), C1 summary panel and chart (UI, after A is merged), then a Reviewer pass. The main folder holds commits `729827c` and `b3e840a` (docs, brief, images, fonts; not pushed). Earlier work, all merged to `main`:
 
 | Task | Merge |
 |---|---|
