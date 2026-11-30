@@ -35,7 +35,6 @@ function withDraft(t: WeekTodo, d: Draft["todos"][string] | undefined, today: st
     const count = Math.min(t.target_count, t.other_days_units + d.units);
     out = { ...out, today_units: d.units, done_n: count, is_done: count >= t.target_count, today_done: d.units > 0, last_run_date: d.units > 0 ? today : out.last_run_date };
   }
-  if (d.minutes !== undefined) out = { ...out, last_run_minutes: d.minutes, last_run_date: today };
   return out;
 }
 

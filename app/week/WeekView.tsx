@@ -1,10 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useState, type CSSProperties } from "react";
+import type { CSSProperties } from "react";
 import { setTodo, type Baseline, type Draft } from "../../lib/ui/draft";
 import { cycleCount, unitsToSend } from "../../lib/ui/pizza";
 import { characterColors } from "../../lib/ui/summary-chart";
-import { formatMinutes, hasAnyTodos, parseMinutesInput } from "../../lib/ui/week-ui";
+import { formatMinutes, hasAnyTodos } from "../../lib/ui/week-ui";
 import { isLockedDone } from "../../lib/ui/week-draft";
 import { BossCell } from "../components/BossCell";
 import { IconTile } from "../components/IconTile";
@@ -16,36 +16,6 @@ export type Edits = { base: Baseline; setDraft: (f: (d: Draft) => Draft) => void
 type Item = { t: WeekTodo; monthly: boolean };
 type Ctx = Edits & { today: string; cut: Set<string> };
 
-// The `분` chip: the minutes it took today; a change waits in the draft.
-function MinutesChip({ todo, ctx }: { todo: WeekTodo; ctx: Ctx }) {
-  const current = todo.last_run_date === ctx.today ? todo.last_run_minutes : null;
-  const [open, setOpen] = useState(false);
-  const [text, setText] = useState("");
-  const [bad, setBad] = useState(false);
-
-  function save() {
-    const parsed = parseMinutesInput(text);
-    if (!parsed.ok) return setBad(true);
-    ctx.setDraft((d) => setTodo(d, ctx.base, todo.id, { minutes: parsed.value }));
-    setOpen(false);
-  }
-
-  if (!open) {
-    return (
-      <button type="button" className="pd-chipbtn" aria-label={`${todo.title} 걸린 시간`} onClick={() => { setText(current === null ? "" : String(current)); setBad(false); setOpen(true); }}>
-        {current === null ? "분" : current}
-      </button>
-    );
-  }
-  return (
-    <form className="pd-minform" onSubmit={(e) => { e.preventDefault(); save(); }}>
-      <input aria-label="분" inputMode="numeric" value={text} onChange={(e) => { setText(e.target.value); setBad(false); }} aria-invalid={bad} autoFocus />
-      <button type="submit" className="pd-sq" aria-label="저장">✓</button>
-      <button type="button" className="pd-sq" aria-label="취소" onClick={() => setOpen(false)}>↩</button>
-    </form>
-  );
-}
-
 function WeekTile({ todo, monthly, owner, ctx }: { todo: WeekTodo; monthly: boolean; owner: string; ctx: Ctx }) {
   const target = todo.target_count;
   const counter = target >= 2;
@@ -56,7 +26,6 @@ function WeekTile({ todo, monthly, owner, ctx }: { todo: WeekTodo; monthly: bool
   const state = counter ? `${count}/${target}` : done ? "완료" : "";
   const party = todo.party_size && todo.party_size > 1 ? todo.party_size : 0;
   const label = [owner, todo.title, todo.expected_minutes ? `${todo.expected_minutes}분` : "", party ? `${party}인` : "", state, locked ? "이전 날 기록" : ""].filter(Boolean).join(", ");
-  const hasRun = counter ? todo.today_units > 0 : done && todo.last_run_date === ctx.today;
   const click = () =>
     ctx.setDraft((d) => setTodo(d, ctx.base, todo.id, counter ? { units: unitsToSend(floor, cycleCount(floor, count, target)) } : { done: !done }));
   const err = ctx.failed[todo.id];
@@ -70,7 +39,6 @@ function WeekTile({ todo, monthly, owner, ctx }: { todo: WeekTodo; monthly: bool
         pizza={counter ? { target, floor, units: todo.today_units } : undefined} locked={locked}
         pressed={counter ? undefined : done} mark={err ? "del" : undefined} onClick={click}
       />
-      {hasRun && <MinutesChip todo={todo} ctx={ctx} />}
     </div>
   );
 }

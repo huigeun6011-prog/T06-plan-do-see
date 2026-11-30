@@ -34,11 +34,6 @@
 .pd-cell[data-done="true"] .pd-tm { opacity: .45; }
 .pd-char .pd-job { max-width: 88px; min-height: 28px; display: inline-flex; align-items: center; padding: 0 10px; border: 0; background: var(--cc, var(--tile)); color: #17181a; font-weight: 800; font-size: .95rem; }
 
-.pd-chipbtn { min-height: 44px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--card); font-size: .8rem; font-variant-numeric: tabular-nums; }
-.pd-minform { display: grid; gap: 4px; }
-.pd-minform input { min-width: 0; width: 100%; min-height: 44px; box-sizing: border-box; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--tile); color: inherit; font: inherit; padding: 0 8px; }
-.pd-minform input[aria-invalid="true"] { border-color: var(--err, #b3261e); }
-.pd-minform .pd-sq { min-width: 0; width: 100%; }
 
 @media (min-width: 560px) {
   .pd-char { display: grid; grid-template-columns: 88px 1fr; gap: 16px 20px; align-items: start; }

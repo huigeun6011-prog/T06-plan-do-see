@@ -13,14 +13,5 @@ export function formatMinutes(n: number): string {
 
 type GroupLike = { bosses: unknown[]; missions: unknown[]; others: unknown[] };
 
-// Digits only; empty clears (null); 0 to 10000 allowed.
-export function parseMinutesInput(text: string): { ok: true; value: number | null } | { ok: false } {
-  const t = text.trim();
-  if (t === "") return { ok: true, value: null };
-  if (!/^\d{1,5}$/.test(t)) return { ok: false };
-  const n = Number(t);
-  return n <= 10000 ? { ok: true, value: n } : { ok: false };
-}
-
 export const hasAnyTodos = (periods: { groups: GroupLike[] }[]): boolean =>
   periods.some((p) => p.groups.some((g) => g.bosses.length + g.missions.length + g.others.length > 0));
