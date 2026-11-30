@@ -1,46 +1,33 @@
 "use client";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect, useState, useTransition, type CSSProperties } from "react";
+import { useState, type CSSProperties } from "react";
+import { setTodo, type Baseline, type Draft } from "../../lib/ui/draft";
+import { cycleCount, unitsToSend } from "../../lib/ui/pizza";
 import { characterColors } from "../../lib/ui/summary-chart";
-import { SummaryPanel } from "../components/SummaryPanel";
-import { koMessage } from "../../lib/ui/messages";
-import { boxStates, formatMinutes, hasAnyTodos, nextTodayCount, parseMinutesInput } from "../../lib/ui/week-ui";
+import { formatMinutes, hasAnyTodos, parseMinutesInput } from "../../lib/ui/week-ui";
+import { isLockedDone } from "../../lib/ui/week-draft";
 import { BossCell } from "../components/BossCell";
 import { IconTile } from "../components/IconTile";
 import { Section } from "../components/Shell";
-import { setCountAction, setDoneAction, setMinutesAction } from "./actions";
-import type { WeekData, WeekGroup, WeekPeriod, WeekTodo } from "./types";
+import { SummaryPanel } from "../components/SummaryPanel";
+import type { WeekData, WeekGroup, WeekTodo } from "./types";
 
-type Report = (message: string | null) => void;
+export type Edits = { base: Baseline; setDraft: (f: (d: Draft) => Draft) => void; failed: Record<string, string> };
+type Item = { t: WeekTodo; monthly: boolean };
+type Ctx = Edits & { today: string; cut: Set<string> };
 
-function useRefresh() {
-  const router = useRouter();
-  const [, start] = useTransition();
-  return () => start(() => router.refresh());
-}
-
-const failText = (r: { field?: string; message: string }) => koMessage(r.field, r.message);
-
-function MinutesChip({ todo, runDate, report }: { todo: WeekTodo; runDate: string; report: Report }) {
-  const refresh = useRefresh();
-  const current = todo.last_run_date === runDate ? todo.last_run_minutes : null;
+// The `분` chip: the minutes it took today; a change waits in the draft.
+function MinutesChip({ todo, ctx }: { todo: WeekTodo; ctx: Ctx }) {
+  const current = todo.last_run_date === ctx.today ? todo.last_run_minutes : null;
   const [open, setOpen] = useState(false);
   const [text, setText] = useState("");
   const [bad, setBad] = useState(false);
-  const [busy, setBusy] = useState(false);
 
-  async function save() {
+  function save() {
     const parsed = parseMinutesInput(text);
     if (!parsed.ok) return setBad(true);
-    setBusy(true);
-    const r = await setMinutesAction(todo.id, runDate, parsed.value);
-    setBusy(false);
-    if (r.ok) {
-      report(null);
-      setOpen(false);
-      refresh();
-    } else report(failText(r));
+    ctx.setDraft((d) => setTodo(d, ctx.base, todo.id, { minutes: parsed.value }));
+    setOpen(false);
   }
 
   if (!open) {
@@ -53,117 +40,48 @@ function MinutesChip({ todo, runDate, report }: { todo: WeekTodo; runDate: strin
   return (
     <form className="pd-minform" onSubmit={(e) => { e.preventDefault(); save(); }}>
       <input aria-label="분" inputMode="numeric" value={text} onChange={(e) => { setText(e.target.value); setBad(false); }} aria-invalid={bad} autoFocus />
-      <button type="submit" className="pd-sq" aria-label="저장" disabled={busy}>✓</button>
+      <button type="submit" className="pd-sq" aria-label="저장">✓</button>
       <button type="button" className="pd-sq" aria-label="취소" onClick={() => setOpen(false)}>↩</button>
     </form>
   );
 }
 
-type Item = { t: WeekTodo; monthly: boolean };
-type Ctx = { today: string; cut: Set<string> };
-
-function WeekTile({ todo, monthly, owner, today, open, onOpen, report, cut }: {
-  todo: WeekTodo; monthly: boolean; owner: string; today: string; open: boolean; onOpen: () => void; report: Report; cut: boolean;
-}) {
-  const refresh = useRefresh();
-  const [optimistic, setOptimistic] = useState<boolean | null>(null);
-  const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (optimistic !== null && todo.is_done === optimistic) setOptimistic(null);
-  }, [todo.is_done, optimistic]);
-
-  const cumulative = todo.target_count > 1;
-  const done = cumulative ? todo.is_done : (optimistic ?? todo.is_done);
+function WeekTile({ todo, monthly, owner, ctx }: { todo: WeekTodo; monthly: boolean; owner: string; ctx: Ctx }) {
+  const target = todo.target_count;
+  const counter = target >= 2;
+  const floor = todo.other_days_units;
+  const count = Math.min(target, floor + todo.today_units);
+  const done = todo.is_done;
+  const locked = !counter && isLockedDone(todo);
+  const state = counter ? `${count}/${target}` : done ? "완료" : "";
   const party = todo.party_size && todo.party_size > 1 ? todo.party_size : 0;
-  const state = cumulative ? `${todo.done_n}/${todo.target_count}` : done ? "완료" : "";
-  const label = [owner, todo.title, todo.expected_minutes ? `${todo.expected_minutes}분` : "", party ? `${party}인` : "", state].filter(Boolean).join(", ");
-  const runDate = cumulative ? (todo.today_done ? today : null) : done && todo.last_run_date ? todo.last_run_date : null;
-
-  async function click() {
-    if (cumulative) return onOpen();
-    if (busy) return;
-    const next = !done;
-    setOptimistic(next);
-    setBusy(true);
-    report(null);
-    const r = await setDoneAction(todo.id, next);
-    setBusy(false);
-    if (r.ok) refresh();
-    else {
-      setOptimistic(null);
-      report(failText(r));
-    }
-  }
+  const label = [owner, todo.title, todo.expected_minutes ? `${todo.expected_minutes}분` : "", party ? `${party}인` : "", state, locked ? "이전 날 기록" : ""].filter(Boolean).join(", ");
+  const hasRun = counter ? todo.today_units > 0 : done && todo.last_run_date === ctx.today;
+  const click = () =>
+    ctx.setDraft((d) => setTodo(d, ctx.base, todo.id, counter ? { units: unitsToSend(floor, cycleCount(floor, count, target)) } : { done: !done }));
+  const err = ctx.failed[todo.id];
 
   return (
     <div className="pd-wtile">
       <BossCell
-        title={todo.title} label={label} kind={todo.kind === "boss" ? "boss" : todo.kind === "mission" ? "mission" : "other"} monthly={monthly}
-        minutes={todo.expected_minutes} deadline={(todo as { deadline?: string | null }).deadline}
-        times={todo.kind === "mission" && todo.target_count >= 2 ? todo.target_count : undefined}
-        done={done} count={cumulative && todo.kind !== "mission" ? `${todo.done_n}/${todo.target_count}` : undefined}
-        reward={todo.kind === "boss" ? { meso: todo.meso, ...todo.cubes } : null} imageUrl={todo.bossImageUrl} cut={cut}
-        busy={busy} pressed={cumulative ? undefined : done} expanded={cumulative ? open : undefined} onClick={click}
+        title={todo.title} label={err ? `${label}. ${err}` : label} kind={todo.kind === "boss" ? "boss" : todo.kind === "mission" ? "mission" : "other"} monthly={monthly}
+        minutes={todo.expected_minutes} done={done} count={counter ? `${count}/${target}` : undefined}
+        reward={todo.kind === "boss" ? { meso: todo.meso, ...todo.cubes } : null} imageUrl={todo.bossImageUrl} cut={!!todo.entry_id && ctx.cut.has(todo.entry_id)}
+        pizza={counter ? { target, floor, units: todo.today_units } : undefined} locked={locked}
+        pressed={counter ? undefined : done} mark={err ? "del" : undefined} onClick={click}
       />
-      {runDate && <MinutesChip todo={todo} runDate={runDate} report={report} />}
-    </div>
-  );
-}
-
-function BoxEditor({ todo, onClose, report }: { todo: WeekTodo; onClose: () => void; report: Report }) {
-  const refresh = useRefresh();
-  const [draft, setDraft] = useState(todo.today_units);
-  const [busy, setBusy] = useState(false);
-  const locked = todo.other_days_units;
-  const boxes = boxStates(todo.target_count, locked, draft);
-  const total = boxes.filter((b) => b !== "empty").length;
-
-  async function confirm() {
-    setBusy(true);
-    const r = await setCountAction(todo.id, boxes.filter((b) => b === "filled").length);
-    setBusy(false);
-    if (r.ok) {
-      report(null);
-      onClose();
-      refresh();
-    } else report(failText(r));
-  }
-
-  return (
-    <div className="pd-boxes" role="group" aria-label={`${todo.title} ${total}/${todo.target_count}`}>
-      <span className="pd-boxlist">
-        {boxes.map((b, i) =>
-          b === "locked" ? (
-            <button key={i} type="button" className="pd-box" data-state="locked" aria-disabled="true" aria-label={`${i + 1} 잠김`}>✓</button>
-          ) : (
-            <button key={i} type="button" className="pd-box" data-state={b} aria-pressed={b === "filled"} aria-label={`${i + 1}`} disabled={busy} onClick={() => setDraft(nextTodayCount(draft, i, locked, todo.target_count))}>
-              {b === "filled" ? "✓" : null}
-            </button>
-          ),
-        )}
-      </span>
-      <span className="pd-dim">{total}/{todo.target_count}</span>
-      <button type="button" className="pd-pill" disabled={busy} onClick={confirm}>확정</button>
-      <button type="button" className="pd-pill" disabled={busy} onClick={onClose}>취소</button>
+      {hasRun && <MinutesChip todo={todo} ctx={ctx} />}
     </div>
   );
 }
 
 function TileRow({ items, owner, ctx }: { items: Item[]; owner: string; ctx: Ctx }) {
-  const [editing, setEditing] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  const shown = items;
-  if (!shown.length) return null;
-  const editor = shown.find((i) => i.t.id === editing && i.t.target_count > 1)?.t;
+  if (!items.length) return null;
   return (
     <div className="pd-wrowbox">
       <div className="pd-wrow">
-        {shown.map(({ t, monthly }, n) => (
-          <WeekTile key={t.id} todo={t} monthly={monthly} owner={owner} today={ctx.today} open={editing === t.id} onOpen={() => setEditing(editing === t.id ? null : t.id)} report={setMessage} cut={!!t.entry_id && ctx.cut.has(t.entry_id)} />
-        ))}
+        {items.map(({ t, monthly }) => <WeekTile key={t.id} todo={t} monthly={monthly} owner={owner} ctx={ctx} />)}
       </div>
-      {editor && <BoxEditor key={editor.id} todo={editor} onClose={() => setEditing(null)} report={setMessage} />}
-      {message && <p className="pd-err" role="status">{message}</p>}
     </div>
   );
 }
@@ -209,26 +127,24 @@ function CharacterCardView({ card, color, ctx }: { card: Card; color?: string; c
   );
 }
 
-export function WeekView({ data }: { data: WeekData }) {
-  const periods = [data.weekly, data.monthly];
-
-  if (!hasAnyTodos(periods)) {
+// `data` already has the draft applied (checks, counters, minutes, recomputed summary).
+export function WeekView({ data, edits }: { data: WeekData; edits: Edits }) {
+  if (!hasAnyTodos([data.weekly, data.monthly])) {
     return (
       <Section no="01" title="주간">
         <p>
-          <Link href="/register">수정</Link>
+          <Link href="/?edit=1">수정</Link>
           <span className="pd-dim"> 항목이 없습니다</span>
         </p>
       </Section>
     );
   }
   const colors = characterColors(data.summary);
-  const ctx: Ctx = { today: data.today, cut: new Set([...data.summary.weekly.cutEntryIds, ...data.summary.monthly.cutEntryIds]) };
-  const cards = mergeCards(data);
+  const ctx: Ctx = { ...edits, today: data.today, cut: new Set([...data.summary.weekly.cutEntryIds, ...data.summary.monthly.cutEntryIds]) };
   return (
     <>
       <SummaryPanel summary={data.summary} colors={colors} />
-      {cards.map((c) => <CharacterCardView key={c.key} card={c} color={colors.get(c.key)} ctx={ctx} />)}
+      {mergeCards(data).map((c) => <CharacterCardView key={c.key} card={c} color={colors.get(c.key)} ctx={ctx} />)}
     </>
   );
 }

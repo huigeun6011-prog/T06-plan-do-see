@@ -1,12 +1,10 @@
 "use client";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { THEME_KEY, THEME_SCRIPT, otherTheme, resolveTheme, type Theme } from "../../lib/ui/theme";
 
-export function Shell({ children, wide, notice }: { children: ReactNode; wide?: boolean; notice?: string }) {
+export function Shell({ children, wide, notice, mode = "view" }: { children: ReactNode; wide?: boolean; notice?: string; mode?: "view" | "edit" }) {
   const root = useRef<HTMLDivElement>(null);
-  const path = usePathname();
   const [theme, setTheme] = useState<Theme | null>(null);
 
   // The inline script sets data-theme before paint, but not after a client-side navigation: resolve it here then.
@@ -43,10 +41,10 @@ export function Shell({ children, wide, notice }: { children: ReactNode; wide?: 
       {notice && <p className="pd-notice">{notice}</p>}
       <header className="pd-bar">
         <div className="pd-modesw" role="group" aria-label="모드">
-          <Link href="/" className="pd-mi" aria-current={path === "/" ? "true" : undefined} aria-label="보기" title="보기">
+          <Link href="/" className="pd-mi" aria-current={mode === "view" ? "true" : undefined} aria-label="보기" title="보기">
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="3" /><path d="M7 10l2.2 2.2L13.5 8" /></svg>
           </Link>
-          <Link href="/register" className="pd-mi" aria-current={path === "/register" ? "true" : undefined} aria-label="수정" title="수정">
+          <Link href="/?edit=1" className="pd-mi" aria-current={mode === "edit" ? "true" : undefined} aria-label="수정" title="수정">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13.5 3.5l3 3L7 16H4v-3z" /><path d="M12 5l3 3" /></svg>
           </Link>
         </div>

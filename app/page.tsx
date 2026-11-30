@@ -1,23 +1,39 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { connectDatabase } from "../db/client";
+import { loadRegistration } from "../db/register";
 import { loadWeek } from "../db/week";
+import { parseBossIconIndex } from "../lib/boss-icons";
+import { parseCatalog, type CatalogRow } from "../lib/catalog";
+import { NOTICE } from "../lib/ui/week-ui";
 import { Section, Shell } from "./components/Shell";
 import "./preview/preview.css";
 import "./week/week.css";
+import { HomeScreen } from "./week/HomeScreen";
+import type { RegistrationData } from "./register/types";
 import type { WeekData } from "./week/types";
-import { WeekView } from "./week/WeekView";
-import { NOTICE } from "../lib/ui/week-ui";
 
 export const dynamic = "force-dynamic";
 
-export default async function Home() {
-  let data: WeekData | null = null;
+const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+
+export default async function Home({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
+  const edit = (await searchParams).edit === "1";
+  let week: WeekData | null = null;
+  let reg: RegistrationData | null = null;
   try {
-    data = await loadWeek(connectDatabase(), new Date());
+    const sql = connectDatabase();
+    [week, reg] = await Promise.all([loadWeek(sql, new Date()), loadRegistration(sql)]);
   } catch {}
+  // Without these files the edit mode only loses the boss picker and the images.
+  let catalog: CatalogRow[] = [];
+  let icons: Record<string, string> = {};
+  try { catalog = parseCatalog(read("data/boss-catalog.csv")); } catch {}
+  try { icons = Object.fromEntries(parseBossIconIndex(read("public/maple/boss-icons/index.csv"))); } catch {}
   return (
-    <Shell wide notice={NOTICE}>
-      {data ? (
-        <WeekView data={data} />
+    <Shell wide notice={NOTICE} mode={edit ? "edit" : "view"}>
+      {week && reg ? (
+        <HomeScreen week={week} reg={reg} catalog={catalog} icons={icons} edit={edit} />
       ) : (
         <Section no="01" title="오류">
           <p role="alert">불러오지 못했습니다. 새로고침하세요.</p>

@@ -1,0 +1,77 @@
+import type { EntryFields } from "../changes";
+import type { CatalogRow } from "../catalog";
+import { findCatalogRow } from "../catalog";
+import type { RegistrationData } from "../../db/register";
+import type { Draft } from "./draft";
+import { bossLimitReached, entryFields, validateFields } from "./week-draft";
+
+// The edit screen's view of "registered data + draft". Pure, so it is testable without React.
+export type EOwner = { id: string; name: string; color: string | null; isNew: boolean; hidden: boolean; account: boolean };
+export type EEntry = { id: string; ownerId: string; fields: EntryFields; isNew: boolean; deleted: boolean; edited: boolean };
+
+export const ACCOUNT_ID = "account";
+
+export function ownersOf(reg: RegistrationData, d: Draft): EOwner[] {
+  const real = reg.characters.map((g) => g.character);
+  const all = [...real.map((c) => c.id), ...d.chars.added.map((c) => c.tempId)];
+  const order = d.chars.order ? [...d.chars.order.filter((id) => all.includes(id)), ...all.filter((id) => !d.chars.order!.includes(id))] : all;
+  const hidden = new Set(d.chars.hidden);
+  const out: EOwner[] = order.map((id) => {
+    const c = real.find((x) => x.id === id);
+    const n = d.chars.added.find((x) => x.tempId === id);
+    return {
+      id, isNew: !c, hidden: hidden.has(id), account: false,
+      name: d.chars.rename[id] ?? c?.name ?? n!.name,
+      color: id in d.chars.color ? d.chars.color[id] : (c ? c.color : n!.color),
+    };
+  });
+  if (reg.account.entries.length) out.push({ id: ACCOUNT_ID, name: "계정", color: null, isNew: false, hidden: false, account: true });
+  return out;
+}
+
+export function entriesOf(reg: RegistrationData, d: Draft, ownerId: string): EEntry[] {
+  const group = ownerId === ACCOUNT_ID ? reg.account : reg.characters.find((g) => g.character.id === ownerId);
+  const base = (group?.entries ?? []).map((e) => ({ id: e.root_id, fields: entryFields(e) }));
+  const added = d.entries.added.filter((e) => e.ownerId === ownerId).map((e) => ({ id: e.tempId, fields: e.fields }));
+  const all = [...base, ...added];
+  const saved = d.entries.order[ownerId];
+  const ordered = saved ? [...saved.map((id) => all.find((x) => x.id === id)).filter((x): x is (typeof all)[number] => !!x), ...all.filter((x) => !saved.includes(x.id))] : all;
+  const gone = new Set(d.entries.deleted);
+  return ordered.map((e) => ({
+    id: e.id, ownerId, isNew: added.some((a) => a.id === e.id), deleted: gone.has(e.id), edited: !!d.entries.edit[e.id],
+    fields: { ...e.fields, ...d.entries.edit[e.id] },
+  }));
+}
+
+export const entryOrder = (reg: RegistrationData, d: Draft, ownerId: string): string[] => entriesOf(reg, d, ownerId).map((e) => e.id);
+
+export const liveFields = (entries: EEntry[]): EntryFields[] => entries.filter((e) => !e.deleted).map((e) => e.fields);
+
+// First problem of one owner's entries, or null: limit of 12 weekly bosses, duplicate names, field rules.
+export function ownerProblem(entries: EEntry[], catalog: CatalogRow[]): string | null {
+  const live = entries.filter((e) => !e.deleted);
+  const weeklyBosses = live.filter((e) => e.fields.kind === "boss" && e.fields.cycle === "weekly").length;
+  if (weeklyBosses > 12) return "주간 보스는 12개까지";
+  const seen = new Set<string>();
+  for (const e of live) {
+    const t = e.fields.title.trim();
+    if (seen.has(t)) return `이미 있는 이름: ${t}`;
+    seen.add(t);
+    const max = e.fields.kind === "boss" ? findCatalogRow(catalog, t)?.maxParty ?? null : null;
+    const p = validateFields(e.fields, max);
+    if (p) return `${t || "이름 없음"}: ${p}`;
+  }
+  return null;
+}
+
+export function draftProblem(d: Draft, reg: RegistrationData, catalog: CatalogRow[]): string | null {
+  for (const o of ownersOf(reg, d)) {
+    if (o.hidden) continue;
+    if (!o.name.trim()) return "캐릭터 이름을 입력하세요";
+    const p = ownerProblem(entriesOf(reg, d, o.id), catalog);
+    if (p) return `${o.name}: ${p}`;
+  }
+  return null;
+}
+
+export { bossLimitReached };
