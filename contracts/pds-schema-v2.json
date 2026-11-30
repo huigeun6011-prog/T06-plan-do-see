@@ -15,7 +15,6 @@
   },
   "enums": {
     "period_kind": ["weekly", "monthly", "event"],
-    "entry_period_kind": ["weekly", "monthly", "period"],
     "use_yn": ["Y", "N"],
     "character_color": ["#b5e0c8", "#f6bfcb", "#bcd6f4", "#f7df9c", "#d3c6f2", "#f8c9b0", "#b3e2e0", "#eec1e0", "#d5e6a8", "#c5cbea"]
   },
@@ -45,8 +44,6 @@
         "title": { "type": "text", "nullable": false, "default": null },
         "period_kind": { "type": "text", "nullable": false, "default": null },
         "clear_minutes": { "type": "integer", "nullable": true, "default": null },
-        "period_start": { "type": "timestamp with time zone", "nullable": true, "default": null },
-        "period_end": { "type": "timestamp with time zone", "nullable": true, "default": null },
         "reward_meso": { "type": "bigint", "nullable": false, "default": "0" },
         "party_size": { "type": "integer", "nullable": false, "default": "1" },
         "doping": { "type": "text", "nullable": false, "default": "'base'" },
@@ -64,7 +61,7 @@
       ],
       "checks": [
         "Title is nonempty.",
-        "Period kind is weekly, monthly or period. Period missions require ordered start and end instants; other entries have neither.",
+        "Period kind is weekly or monthly.",
         "Clear minutes are null or at least 1. Party size and target count are at least 1.",
         "Reward meso is nonnegative.",
         "Use flag is Y or N."
@@ -189,13 +186,13 @@
   },
   "relations": [
     { "from": "entry.root_id", "to": "entry.id", "kind": "foreign_key", "note": "First version ID." },
-    { "from": "entry.character_id", "to": "game_character.id", "kind": "foreign_key", "note": "NULL is account-level." },
+    { "from": "entry.character_id", "to": "game_character.id", "kind": "foreign_key", "note": "The server requires an owner for new registrations." },
     { "from": "plan.root_id", "to": "plan.id", "kind": "foreign_key", "note": "First version ID." },
     { "from": "todo.plan_id", "to": "plan.id", "kind": "foreign_key", "note": "Holds the plan ROOT ID." },
     { "from": "todo.entry_id", "to": "entry.id", "kind": "foreign_key", "note": "Holds the registration ROOT ID. NULL is hand-made." },
     { "from": "todo.entry_version_id", "to": "entry.id", "kind": "foreign_key", "note": "Registration version used for the todo snapshot, when recorded." },
     { "from": "todo.source_plan_id", "to": "plan.id", "kind": "foreign_key", "note": "Source plan ROOT ID for an improvement." },
-    { "from": "todo.character_id", "to": "game_character.id", "kind": "foreign_key", "note": "NULL is account-level." },
+    { "from": "todo.character_id", "to": "game_character.id", "kind": "foreign_key", "note": "Generated todos inherit the registration owner." },
     { "from": "run_record.todo_id", "to": "todo.id", "kind": "foreign_key" },
     { "from": "todo_state", "to": "todo", "kind": "view_source" },
     { "from": "todo_state.id", "to": "run_record.todo_id", "kind": "view_aggregate" }

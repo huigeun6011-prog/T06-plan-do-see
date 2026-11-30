@@ -22,7 +22,7 @@ CREATE TABLE IF NOT EXISTS entry (
   root_id       bigint NOT NULL REFERENCES entry(id),
   character_id  bigint REFERENCES game_character(id),     -- NULL = account-level
   title         text   NOT NULL CHECK (title <> ''),
-  period_kind   text   NOT NULL,
+  period_kind   text   NOT NULL CHECK (period_kind IN ('weekly','monthly')),
   clear_minutes int    CHECK (clear_minutes >= 1), -- minutes per unit
   reward_meso   bigint NOT NULL DEFAULT 0 CHECK (reward_meso >= 0),
   party_size    int    NOT NULL DEFAULT 1 CHECK (party_size >= 1),
@@ -34,19 +34,7 @@ CREATE TABLE IF NOT EXISTS entry (
   use_yn        char(1) NOT NULL DEFAULT 'Y' CHECK (use_yn IN ('Y','N')),
   created_at    timestamptz NOT NULL DEFAULT now()
 );
-ALTER TABLE entry
-  ALTER COLUMN clear_minutes DROP NOT NULL,
-  ADD COLUMN IF NOT EXISTS period_start timestamptz,
-  ADD COLUMN IF NOT EXISTS period_end timestamptz,
-  DROP CONSTRAINT IF EXISTS entry_period_kind_check,
-  DROP CONSTRAINT IF EXISTS entry_period_dates_check;
-ALTER TABLE entry
-  ADD CONSTRAINT entry_period_kind_check CHECK (period_kind IN ('weekly','monthly','period')),
-  ADD CONSTRAINT entry_period_dates_check CHECK (
-    (period_kind = 'period' AND period_start IS NOT NULL AND period_end IS NOT NULL AND period_start < period_end
-      AND tags @> ARRAY['mission'] AND NOT tags @> ARRAY['boss'])
-    OR (period_kind <> 'period' AND period_start IS NULL AND period_end IS NULL)
-  );
+ALTER TABLE entry ALTER COLUMN clear_minutes DROP NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS entry_one_current  ON entry (root_id) WHERE use_yn = 'Y';
 CREATE UNIQUE INDEX IF NOT EXISTS entry_one_per_title ON entry (COALESCE(character_id, 0), title) WHERE use_yn = 'Y';
 
@@ -91,6 +79,29 @@ CREATE TABLE IF NOT EXISTS todo (
 ALTER TABLE todo
   ALTER COLUMN expected_minutes DROP NOT NULL,
   ADD COLUMN IF NOT EXISTS entry_version_id bigint REFERENCES entry(id);
+
+-- Move legacy ownerless registrations and their generated todos to a character.
+WITH created_owner AS (
+  INSERT INTO game_character (name, sort_order)
+  SELECT '계정', LEAST(COALESCE(
+    (SELECT max(sort_order)::bigint + 1 FROM game_character WHERE use_yn = 'Y'), 0
+  ), 2147483647)::int
+  WHERE EXISTS (SELECT 1 FROM entry WHERE character_id IS NULL)
+    AND NOT EXISTS (SELECT 1 FROM game_character WHERE name = '계정' AND use_yn = 'Y')
+  ON CONFLICT (name) WHERE use_yn = 'Y' DO NOTHING
+  RETURNING id
+), owner AS (
+  SELECT id FROM created_owner
+  UNION ALL
+  SELECT id FROM game_character WHERE name = '계정' AND use_yn = 'Y'
+), moved AS (
+  UPDATE entry e SET character_id = owner.id FROM owner
+  WHERE e.character_id IS NULL
+  RETURNING e.root_id, owner.id AS owner_id
+)
+UPDATE todo t SET character_id = moved.owner_id FROM moved
+WHERE t.entry_id = moved.root_id AND t.character_id IS NULL;
+
 CREATE UNIQUE INDEX IF NOT EXISTS todo_one_improvement ON todo (source_plan_id)
   WHERE source_plan_id IS NOT NULL AND use_yn = 'Y';
 CREATE INDEX IF NOT EXISTS todo_plan_idx ON todo (plan_id);
