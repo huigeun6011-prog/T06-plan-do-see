@@ -21,6 +21,14 @@ function item(fields: Partial<WeekSummaryItem> = {}): WeekSummaryItem {
 }
 
 describe("week summary", () => {
+  it("counts untimed entries and completion without adding minutes", () => {
+    const { weekly } = buildWeekSummary([
+      item({ expected_minutes: null, target_count: 6, done_n: 2 }),
+      item({ entry_id: "2", expected_minutes: null, done_n: 1, is_done: true }),
+    ]);
+    expect(weekly.totals).toMatchObject({ items: 2, doneItems: 1, totalMinutes: 0, doneMinutes: 0 });
+  });
+
   it("counts earned and confirmed rewards, hunting units, and monthly account items separately", () => {
     const boss = bossRewards(catalog, "boss", "노말 Boss", 3, 0);
     expect(boss).toEqual({ meso: 299999999 / 3, cubes: { gold: 1, silver: 0, bronze: 2 } });

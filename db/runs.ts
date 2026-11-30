@@ -37,7 +37,11 @@ const RUN_MODE_SQL = `
 function lockTodoRunTarget(tx: NeonQueryFunctionInTransaction<false, false>, id: string) {
   return tx`
     SELECT set_config('pds.run_target_count', COALESCE((
-      SELECT target_count::text FROM todo WHERE id = ${id} AND use_yn = 'Y' FOR UPDATE
+      SELECT target_count::text FROM todo WHERE id = ${id} AND use_yn = 'Y'
+        AND (character_id IS NULL OR EXISTS (
+          SELECT 1 FROM game_character c WHERE c.id = todo.character_id AND c.use_yn = 'Y'
+        ))
+      FOR UPDATE
     ), ''), true) AS target_count
   `;
 }

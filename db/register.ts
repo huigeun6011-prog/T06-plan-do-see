@@ -42,6 +42,9 @@ export async function reorderEntries(sql: SqlClient, orderedRootIds: string[]): 
     UPDATE entry e SET sort_order = (ordered.position - 1)::int
     FROM unnest(${ids}::bigint[]) WITH ORDINALITY AS ordered(id, position)
     WHERE e.root_id = ordered.id AND e.use_yn = 'Y' AND e.sort_order IS DISTINCT FROM ordered.position - 1
+      AND (e.character_id IS NULL OR EXISTS (
+        SELECT 1 FROM game_character c WHERE c.id = e.character_id AND c.use_yn = 'Y'
+      ))
     RETURNING e.id
   `;
   return rows.length;
@@ -53,7 +56,7 @@ export async function reorderCharacters(sql: SqlClient, orderedIds: string[]): P
   const rows = await sql`
     UPDATE game_character c SET sort_order = (ordered.position - 1)::int
     FROM unnest(${ids}::bigint[]) WITH ORDINALITY AS ordered(id, position)
-    WHERE c.id = ordered.id AND c.sort_order IS DISTINCT FROM ordered.position - 1
+    WHERE c.id = ordered.id AND c.use_yn = 'Y' AND c.sort_order IS DISTINCT FROM ordered.position - 1
     RETURNING c.id
   `;
   return rows.length;
@@ -75,12 +78,22 @@ export async function commitEntryLines(sql: SqlClient, rows: EntryLine[], now: D
     throw new ValidationError("line", "Include each line once.");
   }
   const requests = bossSlotRequests(inputs);
+  const ownerIds = inputs.flatMap(({ character_id }) => character_id === null ? [] : [character_id]);
 
   try {
     // Take character locks before the table lock, matching the order used by single writes.
-    const [, , results] = await sql.transaction((tx) => [
-      lockBossCharacters(tx, requests.map(({ character_id }) => character_id)),
+    const [, , [owners], results] = await sql.transaction((tx) => [
+      lockBossCharacters(tx, ownerIds),
       tx`LOCK TABLE entry IN SHARE ROW EXCLUSIVE MODE`,
+      tx`
+        WITH owners AS (
+          SELECT NOT EXISTS (
+            SELECT 1 FROM unnest(${ownerIds}::bigint[]) ids(id)
+            WHERE NOT EXISTS (SELECT 1 FROM game_character c WHERE c.id = ids.id AND c.use_yn = 'Y')
+          ) AS active
+        )
+        SELECT active, set_config('pds.entry_batch_valid', active::text, true) FROM owners
+      `,
       tx.query(`
         WITH capacity AS (${BOSS_OVERFLOW_SQL}), inputs AS (
           SELECT * FROM jsonb_to_recordset($3::jsonb) AS input(
@@ -105,6 +118,7 @@ export async function commitEntryLines(sql: SqlClient, rows: EntryLine[], now: D
             )) AS new_sort_order
           FROM inputs i
           WHERE NOT EXISTS (SELECT 1 FROM conflicts) AND NOT EXISTS (SELECT 1 FROM capacity)
+            AND current_setting('pds.entry_batch_valid', true) = 'true'
           ORDER BY i.line
         ), inserted AS (
           INSERT INTO entry (id, root_id, character_id, title, period_kind, clear_minutes, reward_meso,
@@ -119,6 +133,7 @@ export async function commitEntryLines(sql: SqlClient, rows: EntryLine[], now: D
         ORDER BY inserted.id, conflicts.line
       `, [JSON.stringify(requests), MAX_WEEKLY_BOSSES_PER_CHARACTER, JSON.stringify(inputs), timestamp]),
     ], { isolationLevel: "ReadCommitted" });
+    if (!owners.active) throw new ValidationError("character_id", "Choose an existing character.");
     const entries: Entry[] = [];
     const conflictingLines: number[] = [];
     for (const { conflict_line, remaining, ...row } of results as
