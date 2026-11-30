@@ -169,7 +169,7 @@ const DEFAULT = () => ({ chars: [
   { id: 'c2', name: '아델', color: '#f6bfcb', del: false, entries: [E('e20','스우','노멀',10), E('e21','데미안','노멀',8,2), E('e22','자쿰','카오스',7), M('m10','지하수로',5)] },
   { id: 'c9', name: '계정', color: null, acct: true, del: false, entries: [M('m20','드래곤 아일랜드',10,0,'m'), (() => { const x = M('m21', '여름 이벤트', 20, 0, 'p'); x.from = '2026-12-01'; x.to = '2026-12-14T23:59'; return x; })(), M('m22', '길드 출석', 0)] },
 ] });
-const KEY_D = 'pd-reg-draft2', KEY_A = 'pd-reg-applied2';
+const KEY_D = 'pd-reg-draft3', KEY_A = 'pd-reg-applied3';
 const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
 const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} };
 let APPLIED = load(KEY_A) || DEFAULT(), S = load(KEY_D) || JSON.parse(JSON.stringify(APPLIED));
