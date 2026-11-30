@@ -24,6 +24,7 @@ export type Run = Omit<RunRow, "started_at" | "ended_at" | "created_at"> & {
 };
 export type CompletionResult = { run: Run; todo: TodoState } | { alreadyDone: true };
 export type TodoRunMode = "plain" | "cumulative";
+export const LOCKED_RUN_MESSAGE = "이전 날짜의 기록은 수정할 수 없습니다.";
 
 const RUN_MODE_SQL = `
   CASE current_setting('pds.run_target_count', true)
@@ -101,23 +102,26 @@ export async function completeTodo(
   }
 }
 
-async function uncompleteWithMode(sql: SqlClient, id: string, day: string | null, mode: TodoRunMode): Promise<boolean> {
-  const [[target], rows] = await sql.transaction((tx) => [
+async function uncompleteWithMode(sql: SqlClient, id: string, day: string, mode: TodoRunMode): Promise<boolean> {
+  const [[target], [result]] = await sql.transaction((tx) => [
     lockTodoRunTarget(tx, id),
     tx`
-      UPDATE run_record SET done = false
-      WHERE todo_id = ${id} AND use_yn = 'Y' AND done
-        AND (${day}::date IS NULL OR run_date = ${day})
-        AND ${tx.unsafe(RUN_MODE_SQL)} = ${mode}
-      RETURNING id
+      WITH updated AS (
+        UPDATE run_record SET done = false
+        WHERE todo_id = ${id} AND use_yn = 'Y' AND done AND run_date = ${day}
+          AND ${tx.unsafe(RUN_MODE_SQL)} = ${mode}
+        RETURNING id
+      )
+      SELECT EXISTS (SELECT 1 FROM updated) AS changed,
+        (${mode} = 'plain' AND EXISTS (
+          SELECT 1 FROM run_record
+          WHERE todo_id = ${id} AND run_date < ${day} AND use_yn = 'Y' AND done
+        )) AS locked
     `,
   ], { isolationLevel: "ReadCommitted" });
   checkRunMode(target.target_count, mode);
-  return rows.length > 0;
-}
-
-export async function uncompletePlainTodo(sql: SqlClient, todoId: string): Promise<boolean> {
-  return uncompleteWithMode(sql, validateId(todoId, "todo_id"), null, "plain");
+  if (!result.changed && result.locked) throw new ValidationError("run_date", LOCKED_RUN_MESSAGE);
+  return result.changed === true;
 }
 
 export async function uncompleteTodo(sql: SqlClient, todoId: string, runDate: string, mode?: TodoRunMode): Promise<boolean> {
@@ -133,11 +137,12 @@ export async function uncompleteTodo(sql: SqlClient, todoId: string, runDate: st
 }
 
 export async function setRunMinutes(
-  sql: SqlClient, todoId: string, runDate: string, minutes: number | null,
+  sql: SqlClient, todoId: string, runDate: string, minutes: number | null, now?: Date,
 ): Promise<Run | null> {
   const id = validateId(todoId, "todo_id");
   const day = validateRunDate(runDate);
   const actualMinutes = validateRunMinutes(minutes);
+  if (now && day < todaySeoul(now)) throw new ValidationError("run_date", LOCKED_RUN_MESSAGE);
   const [row] = await sql`
     UPDATE run_record SET actual_minutes = ${actualMinutes}
     WHERE todo_id = ${id} AND run_date = ${day} AND use_yn = 'Y'

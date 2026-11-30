@@ -1,6 +1,12 @@
 const EOK = 100000000;
 const MAN = 10000;
 
+export function formatMesoOk(value: number): string {
+  if (!Number.isFinite(value) || value <= 0) return "0";
+  const hundredths = Math.floor(value / (EOK / 100));
+  return `${(hundredths / 100).toFixed(2)}억`;
+}
+
 // 6200000000 -> "62억", 120000000 -> "1억 2000만", 0 -> "0".
 export function formatMeso(value: number | string): string {
   const n = Number(value);

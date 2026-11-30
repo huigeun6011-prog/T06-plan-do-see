@@ -6,7 +6,7 @@ import { saveImprovement } from "../db/improvement";
 import { createEventPlan, ensureCurrentPlans } from "../db/plans";
 import { completeTodo, deleteRun, uncompleteTodo } from "../db/runs";
 import { createTodo, listTodos } from "../db/todos";
-import { loadWeek } from "../db/week";
+import { loadWeek, loadWeekSummary } from "../db/week";
 import { useTestDatabase } from "./helpers/db";
 
 const before = new Date("2026-11-27T14:59:59.000Z");
@@ -16,6 +16,34 @@ const weeklyEntry = { period_kind: "weekly" as const, clear_minutes: 5, reward_m
 
 describe("week data", () => {
   const sql = useTestDatabase();
+
+  it("loads summary and tile rewards from the current schedule and catalog", async () => {
+    const character = await createCharacter(sql, "A");
+    await createEntry(sql, {
+      ...weeklyEntry, title: "카오스 자쿰", character_id: character.id, party_size: 3, tags: ["boss"],
+    });
+    await createEntry(sql, {
+      ...weeklyEntry, title: "하드 검은 마법사", period_kind: "monthly", character_id: character.id,
+      party_size: 6, tags: ["boss"],
+    });
+    await createEntry(sql, {
+      ...weeklyEntry, title: "드래곤 아일랜드", period_kind: "monthly", tags: ["mission"],
+    });
+    const { weekly } = await ensureCurrentPlans(sql, now);
+    const [boss] = await listTodos(sql, { planRootId: weekly.root_id }, now);
+    await completeTodo(sql, boss.id, now);
+
+    const data = await loadWeek(sql, now);
+    expect(data.weekly.groups[0].bosses[0]).toMatchObject({
+      bossImageUrl: "/maple/boss-icons/1.png", meso: 4_040_000 / 3, cubes: { gold: 0, silver: 0, bronze: 0 },
+    });
+    expect(data.summary.weekly.totals).toMatchObject({ earnedMeso: 4_040_000 / 3, doneItems: 1, doneMinutes: 5 });
+    expect(data.summary.monthly.totals).toMatchObject({
+      confirmedMeso: 77_500_000, confirmedCubes: { gold: 0, silver: 8, bronze: 24 }, items: 2,
+    });
+    expect(data.summary.monthly.characters.map(({ name }) => name)).toEqual(["A", "계정"]);
+    await expect(loadWeekSummary(sql, now)).resolves.toEqual(data.summary);
+  }, 30_000);
 
   it("groups both current periods and preserves registration ordering, metadata and Seoul run days", async () => {
     const a = await createCharacter(sql, "A");
