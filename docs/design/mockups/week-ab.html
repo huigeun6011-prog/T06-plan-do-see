@@ -125,6 +125,12 @@ body[data-phone="1"] .stick { width:358px; }
 .sb .mv { min-width:3.6em; text-align:right; font-size:.95rem; font-weight:800; font-variant-numeric:tabular-nums; }
 @media (prefers-reduced-motion:reduce) { .stick, .st i { transition:none; } }
 
+.tm { display:inline-flex; align-items:center; gap:3px; font-size:.72rem; color:var(--dim); font-variant-numeric:tabular-nums; white-space:nowrap; }
+.tm svg { width:12px; height:12px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; }
+.bt[data-done="1"] .tm { opacity:.45; }
+.chk { top:16px; }
+/* the character color is the background of the name (dark text on the pastel tone); the picker lives in the edit mode */
+.card:not([data-kind="acct"]) .cname { background:var(--cc); color:#17181a; padding:2px 10px; border-radius:var(--r-sm); max-width:88px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:800; font-size:.95rem; }
 /* feedback mode (sample only) */
 [data-fb] { outline:2px dashed #e5526a !important; outline-offset:2px; }
 #fbpop { position:fixed; z-index:20; display:none; gap:6px; padding:8px; border-radius:14px; background:#17181a; color:#fff; box-shadow:0 8px 24px rgba(0,0,0,.35); flex-wrap:wrap; max-width:300px; }
@@ -209,7 +215,7 @@ function mkTile(ch, a) {
   const lab = n + (d ? ' ' + d : ''); b.setAttribute('aria-label', lab); b.title = lab;
   const cu = [2, 1, 0].map(i => t.cubes[i] ? `<span><img src="${IC}${IMG[CUBE[i]]}" alt="${CNAME[i]} 큐브">${t.cubes[i]}</span>` : '').join(''); // gold, silver, bronze
   const info = price > 0 ? `<span class="info"><span class="pr"><img src="${IC}${t.mon ? IMG.cm : IMG.cw}" alt="결정석">${eok(t.value)}</span>${cu ? `<span class="cu">${cu}</span>` : ''}</span>` : '';
-  b.innerHTML = `<span class="ico" data-d="${DIFF[d] || ''}">${img ? `<img src="${BI}${img}.png" alt="">` : n[0]}</span><span class="chk">✓</span>${info}`;
+  b.innerHTML = `<span class="tm"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="9" r="5.5"/><path d="M8 9V6.4M6.3 1.8h3.4"/></svg>${min}분</span><span class="ico" data-d="${DIFF[d] || ''}">${img ? `<img src="${BI}${img}.png" alt="">` : n[0]}</span><span class="chk">✓</span>${info}`;
   b.onclick = () => { t.done = !t.done; b.dataset.done = t.done ? '1' : '0'; b.setAttribute('aria-pressed', t.done); update(); };
   t.el = b; ch.tiles.push(t); return b;
 }
@@ -217,12 +223,12 @@ const cardsEl = document.getElementById('cards');
 DATA.forEach(ch => {
   ch.tiles = [];
   const card = document.createElement('section'); card.className = 'card'; card.dataset.kind = ch.kind; ch.card = card;
-  card.innerHTML = `<div class="cside"><div class="avatar">${ch.letter}</div><div class="cname">${ch.name}${ch.kind === 'char' ? '<button class="csw" title="대표 색 고르기" aria-label="대표 색 고르기"></button>' : ''}</div><div class="csub">${ch.lv}</div></div><div class="cbody"></div>`;
+  card.innerHTML = `<div class="cside"><div class="avatar">${ch.letter}</div><div class="cname">${ch.name}</div><div class="csub">${ch.lv}</div></div><div class="cbody"></div>`;
   const cb = card.querySelector('.cbody');
-  if (ch.boss.length) { const w = document.createElement('div'); w.innerHTML = '<p class="lbl">보스</p><div class="row"></div>'; const r = w.querySelector('.row');
+  if (ch.boss.length) { const w = document.createElement('div'); w.innerHTML = '<div class="row"></div>'; const r = w.querySelector('.row');
     ch.boss.forEach(a => { if (a[6] && r.children.length) { const sp = document.createElement('span'); sp.className = 'sep'; sp.setAttribute('aria-hidden', 'true'); r.appendChild(sp); } r.appendChild(mkTile(ch, a)); }); cb.appendChild(w); }
-  if (ch.mission.length) { const w = document.createElement('div'); w.innerHTML = '<p class="lbl">미션</p><div class="row"></div>'; ch.mission.forEach(a => w.querySelector('.row').appendChild(mkTile(ch, a))); cb.appendChild(w); }
-  if (ch.hunt) { const w = document.createElement('div'); w.innerHTML = `<p class="lbl">사냥 ${ch.hunt.total}회</p><div class="boxes"></div>`; cb.appendChild(w); const bx = w.querySelector('.boxes'), h = ch.hunt;
+  if (ch.mission.length) { const w = document.createElement('div'); w.innerHTML = '<div class="row"></div>'; ch.mission.forEach(a => w.querySelector('.row').appendChild(mkTile(ch, a))); cb.appendChild(w); }
+  if (ch.hunt) { const w = document.createElement('div'); w.innerHTML = '<div class="boxes"></div>'; cb.appendChild(w); const bx = w.querySelector('.boxes'), h = ch.hunt;
     const draw = () => { bx.innerHTML = '';
       for (let i = 0; i < h.total; i++) { const b = document.createElement('button'); b.className = 'box'; const s = i < h.locked ? 'l' : i < h.count ? 'f' : 'e'; b.dataset.s = s; b.textContent = s === 'e' ? '' : '✓';
         b.setAttribute('aria-label', `${i + 1}회 ${s === 'e' ? '미완료' : s === 'l' ? '이전 날 기록, 잠김' : '완료'}`);
@@ -302,19 +308,8 @@ document.querySelectorAll('[data-set]').forEach(b => b.onclick = () => { const [
 const tog = (id, attr) => document.getElementById(id).onclick = e => { const on = body.dataset[attr] !== '1'; body.dataset[attr] = on ? '1' : '0'; e.currentTarget.setAttribute('aria-pressed', on); update(); };
 tog('phone', 'phone'); tog('over', 'over');
 
-// ---------- character color: click the photo, choose one of ten pastel tones (kept in this browser only in the sample) ----------
-const pick = document.createElement('div'); pick.id = 'cpick'; pick.setAttribute('data-fbskip', ''); document.body.appendChild(pick);
-let pickFor = null;
-const setColor = (ch, hex) => { ch.color = hex; ch.card.style.setProperty('--cc', hex); };
-DATA.forEach(ch => { if (ch.kind !== 'char') return; let saved = null; try { saved = localStorage.getItem('pd-cc-' + ch.name); } catch (e) {}
-  setColor(ch, saved && PALETTE.some(([n, h]) => h === saved) ? saved : PALETTE[ch.pal][1]);
-  const av = ch.card.querySelector('.csw');
-  av.onclick = e => { e.stopPropagation(); pickFor = ch; const r = av.getBoundingClientRect();
-    pick.innerHTML = PALETTE.map(([n, h]) => `<button style="background:${h}" title="${n}" aria-label="${n}" aria-pressed="${ch.color === h}" data-h="${h}"></button>`).join('');
-    pick.style.display = 'grid'; pick.style.left = (r.left + scrollX) + 'px'; pick.style.top = (r.bottom + scrollY + 6) + 'px'; }; });
-pick.onclick = e => { const b = e.target.closest('button'); if (!b || !pickFor) return; setColor(pickFor, b.dataset.h);
-  try { localStorage.setItem('pd-cc-' + pickFor.name, b.dataset.h); } catch (err) {} pick.style.display = 'none'; update(); };
-document.addEventListener('click', e => { if (!e.target.closest('#cpick')) pick.style.display = 'none'; });
+// ---------- character color: set here from the default tone (the picker lives in the edit mode)
+DATA.forEach(ch => { if (ch.kind !== 'char') return; ch.color = PALETTE[ch.pal][1]; ch.card.style.setProperty('--cc', ch.color); });
 
 new IntersectionObserver(([e]) => { document.getElementById('stick').dataset.on = (!e.isIntersecting && e.boundingClientRect.top < 0) ? '1' : '0'; }).observe(document.getElementById('sum'));
 document.getElementById('stick').onclick = () => scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
