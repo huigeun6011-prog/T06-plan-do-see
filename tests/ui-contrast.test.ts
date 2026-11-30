@@ -56,3 +56,14 @@ describe("contrast", () => {
     });
   });
 });
+
+describe("filled buttons", () => {
+  const week = readFileSync("app/week/week.css", "utf8");
+  // `.pd button { color: inherit }` has specificity 0,1,1: the filled variants must beat it.
+  it("the apply button label is readable (rule beats .pd button)", () => {
+    expect(week).toMatch(/\.pd \.pd-primary \{[^}]*background: var\(--fg\);[^}]*color: var\(--bg\)/);
+  });
+  it.each(["--fg"])("%s on --bg is readable in both themes", (fg) => {
+    for (const t of [light, dark]) expect(contrast(hex(t[fg], fg), hex(t["--bg"], "--bg"))).toBeGreaterThanOrEqual(7);
+  });
+});

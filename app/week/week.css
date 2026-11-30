@@ -119,7 +119,7 @@
 .pd-applybar { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 20; width: min(968px, calc(100vw - 24px)); display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.18); }
 .pd-applycount { font-weight: 800; }
 .pd-applyhint { flex: 1; min-width: 0; color: var(--dim); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pd-primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.pd .pd-primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .pd-stack { padding-bottom: 96px; }
 .pd-mark2 { position: absolute; top: 12px; left: 6px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font-size: .7rem; font-weight: 800; background: var(--fg); color: var(--bg); line-height: 1; }
 .pd-mark2[data-m="del"] { background: var(--danger); color: #fff; }
