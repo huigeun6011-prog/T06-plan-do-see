@@ -4,12 +4,12 @@ body { margin: 0; }
 .pd {
   --bg: #f4f3f9; --card: #ffffff; --tile: #f9f8fc; --line: #e7e5f0; --gray: #dcdbe6; --fg: #17181a; --dim: #6a6f78; --focus: #17181a;
   --done: #a995ee; --donefg: #1b1633; --doneM: #f1c765; --donefgM: #2a2208;
-  --cb: #ecb98f; --cs: #7f9acb; --cg: #f4d065;
+  --cb: #ecb98f; --cs: #8f98a8; --cg: #f4d065;
   --r-card: 14px; --r-sm: 8px; --r-bar: 3px; --pd-icon: 48px; color-scheme: light;
 }
 .pd[data-theme="dark"] {
   --bg: #2c2b33; --card: #36353e; --tile: #403f49; --line: #54525e; --gray: #5d5b69; --fg: #f2f3f5; --dim: #aeb3bb; --focus: #f2f3f5;
-  --done: #bba9f5; --doneM: #f6d47e; --cb: #e6b48a; --cs: #a9bde0; --cg: #f4d778;
+  --done: #bba9f5; --doneM: #f6d47e; --cb: #e6b48a; --cs: #c3c8d2; --cg: #f4d778;
   color-scheme: dark;
 }
 .pd .pd-sun { display: none; }
