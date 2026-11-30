@@ -22,6 +22,7 @@ type WeekTodoRow = WeekTodoFields & {
   plan_id: string;
   character_id: string | null;
   character_name: string | null;
+  character_color: string | null;
   due_at: Date;
   reward_meso: string | null;
 };
@@ -42,7 +43,7 @@ export type WeekTodo = WeekTodoFields & WeekRunInfo & {
   cubes: Cubes;
   bossImageUrl: string | null;
 };
-export type WeekCharacter = { id: string; name: string };
+export type WeekCharacter = { id: string; name: string; color: string | null };
 export type WeekGroup = {
   character: WeekCharacter | null;
   bosses: WeekTodo[];
@@ -80,7 +81,7 @@ export async function loadWeek(sql: SqlClient, now: Date): Promise<WeekData> {
   // Read todo_state and individual runs from the same snapshot.
   const [todoRows, runRows] = await sql.transaction((tx) => [
     tx`
-      SELECT t.id, t.plan_id, t.entry_id, t.character_id, c.name AS character_name,
+      SELECT t.id, t.plan_id, t.entry_id, t.character_id, c.name AS character_name, c.color AS character_color,
         t.title, t.tags, t.expected_minutes, t.target_count, t.done_n, t.is_done, t.due_at, t.actual_minutes,
         COALESCE(current_entry.party_size, original_entry.party_size) AS party_size,
         COALESCE(current_entry.reward_meso, original_entry.reward_meso) AS reward_meso,
@@ -104,7 +105,7 @@ export async function loadWeek(sql: SqlClient, now: Date): Promise<WeekData> {
   const catalog = parseCatalog(readFileSync(join(process.cwd(), "data", "boss-catalog.csv"), "utf8"));
   const icons = parseBossIconIndex(readFileSync(join(process.cwd(), "public", "maple", "boss-icons", "index.csv"), "utf8"));
   const rows = (todoRows as WeekTodoRow[]).map((row) => {
-    const { plan_id, character_id, character_name, due_at, reward_meso, ...fields } = row;
+    const { plan_id, character_id, character_name, character_color, due_at, reward_meso, ...fields } = row;
     const kind = classifyWeekTodo(fields);
     const rewards = bossRewards(catalog, kind, fields.title, fields.party_size, Number(reward_meso));
     const todo: WeekTodo = {
@@ -112,17 +113,17 @@ export async function loadWeek(sql: SqlClient, now: Date): Promise<WeekData> {
       bossImageUrl: kind === "boss" ? bossImageUrl(icons, fields.title) : null,
       ...(runs.get(row.id) ?? emptyRunInfo()),
     };
-    return { plan_id, character_id, character_name, todo };
+    return { plan_id, character_id, character_name, character_color, todo };
   });
 
   function period(plan: Plan): WeekPeriod {
     const groups = new Map<string | null, Omit<WeekGroup, "totals">>();
-    for (const { plan_id, character_id, character_name, todo } of rows) {
+    for (const { plan_id, character_id, character_name, character_color, todo } of rows) {
       if (plan_id !== plan.root_id) continue;
       let group = groups.get(character_id);
       if (!group) {
         group = {
-          character: character_id === null ? null : { id: character_id, name: character_name! },
+          character: character_id === null ? null : { id: character_id, name: character_name!, color: character_color },
           bosses: [], missions: [], others: [],
         };
         groups.set(character_id, group);
@@ -139,8 +140,9 @@ export async function loadWeek(sql: SqlClient, now: Date): Promise<WeekData> {
     };
   }
 
-  const summary = buildWeekSummary(rows.map(({ plan_id, character_id, character_name, todo }) => ({
+  const summary = buildWeekSummary(rows.map(({ plan_id, character_id, character_name, character_color, todo }) => ({
     ...todo, period: plan_id === weekly.root_id ? "w" : "m", characterId: character_id, characterName: character_name,
+    characterColor: character_color,
   })));
   return { today, weekly: period(weekly), monthly: period(monthly), totals: weekTotals(rows.map(({ todo }) => todo)), summary };
 }

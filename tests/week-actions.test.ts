@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { revalidatePath } from "next/cache";
-import { loadWeekAction, setCountAction, setDoneAction, setMinutesAction } from "../app/week/actions";
+import { loadWeekAction, setCharacterColorAction, setCountAction, setDoneAction, setMinutesAction } from "../app/week/actions";
+import { createCharacter, getCharacter } from "../db/characters";
 import { connectDatabase } from "../db/client";
 import { ensureCurrentPlans } from "../db/plans";
 import { completeTodo, listRuns, setRunMinutes } from "../db/runs";
@@ -31,6 +32,24 @@ describe("week actions", () => {
     const { weekly } = await ensureCurrentPlans(sql, now);
     return createTodo(sql, weekly.root_id, { title: "Task", expected_minutes: 10, target_count });
   }
+
+  it("sets and clears a character color and revalidates only after a change", async () => {
+    const character = await createCharacter(sql, "Hero");
+    const color = "#bcd6f4";
+    await expect(setCharacterColorAction(character.id, color)).resolves.toEqual({ ok: true });
+    await expect(getCharacter(sql, character.id)).resolves.toEqual({ ...character, color });
+    await expect(setCharacterColorAction(character.id, color)).resolves.toEqual({ ok: true });
+    await expect(setCharacterColorAction(character.id, "#ff0000")).resolves.toEqual({
+      ok: false, message: "선택할 수 있는 캐릭터 색상을 확인하세요.",
+    });
+    await expect(setCharacterColorAction("999", color)).resolves.toEqual({
+      ok: false, message: "캐릭터를 확인하세요.",
+    });
+    expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/");
+    await expect(setCharacterColorAction(character.id, null)).resolves.toEqual({ ok: true });
+    await expect(getCharacter(sql, character.id)).resolves.toEqual(character);
+    expect(revalidatePath).toHaveBeenCalledTimes(2);
+  });
 
   it("is idempotent on both states, preserving today's run and minutes on undo", async () => {
     const todo = await makeTodo();

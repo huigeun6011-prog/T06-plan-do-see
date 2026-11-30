@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { setCharacterColor } from "../../db/characters";
 import { connectDatabase } from "../../db/client";
 import { completeTodo, setRunMinutes, uncompleteTodo, type TodoRunMode } from "../../db/runs";
 import { loadWeek } from "../../db/week";
@@ -11,6 +12,16 @@ import type { Run, WeekActionResult, WeekData } from "./types";
 
 export async function loadWeekAction(): Promise<WeekActionResult<{ data: WeekData }>> {
   return withRegistrationResult(async () => ({ ok: true, data: await loadWeek(connectDatabase(), new Date()) }));
+}
+
+export async function setCharacterColorAction(
+  characterId: string, color: string | null,
+): Promise<{ ok: true } | { ok: false; message: string }> {
+  const result = await withRegistrationResult<object>(async () => {
+    if (await setCharacterColor(connectDatabase(), characterId, color)) revalidatePath("/");
+    return { ok: true };
+  });
+  return result.ok ? { ok: true } : { ok: false, message: result.message };
 }
 
 async function setProgress(
