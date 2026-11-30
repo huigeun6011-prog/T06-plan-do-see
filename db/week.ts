@@ -83,13 +83,20 @@ export async function loadWeek(sql: SqlClient, now: Date): Promise<WeekData> {
     tx`
       SELECT t.id, t.plan_id, t.entry_id, t.character_id, c.name AS character_name, c.color AS character_color,
         t.title, t.tags, t.expected_minutes, t.target_count, t.done_n, t.is_done, t.due_at, t.actual_minutes,
-        COALESCE(current_entry.party_size, original_entry.party_size) AS party_size,
-        COALESCE(current_entry.reward_meso, original_entry.reward_meso) AS reward_meso,
-        COALESCE(current_entry.memo, t.note) AS memo
+        COALESCE(saved_entry.party_size, original_entry.party_size) AS party_size,
+        COALESCE(saved_entry.reward_meso, original_entry.reward_meso) AS reward_meso,
+        t.note AS memo
       FROM todo_state t
       LEFT JOIN game_character c ON c.id = t.character_id
       LEFT JOIN entry current_entry ON current_entry.root_id = t.entry_id AND current_entry.use_yn = 'Y'
       LEFT JOIN entry original_entry ON original_entry.id = t.entry_id
+      LEFT JOIN LATERAL (
+        SELECT e.party_size, e.reward_meso FROM entry e
+        WHERE e.id = t.entry_version_id OR (
+          t.entry_version_id IS NULL AND e.root_id = t.entry_id AND e.created_at <= t.created_at
+        )
+        ORDER BY e.id DESC LIMIT 1
+      ) saved_entry ON true
       WHERE t.plan_id = ANY(${plans}::bigint[])
         AND (t.character_id IS NULL OR c.use_yn = 'Y')
       ORDER BY c.sort_order ASC NULLS LAST, c.id ASC,

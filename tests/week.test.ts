@@ -19,6 +19,40 @@ const weeklyEntry = { period_kind: "weekly" as const, clear_minutes: 5, reward_m
 describe("week data", () => {
   const sql = useTestDatabase();
 
+  it("synchronizes current registration todos and preserves any todo with done units", async () => {
+    const beforeWeek = new Date("2026-11-24T15:00:00Z");
+    const character = await createCharacter(sql, "Hero");
+    const base = { ...weeklyEntry, character_id: character.id, tags: ["mission"] };
+    const open = await createEntry(sql, { ...base, title: "Open" }, beforeWeek);
+    const ready = await createEntry(sql, { ...base, title: "Partial", target_count: 2 }, now);
+    const past = await ensurePeriodPlan(sql, "weekly", beforeWeek);
+    const current = await ensurePeriodPlan(sql, "weekly", now);
+    await ensureCurrentPlans(sql, now);
+    const read = (planRootId: string) => listTodos(sql, { planRootId }, now);
+    const [openTodo, partialTodo] = await read(current.root_id);
+    expect([openTodo.title, partialTodo.title]).toEqual(["Open", "Partial"]);
+    await completeTodo(sql, partialTodo.id, now, { units: 1 });
+
+    const edited = await editEntry(sql, open.root_id, open.id, {
+      ...base, title: "Renamed", memo: "new", clear_minutes: null, target_count: 4,
+    }, now);
+    expect(edited).toHaveProperty("id");
+    await expect(editEntry(sql, open.root_id, open.id, { ...base, title: "Stale" }, now))
+      .resolves.toEqual({ conflict: true });
+    await expect(editEntry(sql, ready.root_id, ready.id, {
+      ...base, title: "Future title", clear_minutes: 20, target_count: 1,
+    }, now)).resolves.toHaveProperty("id");
+    expect(await read(current.root_id)).toMatchObject([
+      { id: openTodo.id, title: "Renamed", note: "new", expected_minutes: null, target_count: 4 },
+      { id: partialTodo.id, title: "Partial", expected_minutes: 10, target_count: 2, done_n: 1 },
+    ]);
+    await expect(deleteEntry(sql, open.root_id, now)).resolves.toBe(true);
+    await expect(deleteEntry(sql, ready.root_id, now)).resolves.toBe(true);
+    await ensureCurrentPlans(sql, now);
+    expect(await read(current.root_id)).toMatchObject([{ id: partialTodo.id, title: "Partial", done_n: 1 }]);
+    expect(await read(past.root_id)).toMatchObject([{ title: "Open", expected_minutes: 5 }]);
+  }, 30_000);
+
   it("hides a character from live views and generation while retaining its data and releasing its name", async () => {
     const character = await createCharacter(sql, "Hero");
     const entry = await createEntry(sql, { ...weeklyEntry, character_id: character.id, title: "Boss" });
@@ -117,7 +151,7 @@ describe("week data", () => {
     expect(data.monthly.groups.map(({ character }) => character?.id ?? null)).toEqual([a.id, null]);
     const [group, , account] = data.weekly.groups;
     expect(group.bosses.map(({ title }) => title)).toEqual(["Moved", "Deleted registration", "Later boss"]);
-    expect(group.bosses[0]).toMatchObject({ party_size: 3, memo: "New memo", due_at: weekly.ends_at });
+    expect(group.bosses[0]).toMatchObject({ party_size: 1, memo: "", due_at: weekly.ends_at });
     expect(group.bosses[1].party_size).toBe(1);
     expect(group.missions).toMatchObject([{
       id: hunt.id, kind: "mission", today_units: 2, today_done: false, other_days_units: 3,

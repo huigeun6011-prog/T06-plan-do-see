@@ -70,6 +70,7 @@ export async function ensurePeriodPlan(
         AND (character_id IS NULL OR EXISTS (
           SELECT 1 FROM game_character c WHERE c.id = entry.character_id AND c.use_yn = 'Y'
         ))
+      ORDER BY id FOR SHARE
     ), n AS (
       SELECT nextval(pg_get_serial_sequence('plan', 'id')) AS id
     ), new_plan AS (
@@ -84,8 +85,8 @@ export async function ensurePeriodPlan(
       DO NOTHING
       RETURNING *
     ), initial_todos AS (
-      INSERT INTO todo (plan_id, entry_id, title, note, character_id, due_at, tags, expected_minutes, target_count)
-      SELECT p.root_id, e.root_id, e.title, e.memo, e.character_id, p.ends_at, e.tags,
+      INSERT INTO todo (plan_id, entry_id, entry_version_id, title, note, character_id, due_at, tags, expected_minutes, target_count)
+      SELECT p.root_id, e.root_id, e.id, e.title, e.memo, e.character_id, p.ends_at, e.tags,
              e.expected_minutes, e.target_count
       FROM new_plan p CROSS JOIN registrations e
       ON CONFLICT (plan_id, entry_id) DO NOTHING
@@ -107,15 +108,19 @@ export async function generateTodos(sql: SqlClient, planRootId: string): Promise
   const [plan] = await sql`
     WITH current_plan AS (
       SELECT root_id, period_kind, ends_at FROM plan WHERE root_id = ${root} AND use_yn = 'Y'
-    ), generated AS (
-      INSERT INTO todo (plan_id, entry_id, title, note, character_id, due_at, tags, expected_minutes, target_count)
-      SELECT p.root_id, e.root_id, e.title, e.memo, e.character_id, p.ends_at, e.tags,
-             e.clear_minutes * e.target_count, e.target_count
+    ), eligible AS (
+      SELECT p.root_id AS plan_id, p.ends_at, e.*
       FROM current_plan p JOIN entry e ON e.period_kind = p.period_kind
       WHERE p.period_kind <> 'event' AND e.use_yn = 'Y'
         AND (e.character_id IS NULL OR EXISTS (
           SELECT 1 FROM game_character c WHERE c.id = e.character_id AND c.use_yn = 'Y'
         ))
+      ORDER BY e.id FOR SHARE OF e
+    ), generated AS (
+      INSERT INTO todo (plan_id, entry_id, entry_version_id, title, note, character_id, due_at, tags, expected_minutes, target_count)
+      SELECT plan_id, root_id, id, title, memo, character_id, ends_at, tags,
+             clear_minutes * target_count, target_count
+      FROM eligible
       ON CONFLICT (plan_id, entry_id) DO NOTHING
     )
     SELECT period_kind FROM current_plan

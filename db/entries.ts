@@ -1,5 +1,7 @@
 import { type SqlClient, violatesConstraint } from "./client";
 import { bossLimitError, CURRENT_WEEKLY_BOSS_SQL, lockBossCharacters, weeklyBossCharacter } from "./entry-limits";
+import { ensurePeriodPlan } from "./plans";
+import { lockRegistrationTodos, syncRecurringTodos } from "./registration-sync";
 import { MAX_WEEKLY_BOSSES_PER_CHARACTER } from "../lib/limits";
 import { type EntryInput, type PeriodKind, validateEntry, validateId, validatePeriodKind, validateSortOrder, ValidationError } from "../lib/validate";
 
@@ -27,10 +29,11 @@ function throwEntryError(error: unknown): never {
   throw error;
 }
 
-export async function createEntry(sql: SqlClient, input: EntryInput): Promise<Entry> {
+export async function createEntry(sql: SqlClient, input: EntryInput, now?: Date): Promise<Entry> {
   const entry = validateEntry(input);
   const bossCharacter = weeklyBossCharacter(entry);
   const owner = entry.character_id;
+  const plan = now === undefined ? null : await ensurePeriodPlan(sql, entry.period_kind, now);
   try {
     const [, [status], rows] = await sql.transaction((tx) => [
       lockBossCharacters(tx, owner === null ? [] : [owner]),
@@ -40,7 +43,7 @@ export async function createEntry(sql: SqlClient, input: EntryInput): Promise<En
         ) AS active
       `,
       tx`
-      WITH n AS (SELECT nextval(pg_get_serial_sequence('entry', 'id')) AS id)
+      WITH n AS (SELECT nextval(pg_get_serial_sequence('entry', 'id')) AS id), inserted AS (
       INSERT INTO entry (id, root_id, character_id, title, period_kind, clear_minutes,
                          reward_meso, party_size, doping, memo, target_count, tags, sort_order)
       SELECT n.id, n.id, ${entry.character_id}, ${entry.title}, ${entry.period_kind},
@@ -58,6 +61,14 @@ export async function createEntry(sql: SqlClient, input: EntryInput): Promise<En
           AND (${tx.unsafe(CURRENT_WEEKLY_BOSS_SQL)})
       ) < ${MAX_WEEKLY_BOSSES_PER_CHARACTER})
       RETURNING *
+      ), generated AS (
+        INSERT INTO todo (plan_id, entry_id, entry_version_id, title, note, character_id, due_at, tags, expected_minutes, target_count)
+        SELECT ${plan?.root_id ?? null}, root_id, id, title, memo, character_id, ${plan?.ends_at ?? null},
+          tags, clear_minutes * target_count, target_count
+        FROM inserted WHERE ${plan !== null}
+        ON CONFLICT (plan_id, entry_id) DO NOTHING
+      )
+      SELECT * FROM inserted
       `,
     ], { isolationLevel: "ReadCommitted" });
     if (!status.active) throw new ValidationError("character_id", "Choose an existing character.");
@@ -74,12 +85,14 @@ export async function editEntry(
   rootId: string,
   expectedVersionId: string,
   input: EntryInput,
+  now?: Date,
 ): Promise<EntryEditResult> {
   const root = validateId(rootId, "root_id");
   const version = validateId(expectedVersionId, "id");
   const entry = validateEntry(input);
   const bossCharacter = weeklyBossCharacter(entry);
   const owner = entry.character_id;
+  if (now !== undefined) await ensurePeriodPlan(sql, entry.period_kind, now);
 
   try {
     // The HTTP batch cannot branch in JS. Pass the UPDATE result within this transaction.
@@ -119,6 +132,7 @@ export async function editEntry(
           AND NOT EXISTS (SELECT 1 FROM entry WHERE root_id = ${root} AND use_yn = 'Y')
         RETURNING id
       `,
+      ...(now === undefined ? [] : [lockRegistrationTodos(tx, root, now), syncRecurringTodos(tx, root, now)]),
     ], { isolationLevel: "ReadCommitted" });
     if (!check.active) throw new ValidationError("character_id", "Choose an existing character.");
     if (check.at_limit) throw bossLimitError();
@@ -129,16 +143,33 @@ export async function editEntry(
   }
 }
 
-export async function deleteEntry(sql: SqlClient, rootId: string): Promise<boolean> {
+export async function deleteEntry(sql: SqlClient, rootId: string, now?: Date): Promise<boolean> {
   const root = validateId(rootId, "root_id");
-  const rows = await sql`
-    UPDATE entry SET use_yn = 'N' WHERE root_id = ${root} AND use_yn = 'Y'
+  const [[result]] = await sql.transaction((tx) => [
+    tx`
+      WITH retired AS (
+        UPDATE entry SET use_yn = 'N' WHERE root_id = ${root} AND use_yn = 'Y'
+          AND (character_id IS NULL OR EXISTS (
+            SELECT 1 FROM game_character c WHERE c.id = entry.character_id AND c.use_yn = 'Y'
+          ))
+        RETURNING id
+      )
+      SELECT set_config('pds.entry_retired', (SELECT count(*)::text FROM retired), true) AS retired
+    `,
+    ...(now === undefined ? [] : [lockRegistrationTodos(tx, root, now), syncRecurringTodos(tx, root, now)]),
+  ], { isolationLevel: "ReadCommitted" });
+  return result.retired === "1";
+}
+
+export async function getActiveEntry(sql: SqlClient, rootId: string): Promise<Entry | null> {
+  const root = validateId(rootId, "root_id");
+  const [row] = await sql`
+    SELECT * FROM entry WHERE root_id = ${root} AND use_yn = 'Y'
       AND (character_id IS NULL OR EXISTS (
         SELECT 1 FROM game_character c WHERE c.id = entry.character_id AND c.use_yn = 'Y'
       ))
-    RETURNING id
-  `;
-  return rows.length > 0;
+  ` as EntryRow[];
+  return row ? serializeEntry(row) : null;
 }
 
 export async function setEntryOrder(sql: SqlClient, rootId: string, order: number): Promise<boolean> {

@@ -10,6 +10,7 @@ export type TodoRow = Omit<ReturnType<typeof validateTodo>, "due_at"> & {
   id: string;
   plan_id: string;
   entry_id: string | null;
+  entry_version_id: string | null;
   source_plan_id: string | null;
   due_at: Date;
   miss_reason: string | null;
