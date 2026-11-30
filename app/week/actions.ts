@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { connectDatabase } from "../../db/client";
-import { completeTodo, setRunMinutes, uncompletePlainTodo, uncompleteTodo, type TodoRunMode } from "../../db/runs";
+import { completeTodo, setRunMinutes, uncompleteTodo, type TodoRunMode } from "../../db/runs";
 import { loadWeek } from "../../db/week";
 import { todaySeoul } from "../../lib/time";
 import { validateUnitsToday, ValidationError } from "../../lib/validate";
@@ -19,9 +19,7 @@ async function setProgress(
   const sql = connectDatabase();
   const now = new Date();
   if (!done) {
-    const changed = mode === "plain"
-      ? await uncompletePlainTodo(sql, todoId)
-      : await uncompleteTodo(sql, todoId, todaySeoul(now), mode);
+    const changed = await uncompleteTodo(sql, todoId, todaySeoul(now), mode);
     if (changed) revalidatePath("/");
     return { ok: true, run: null };
   }
@@ -49,7 +47,7 @@ export async function setMinutesAction(
   todoId: string, runDate: string, minutes: number | null,
 ): Promise<WeekActionResult<{ run: Run | null }>> {
   return withRegistrationResult(async () => {
-    const run = await setRunMinutes(connectDatabase(), todoId, runDate, minutes);
+    const run = await setRunMinutes(connectDatabase(), todoId, runDate, minutes, new Date());
     if (run) revalidatePath("/");
     return { ok: true, run };
   });
