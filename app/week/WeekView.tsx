@@ -1,12 +1,11 @@
 "use client";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Fragment, useEffect, useState, useTransition, type CSSProperties } from "react";
+import { useEffect, useState, useTransition, type CSSProperties } from "react";
 import { characterColors } from "../../lib/ui/summary-chart";
 import { SummaryPanel } from "../components/SummaryPanel";
 import { koMessage } from "../../lib/ui/messages";
 import { boxStates, formatMinutes, hasAnyTodos, nextTodayCount, parseMinutesInput } from "../../lib/ui/week-ui";
-import { ColorPicker } from "../components/ColorPicker";
 import { BossCell } from "../components/BossCell";
 import { IconTile } from "../components/IconTile";
 import { Section } from "../components/Shell";
@@ -100,7 +99,9 @@ function WeekTile({ todo, monthly, owner, today, open, onOpen, report, cut }: {
     <div className="pd-wtile">
       <BossCell
         title={todo.title} label={label} kind={todo.kind === "boss" ? "boss" : todo.kind === "mission" ? "mission" : "other"} monthly={monthly}
-        done={done} count={cumulative ? `${todo.done_n}/${todo.target_count}` : undefined}
+        minutes={todo.expected_minutes} deadline={(todo as { deadline?: string | null }).deadline}
+        times={todo.kind === "mission" && todo.target_count >= 2 ? todo.target_count : undefined}
+        done={done} count={cumulative && todo.kind !== "mission" ? `${todo.done_n}/${todo.target_count}` : undefined}
         reward={todo.kind === "boss" ? { meso: todo.meso, ...todo.cubes } : null} imageUrl={todo.bossImageUrl} cut={cut}
         busy={busy} pressed={cumulative ? undefined : done} expanded={cumulative ? open : undefined} onClick={click}
       />
@@ -148,7 +149,6 @@ function BoxEditor({ todo, onClose, report }: { todo: WeekTodo; onClose: () => v
   );
 }
 
-// Weekly items first, then a thin divider and the monthly ones (the monthly boss is the last cell of the boss row).
 function TileRow({ items, owner, ctx }: { items: Item[]; owner: string; ctx: Ctx }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -159,10 +159,7 @@ function TileRow({ items, owner, ctx }: { items: Item[]; owner: string; ctx: Ctx
     <div className="pd-wrowbox">
       <div className="pd-wrow">
         {shown.map(({ t, monthly }, n) => (
-          <Fragment key={t.id}>
-            {monthly && n > 0 && !shown[n - 1].monthly && <span className="pd-sep" aria-hidden="true" />}
-            <WeekTile todo={t} monthly={monthly} owner={owner} today={ctx.today} open={editing === t.id} onOpen={() => setEditing(editing === t.id ? null : t.id)} report={setMessage} cut={!!t.entry_id && ctx.cut.has(t.entry_id)} />
-          </Fragment>
+          <WeekTile key={t.id} todo={t} monthly={monthly} owner={owner} today={ctx.today} open={editing === t.id} onOpen={() => setEditing(editing === t.id ? null : t.id)} report={setMessage} cut={!!t.entry_id && ctx.cut.has(t.entry_id)} />
         ))}
       </div>
       {editor && <BoxEditor key={editor.id} todo={editor} onClose={() => setEditing(null)} report={setMessage} />}
@@ -192,7 +189,7 @@ const pair = (c: Card, pick: (g: WeekGroup) => WeekTodo[]): Item[] => [
   ...(c.monthly ? pick(c.monthly).map((t) => ({ t, monthly: true })) : []),
 ];
 
-function CharacterCardView({ card, color, ctx, onColor }: { card: Card; color?: string; ctx: Ctx; onColor: (color: string) => void }) {
+function CharacterCardView({ card, color, ctx }: { card: Card; color?: string; ctx: Ctx }) {
   const groups = [card.weekly, card.monthly].filter((g): g is WeekGroup => !!g);
   const done = groups.reduce((n, g) => n + g.totals.done_todos, 0);
   const total = groups.reduce((n, g) => n + g.totals.total_todos, 0);
@@ -202,14 +199,10 @@ function CharacterCardView({ card, color, ctx, onColor }: { card: Card; color?: 
     <article className="pd-char" aria-label={card.name} style={color ? ({ "--cc": color } as CSSProperties) : undefined}>
       <div className="pd-portrait">
         <IconTile label={card.name} size={72} />
-        <span className="pd-nameline"><span className="pd-job" title={card.name}>{card.name}</span>{card.key !== "account" && color && <ColorPicker characterId={card.key} color={color} onColor={onColor} />}</span>
+        <span className="pd-job" title={card.name}>{card.name}</span>
       </div>
       <div className="pd-right">
-        <p className="pd-sum">
-          <span className="pd-sr">{`완료 ${done}/${total}, 남은 ${formatMinutes(remaining)}`}</span>
-          <span aria-hidden="true">☑ {done}/{total}</span>
-          <span aria-hidden="true">⏱ {formatMinutes(remaining)}</span>
-        </p>
+        <p className="pd-sr">{`완료 ${done}/${total}, 남은 ${formatMinutes(remaining)}`}</p>
         {rows.map((items, i) => <TileRow key={i} items={items} owner={card.name} ctx={ctx} />)}
       </div>
     </article>
@@ -217,7 +210,6 @@ function CharacterCardView({ card, color, ctx, onColor }: { card: Card; color?: 
 }
 
 export function WeekView({ data }: { data: WeekData }) {
-  const [overrides, setOverrides] = useState<Record<string, string>>({});
   const periods = [data.weekly, data.monthly];
 
   if (!hasAnyTodos(periods)) {
@@ -230,13 +222,13 @@ export function WeekView({ data }: { data: WeekData }) {
       </Section>
     );
   }
-  const colors = new Map([...characterColors(data.summary), ...Object.entries(overrides)]);
+  const colors = characterColors(data.summary);
   const ctx: Ctx = { today: data.today, cut: new Set([...data.summary.weekly.cutEntryIds, ...data.summary.monthly.cutEntryIds]) };
   const cards = mergeCards(data);
   return (
     <>
       <SummaryPanel summary={data.summary} colors={colors} />
-      {cards.map((c) => <CharacterCardView key={c.key} card={c} color={colors.get(c.key)} ctx={ctx} onColor={(color) => setOverrides((o) => ({ ...o, [c.key]: color }))} />)}
+      {cards.map((c) => <CharacterCardView key={c.key} card={c} color={colors.get(c.key)} ctx={ctx} />)}
     </>
   );
 }

@@ -25,7 +25,7 @@ body { margin: 0; }
 .pd button:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .pd p, .pd h2 { margin: 0; }
 
-.pd-bar { display: flex; justify-content: flex-end; gap: 8px; padding: 12px 16px; max-width: var(--pd-max, 960px); margin: 0 auto; }
+.pd-bar { display: flex; justify-content: flex-end; align-items: center; gap: 8px; padding: 12px 16px; max-width: var(--pd-max, 960px); margin: 0 auto; }
 .pd-pill {
   min-height: 44px; min-width: 44px; padding: 0 16px; border-radius: var(--r-sm);
   border: 1px solid var(--line); background: var(--tile);
