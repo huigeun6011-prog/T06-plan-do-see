@@ -131,6 +131,10 @@ body[data-phone="1"] .stick { width:358px; }
 .chk { top:16px; }
 /* the character color is the background of the name (dark text on the pastel tone); the picker lives in the edit mode */
 .card:not([data-kind="acct"]) .cname { background:var(--cc); color:#17181a; padding:2px 10px; border-radius:var(--r-sm); max-width:88px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:800; font-size:.95rem; }
+.hdr { display:flex; justify-content:flex-end; margin-bottom:12px; }
+.eib { width:44px; height:44px; border-radius:var(--r-sm); border:1px solid var(--line); background:var(--card); color:var(--fg); display:grid; place-items:center; }
+.eib svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.eib:hover { background:var(--line); }
 /* feedback mode (sample only) */
 [data-fb] { outline:2px dashed #e5526a !important; outline-offset:2px; }
 #fbpop { position:fixed; z-index:20; display:none; gap:6px; padding:8px; border-radius:14px; background:#17181a; color:#fff; box-shadow:0 8px 24px rgba(0,0,0,.35); flex-wrap:wrap; max-width:300px; }
@@ -149,6 +153,8 @@ body[data-fb="1"] #fbpanel { display:flex; }
     <button class="pill" id="over" aria-pressed="false">90개 초과 보기</button>
     <button class="pill" id="fb" aria-pressed="false">피드백</button>
   </div>
+
+  <div class="hdr"><a class="eib" href="register-ab.html" aria-label="수정 모드로" title="수정"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13.5 3.5l3 3L7 16H4v-3z"/><path d="M12 5l3 3"/></svg></a></div>
 
   <section class="sum" id="sum">
     <div class="rings" role="tablist" aria-label="기간">
@@ -215,7 +221,7 @@ function mkTile(ch, a) {
   const lab = n + (d ? ' ' + d : ''); b.setAttribute('aria-label', lab); b.title = lab;
   const cu = [2, 1, 0].map(i => t.cubes[i] ? `<span><img src="${IC}${IMG[CUBE[i]]}" alt="${CNAME[i]} 큐브">${t.cubes[i]}</span>` : '').join(''); // gold, silver, bronze
   const info = price > 0 ? `<span class="info"><span class="pr"><img src="${IC}${t.mon ? IMG.cm : IMG.cw}" alt="결정석">${eok(t.value)}</span>${cu ? `<span class="cu">${cu}</span>` : ''}</span>` : '';
-  b.innerHTML = `<span class="tm"><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="9" r="5.5"/><path d="M8 9V6.4M6.3 1.8h3.4"/></svg>${min}분</span><span class="ico" data-d="${DIFF[d] || ''}">${img ? `<img src="${BI}${img}.png" alt="">` : n[0]}</span><span class="chk">✓</span>${info}`;
+  b.innerHTML = `<span class="tm"${min > 0 ? '' : ' style="visibility:hidden"'}><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="9" r="5.5"/><path d="M8 9V6.4M6.3 1.8h3.4"/></svg>${min}분</span><span class="ico" data-d="${DIFF[d] || ''}">${img ? `<img src="${BI}${img}.png" alt="">` : n[0]}</span><span class="chk">✓</span>${info}`;
   b.onclick = () => { t.done = !t.done; b.dataset.done = t.done ? '1' : '0'; b.setAttribute('aria-pressed', t.done); update(); };
   t.el = b; ch.tiles.push(t); return b;
 }
