@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boxStates, formatMinutes, groupHasVisible, hasAnyTodos, nextTodayCount, parseMinutesInput, visibleTodos } from "../lib/ui/week-ui";
+import { boxStates, formatMinutes, hasAnyTodos, nextTodayCount, parseMinutesInput } from "../lib/ui/week-ui";
 
 describe("formatMinutes", () => {
   it.each([[37, "37분"], [60, "1시간"], [80, "1시간 20분"], [120, "2시간"], [0, "0분"], [-5, "0분"], [NaN, "0분"], [59, "59분"]])("%s", (n, s) => {
@@ -7,19 +7,8 @@ describe("formatMinutes", () => {
   });
 });
 
-describe("visibility", () => {
+describe("empty week", () => {
   const t = (is_done: boolean) => ({ is_done });
-  it("filters done tiles only when asked", () => {
-    expect(visibleTodos([t(true), t(false)], false)).toHaveLength(2);
-    expect(visibleTodos([t(true), t(false)], true)).toHaveLength(1);
-  });
-  it("hides groups with nothing visible", () => {
-    const g = { bosses: [t(true)], missions: [t(true)], others: [] };
-    expect(groupHasVisible(g, true)).toBe(false);
-    expect(groupHasVisible(g, false)).toBe(true);
-    expect(groupHasVisible({ ...g, others: [t(false)] }, true)).toBe(true);
-    expect(groupHasVisible({ bosses: [], missions: [], others: [] }, false)).toBe(false);
-  });
   it("detects an empty week", () => {
     expect(hasAnyTodos([{ groups: [] }, { groups: [{ bosses: [], missions: [], others: [] }] }])).toBe(false);
     expect(hasAnyTodos([{ groups: [{ bosses: [t(true)], missions: [], others: [] }] }])).toBe(true);

@@ -1,7 +1,7 @@
 "use client";
 import { useEffect, useRef, useState, type CSSProperties } from "react";
 import { formatMesoOk } from "../../lib/ui/meso";
-import { bar, characterColors, cubeSections, cubeTotal, inner, minutes, pct, remainingMinutes, ringOffset, rowColor, ticks } from "../../lib/ui/summary-chart";
+import { bar, cubeSections, cubeTotal, inner, minutes, pct, remainingMinutes, ringOffset, rowColor, ticks } from "../../lib/ui/summary-chart";
 import type { Cubes, Period, PeriodSummary, WeekSummary } from "../../lib/week-summary";
 
 type Metric = "rev" | "cube" | "time";
@@ -102,7 +102,7 @@ function Legend({ metric }: { metric: Metric }) {
   return <><span><i className="pd-lg-done" />번 것</span><span><i />확정</span></>;
 }
 
-export function SummaryPanel({ summary }: { summary: WeekSummary }) {
+export function SummaryPanel({ summary, colors }: { summary: WeekSummary; colors: Map<string, string> }) {
   const [period, setPeriod] = useState<Period>("w");
   const [metric, setMetric] = useState<Metric>("rev");
   const [readyKey, setReadyKey] = useState<string | null>(null);
@@ -129,7 +129,6 @@ export function SummaryPanel({ summary }: { summary: WeekSummary }) {
   }, []);
 
   const s = period === "w" ? summary.weekly : summary.monthly;
-  const colors = characterColors(summary);
   return (
     <>
       <section className="pd-sum2" ref={panel} aria-label="요약">

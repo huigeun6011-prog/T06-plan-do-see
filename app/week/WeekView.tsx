@@ -6,6 +6,7 @@ import { characterColors } from "../../lib/ui/summary-chart";
 import { SummaryPanel } from "../components/SummaryPanel";
 import { koMessage } from "../../lib/ui/messages";
 import { boxStates, formatMinutes, hasAnyTodos, nextTodayCount, parseMinutesInput } from "../../lib/ui/week-ui";
+import { ColorPicker } from "../components/ColorPicker";
 import { BossCell } from "../components/BossCell";
 import { IconTile } from "../components/IconTile";
 import { Section } from "../components/Shell";
@@ -60,7 +61,7 @@ function MinutesChip({ todo, runDate, report }: { todo: WeekTodo; runDate: strin
 }
 
 type Item = { t: WeekTodo; monthly: boolean };
-type Ctx = { today: string; only: boolean; cut: Set<string> };
+type Ctx = { today: string; cut: Set<string> };
 
 function WeekTile({ todo, monthly, owner, today, open, onOpen, report, cut }: {
   todo: WeekTodo; monthly: boolean; owner: string; today: string; open: boolean; onOpen: () => void; report: Report; cut: boolean;
@@ -151,7 +152,7 @@ function BoxEditor({ todo, onClose, report }: { todo: WeekTodo; onClose: () => v
 function TileRow({ items, owner, ctx }: { items: Item[]; owner: string; ctx: Ctx }) {
   const [editing, setEditing] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
-  const shown = ctx.only ? items.filter((i) => !i.t.is_done) : items;
+  const shown = items;
   if (!shown.length) return null;
   const editor = shown.find((i) => i.t.id === editing && i.t.target_count > 1)?.t;
   return (
@@ -191,8 +192,7 @@ const pair = (c: Card, pick: (g: WeekGroup) => WeekTodo[]): Item[] => [
   ...(c.monthly ? pick(c.monthly).map((t) => ({ t, monthly: true })) : []),
 ];
 
-// `color` is not stored yet (default by position); the picker comes with the database column.
-function CharacterCardView({ card, color, ctx }: { card: Card; color?: string; ctx: Ctx }) {
+function CharacterCardView({ card, color, ctx, onColor }: { card: Card; color?: string; ctx: Ctx; onColor: (color: string) => void }) {
   const groups = [card.weekly, card.monthly].filter((g): g is WeekGroup => !!g);
   const done = groups.reduce((n, g) => n + g.totals.done_todos, 0);
   const total = groups.reduce((n, g) => n + g.totals.total_todos, 0);
@@ -202,7 +202,7 @@ function CharacterCardView({ card, color, ctx }: { card: Card; color?: string; c
     <article className="pd-char" aria-label={card.name} style={color ? ({ "--cc": color } as CSSProperties) : undefined}>
       <div className="pd-portrait">
         <IconTile label={card.name} size={72} />
-        <span className="pd-job" title={card.name}>{card.name}</span>
+        <span className="pd-nameline"><span className="pd-job" title={card.name}>{card.name}</span>{card.key !== "account" && color && <ColorPicker characterId={card.key} color={color} onColor={onColor} />}</span>
       </div>
       <div className="pd-right">
         <p className="pd-sum">
@@ -217,7 +217,7 @@ function CharacterCardView({ card, color, ctx }: { card: Card; color?: string; c
 }
 
 export function WeekView({ data }: { data: WeekData }) {
-  const [only, setOnly] = useState(false);
+  const [overrides, setOverrides] = useState<Record<string, string>>({});
   const periods = [data.weekly, data.monthly];
 
   if (!hasAnyTodos(periods)) {
@@ -230,19 +230,13 @@ export function WeekView({ data }: { data: WeekData }) {
       </Section>
     );
   }
-  const left = data.totals.remaining_todos;
-  const colors = characterColors(data.summary);
-  const ctx: Ctx = { today: data.today, only, cut: new Set([...data.summary.weekly.cutEntryIds, ...data.summary.monthly.cutEntryIds]) };
-  const cards = mergeCards(data).filter((c) => !only || [c.weekly, c.monthly].some((g) => g && [...g.bosses, ...g.missions, ...g.others].some((t) => !t.is_done)));
+  const colors = new Map([...characterColors(data.summary), ...Object.entries(overrides)]);
+  const ctx: Ctx = { today: data.today, cut: new Set([...data.summary.weekly.cutEntryIds, ...data.summary.monthly.cutEntryIds]) };
+  const cards = mergeCards(data);
   return (
     <>
-      <SummaryPanel summary={data.summary} />
-      <div className="pd-strip">
-        <span />
-        <button type="button" className="pd-pill" aria-pressed={only} onClick={() => setOnly(!only)}>남은 것만</button>
-      </div>
-      {only && left === 0 && <p className="pd-dim">모두 완료</p>}
-      {cards.map((c) => <CharacterCardView key={c.key} card={c} color={colors.get(c.key)} ctx={ctx} />)}
+      <SummaryPanel summary={data.summary} colors={colors} />
+      {cards.map((c) => <CharacterCardView key={c.key} card={c} color={colors.get(c.key)} ctx={ctx} onColor={(color) => setOverrides((o) => ({ ...o, [c.key]: color }))} />)}
     </>
   );
 }

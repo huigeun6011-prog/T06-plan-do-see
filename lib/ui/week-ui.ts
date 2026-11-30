@@ -11,14 +11,7 @@ export function formatMinutes(n: number): string {
   return r === 0 ? `${h}시간` : `${h}시간 ${r}분`;
 }
 
-type Done = { is_done: boolean };
-type GroupLike = { bosses: Done[]; missions: Done[]; others: Done[] };
-
-export const visibleTodos = <T extends Done>(todos: T[], onlyRemaining: boolean): T[] =>
-  onlyRemaining ? todos.filter((t) => !t.is_done) : todos;
-
-export const groupHasVisible = (g: GroupLike, onlyRemaining: boolean): boolean =>
-  [g.bosses, g.missions, g.others].some((list) => visibleTodos(list, onlyRemaining).length > 0);
+type GroupLike = { bosses: unknown[]; missions: unknown[]; others: unknown[] };
 
 export type BoxState = "locked" | "filled" | "empty";
 
@@ -50,4 +43,4 @@ export function parseMinutesInput(text: string): { ok: true; value: number | nul
 }
 
 export const hasAnyTodos = (periods: { groups: GroupLike[] }[]): boolean =>
-  periods.some((p) => p.groups.some((g) => groupHasVisible(g, false)));
+  periods.some((p) => p.groups.some((g) => g.bosses.length + g.missions.length + g.others.length > 0));

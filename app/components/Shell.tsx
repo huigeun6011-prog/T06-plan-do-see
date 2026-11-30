@@ -10,7 +10,6 @@ export function Shell({ children, wide, notice }: { children: ReactNode; wide?: 
   const root = useRef<HTMLDivElement>(null);
   const path = usePathname();
   const [theme, setTheme] = useState<Theme | null>(null);
-  const [names, setNames] = useState(true);
 
   // The inline script sets data-theme before paint, but not after a client-side navigation: resolve it here then.
   useEffect(() => {
@@ -41,7 +40,7 @@ export function Shell({ children, wide, notice }: { children: ReactNode; wide?: 
   }
 
   return (
-    <div ref={root} className="pd" lang="ko" data-names={names ? "on" : "off"} data-wide={wide ? "true" : undefined} suppressHydrationWarning>
+    <div ref={root} className="pd" lang="ko" data-wide={wide ? "true" : undefined} suppressHydrationWarning>
       <script>{THEME_SCRIPT}</script>
       {notice && <p className="pd-notice">{notice}</p>}
       <header className="pd-bar">
@@ -50,9 +49,6 @@ export function Shell({ children, wide, notice }: { children: ReactNode; wide?: 
             <Link key={href} href={href} className="pd-pill pd-link" aria-current={path === href ? "page" : undefined}>{label}</Link>
           ))}
         </nav>
-        <button type="button" className="pd-pill" aria-pressed={names} aria-label="이름 표시" onClick={() => setNames(!names)}>
-          Aa
-        </button>
         <button type="button" className="pd-pill" aria-pressed={theme === "dark"} aria-label="다크 모드" onClick={toggleTheme}>
           <span className="pd-moon" aria-hidden="true">☾</span>
           <span className="pd-sun" aria-hidden="true">☀</span>
