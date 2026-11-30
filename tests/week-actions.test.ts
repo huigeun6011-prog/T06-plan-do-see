@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { revalidatePath } from "next/cache";
-import { loadWeekAction, setCharacterColorAction, setCountAction, setDoneAction, setMinutesAction } from "../app/week/actions";
+import { applyChangesAction, loadWeekAction, setCharacterColorAction, setCountAction, setDoneAction, setMinutesAction } from "../app/week/actions";
 import { createCharacter, getCharacter } from "../db/characters";
 import { connectDatabase } from "../db/client";
 import { ensureCurrentPlans } from "../db/plans";
@@ -32,6 +32,17 @@ describe("week actions", () => {
     const { weekly } = await ensureCurrentPlans(sql, now);
     return createTodo(sql, weekly.root_id, { title: "Task", expected_minutes: 10, target_count });
   }
+
+  it("revalidates once after a batch change and returns per-change failures", async () => {
+    await expect(applyChangesAction([])).resolves.toEqual({ ok: true, data: { results: [] } });
+    expect(revalidatePath).not.toHaveBeenCalled();
+    await expect(applyChangesAction([
+      { op: "character.add", tempId: "first", name: "Hero", color: null },
+      { op: "character.add", tempId: "second", name: "Hero", color: null },
+      { op: "character.color", characterId: "first", color: "#b5e0c8" },
+    ])).resolves.toMatchObject({ ok: true, data: { results: [{ ok: true }, { ok: false }, { ok: true }] } });
+    expect(revalidatePath).toHaveBeenCalledExactlyOnceWith("/");
+  });
 
   it("sets and clears a character color and revalidates only after a change", async () => {
     const character = await createCharacter(sql, "Hero");

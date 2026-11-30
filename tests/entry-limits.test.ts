@@ -83,7 +83,7 @@ describe("registration limits", () => {
     await expect(editEntry(sql, boss.root_id, boss.id, { ...base, character_id: null })).rejects.toMatchObject(missingOwner);
     await expect(getEntryHistory(sql, boss.root_id)).resolves.toEqual([boss]);
     const mission = await createEntry(sql, { ...base, title: "Mission", tags: ["mission"], character_id: character.id });
-    expect(mission.character_id).toBeNull();
+    expect(mission.character_id).toBe(character.id);
     await expect(editEntry(sql, mission.root_id, mission.id, base)).rejects.toMatchObject(missingOwner);
     await expect(commitEntryLines(sql, paste(null, 1, "Ownerless mission", "mission"), now))
       .rejects.toMatchObject(missingOwner);
@@ -93,7 +93,7 @@ describe("registration limits", () => {
     const character = await createCharacter(sql, "First");
     const before = await seed(character.id, max - 2);
     const tooMany = paste(character.id, 3, "Too many");
-    const rows = [...tooMany, { ...paste(null, 1, "Account mission", "mission")[0], line: 4 }];
+    const rows = [...tooMany, { ...paste(character.id, 1, "Mission", "mission")[0], line: 4 }];
     await expect(checkBossSlots(sql, bossSlotRequests(rows.map(({ input }) => input))))
       .rejects.toMatchObject(remaining(2));
     await expect(commitEntryLines(sql, rows, now)).rejects.toMatchObject(remaining(2));
