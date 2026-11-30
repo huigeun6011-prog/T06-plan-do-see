@@ -1,31 +1,31 @@
-import { bossImageFile, difficultyKey, formatEok } from "../../lib/ui/boss-cell";
+import { difficultyKey } from "../../lib/ui/boss-cell";
+import { formatMesoOk } from "../../lib/ui/meso";
 
-export type CellReward = { price: number; bronze: number; silver: number; gold: number };
+export type CellReward = { meso: number; bronze: number; silver: number; gold: number };
 
 const CUBES = [["gold", "cube_gold_2711033.png"], ["silver", "cube_silver_2711032.png"], ["bronze", "cube_bronze_add_2730034.png"]] as const;
 
 // Boss or mission cell: no box. Framed image (letter placeholder without one), reward text under it, check badge when done.
-export function BossCell({ title, label, kind, monthly, done, count, reward, party, icons, busy, expanded, pressed, onClick }: {
+export function BossCell({ title, label, kind, monthly, done, count, reward, imageUrl, cut, busy, expanded, pressed, onClick }: {
   title: string; label: string; kind: "boss" | "mission" | "other"; monthly: boolean; done: boolean; count?: string;
-  reward: CellReward | null; party: number; icons: Record<string, string>; busy?: boolean;
+  reward: CellReward | null; imageUrl: string | null; cut?: boolean; busy?: boolean;
   expanded?: boolean; pressed?: boolean; onClick: () => void;
 }) {
-  const file = kind === "boss" ? bossImageFile(icons, title) : null;
   const letter = [...title.trim()][0] ?? "";
   const crystal = monthly ? "crystal_4001929_monthly.png" : "crystal_4001928_weekly.png";
   return (
     <button
-      type="button" className="pd-cell" data-done={done} data-monthly={monthly ? "1" : undefined}
+      type="button" className="pd-cell" data-done={done} data-monthly={monthly ? "1" : undefined} data-cut={cut ? "1" : undefined}
       aria-pressed={pressed} aria-expanded={expanded} aria-label={label} title={label} disabled={busy} onClick={onClick}
     >
       <span className="pd-ico" data-d={kind === "boss" ? difficultyKey(title) ?? undefined : undefined}>
-        {file ? <img src={`/maple/boss-icons/${file}`} alt="" width={50} height={50} /> : <span aria-hidden="true">{letter}</span>}
+        {imageUrl ? <img src={imageUrl} alt="" width={50} height={50} /> : <span aria-hidden="true">{letter}</span>}
       </span>
       {done && <span className="pd-chk" aria-hidden="true">✓</span>}
       <span className="pd-info" aria-hidden="true">
         {count && <span>{count}</span>}
-        {reward && reward.price > 0 && (
-          <span className="pd-pr"><img src={`/maple/item-icons/${crystal}`} alt="" />{formatEok(Math.floor(reward.price / Math.max(1, party)))}</span>
+        {reward && reward.meso > 0 && (
+          <span className="pd-pr"><img src={`/maple/item-icons/${crystal}`} alt="" />{formatMesoOk(reward.meso)}</span>
         )}
         {reward && (
           <span className="pd-cu">

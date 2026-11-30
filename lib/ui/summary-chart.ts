@@ -1,0 +1,45 @@
+import type { Cubes, PeriodSummary, WeekSummary } from "../week-summary";
+import { defaultCharacterColor } from "./boss-cell";
+
+export const RING_R = 82;
+export const RING_C = 2 * Math.PI * RING_R;
+export const MIN_BAR = 14;
+
+export const pct = (done: number, items: number): number => (items > 0 ? Math.min(1, done / items) : 0);
+export const ringOffset = (p: number): number => RING_C * (1 - p);
+export const remainingMinutes = (t: { totalMinutes: number; doneMinutes: number }): number => Math.max(0, Math.round(t.totalMinutes - t.doneMinutes));
+export const minutes = (n: number): string => `${Math.round(n)}분`;
+
+// Width in % of the track for a value on one absolute scale; a non-zero bar keeps MIN_BAR px so its end can be round.
+export function bar(value: number, scale: number): { width: string; minWidth: number } {
+  return { width: `${scale > 0 ? Math.min(100, (value / scale) * 100) : 0}%`, minWidth: value > 0 ? MIN_BAR : 0 };
+}
+
+// Inner layer relative to its outer bar.
+export function inner(part: number, whole: number): { width: string; minWidth: number } {
+  return { width: `${whole > 0 ? Math.min(100, (part / whole) * 100) : 0}%`, minWidth: part > 0 ? MIN_BAR : 0 };
+}
+
+export const ticks = (scale: number, reverse = false): number[] => (reverse ? [scale, scale / 2, 0] : [0, scale / 2, scale]);
+export const cubeTotal = (c: Cubes): number => c.gold + c.silver + c.bronze;
+
+// Sections gold, silver, bronze; the divider only between two sections that both have a value.
+export function cubeSections(c: Cubes): { key: keyof Cubes; width: string; divider: boolean }[] {
+  const sum = cubeTotal(c);
+  let seen = false;
+  return (["gold", "silver", "bronze"] as const).map((key) => {
+    const has = c[key] > 0;
+    const out = { key, width: `${sum ? (c[key] / sum) * 100 : 0}%`, divider: has && seen };
+    if (has) seen = true;
+    return out;
+  });
+}
+
+// Character color by id: its own color, else a pastel by position among the weekly characters. The account row has none.
+export function characterColors(s: WeekSummary): Map<string, string> {
+  const out = new Map<string, string>();
+  s.weekly.characters.filter((c) => c.kind === "char" && c.characterId).forEach((c, i) => out.set(c.characterId!, c.color ?? defaultCharacterColor(i)));
+  return out;
+}
+
+export const rowColor = (colors: Map<string, string>, c: PeriodSummary["characters"][number]): string | undefined => (c.characterId ? colors.get(c.characterId) : undefined);

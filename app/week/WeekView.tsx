@@ -2,8 +2,8 @@
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Fragment, useEffect, useState, useTransition, type CSSProperties } from "react";
-import { findCatalogRow, type CatalogRow } from "../../lib/catalog";
-import { defaultCharacterColor } from "../../lib/ui/boss-cell";
+import { characterColors } from "../../lib/ui/summary-chart";
+import { SummaryPanel } from "../components/SummaryPanel";
 import { koMessage } from "../../lib/ui/messages";
 import { boxStates, formatMinutes, hasAnyTodos, nextTodayCount, parseMinutesInput } from "../../lib/ui/week-ui";
 import { BossCell } from "../components/BossCell";
@@ -60,11 +60,10 @@ function MinutesChip({ todo, runDate, report }: { todo: WeekTodo; runDate: strin
 }
 
 type Item = { t: WeekTodo; monthly: boolean };
-type Icons = Record<string, string>;
-type Ctx = { today: string; only: boolean; catalog: CatalogRow[]; icons: Icons };
+type Ctx = { today: string; only: boolean; cut: Set<string> };
 
-function WeekTile({ todo, monthly, owner, today, open, onOpen, report, catalog, icons }: {
-  todo: WeekTodo; monthly: boolean; owner: string; today: string; open: boolean; onOpen: () => void; report: Report; catalog: CatalogRow[]; icons: Icons;
+function WeekTile({ todo, monthly, owner, today, open, onOpen, report, cut }: {
+  todo: WeekTodo; monthly: boolean; owner: string; today: string; open: boolean; onOpen: () => void; report: Report; cut: boolean;
 }) {
   const refresh = useRefresh();
   const [optimistic, setOptimistic] = useState<boolean | null>(null);
@@ -101,7 +100,7 @@ function WeekTile({ todo, monthly, owner, today, open, onOpen, report, catalog, 
       <BossCell
         title={todo.title} label={label} kind={todo.kind === "boss" ? "boss" : todo.kind === "mission" ? "mission" : "other"} monthly={monthly}
         done={done} count={cumulative ? `${todo.done_n}/${todo.target_count}` : undefined}
-        reward={todo.kind === "boss" ? findCatalogRow(catalog, todo.title) ?? null : null} party={party || 1} icons={icons}
+        reward={todo.kind === "boss" ? { meso: todo.meso, ...todo.cubes } : null} imageUrl={todo.bossImageUrl} cut={cut}
         busy={busy} pressed={cumulative ? undefined : done} expanded={cumulative ? open : undefined} onClick={click}
       />
       {runDate && <MinutesChip todo={todo} runDate={runDate} report={report} />}
@@ -161,7 +160,7 @@ function TileRow({ items, owner, ctx }: { items: Item[]; owner: string; ctx: Ctx
         {shown.map(({ t, monthly }, n) => (
           <Fragment key={t.id}>
             {monthly && n > 0 && !shown[n - 1].monthly && <span className="pd-sep" aria-hidden="true" />}
-            <WeekTile todo={t} monthly={monthly} owner={owner} today={ctx.today} open={editing === t.id} onOpen={() => setEditing(editing === t.id ? null : t.id)} report={setMessage} catalog={ctx.catalog} icons={ctx.icons} />
+            <WeekTile todo={t} monthly={monthly} owner={owner} today={ctx.today} open={editing === t.id} onOpen={() => setEditing(editing === t.id ? null : t.id)} report={setMessage} cut={!!t.entry_id && ctx.cut.has(t.entry_id)} />
           </Fragment>
         ))}
       </div>
@@ -217,7 +216,7 @@ function CharacterCardView({ card, color, ctx }: { card: Card; color?: string; c
   );
 }
 
-export function WeekView({ data, catalog, icons }: { data: WeekData; catalog: CatalogRow[]; icons: Icons }) {
+export function WeekView({ data }: { data: WeekData }) {
   const [only, setOnly] = useState(false);
   const periods = [data.weekly, data.monthly];
 
@@ -232,16 +231,18 @@ export function WeekView({ data, catalog, icons }: { data: WeekData; catalog: Ca
     );
   }
   const left = data.totals.remaining_todos;
-  const ctx: Ctx = { today: data.today, only, catalog, icons };
+  const colors = characterColors(data.summary);
+  const ctx: Ctx = { today: data.today, only, cut: new Set([...data.summary.weekly.cutEntryIds, ...data.summary.monthly.cutEntryIds]) };
   const cards = mergeCards(data).filter((c) => !only || [c.weekly, c.monthly].some((g) => g && [...g.bosses, ...g.missions, ...g.others].some((t) => !t.is_done)));
   return (
     <>
+      <SummaryPanel summary={data.summary} />
       <div className="pd-strip">
-        <span>남은 {left}개 · {formatMinutes(data.totals.remaining_minutes)}</span>
+        <span />
         <button type="button" className="pd-pill" aria-pressed={only} onClick={() => setOnly(!only)}>남은 것만</button>
       </div>
       {only && left === 0 && <p className="pd-dim">모두 완료</p>}
-      {cards.map((c, i) => <CharacterCardView key={c.key} card={c} color={defaultCharacterColor(i)} ctx={ctx} />)}
+      {cards.map((c) => <CharacterCardView key={c.key} card={c} color={colors.get(c.key)} ctx={ctx} />)}
     </>
   );
 }
