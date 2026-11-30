@@ -72,10 +72,11 @@ function addCubes(total: Cubes, cubes: Cubes): void {
 }
 
 function addItem(total: PeriodTotals, item: WeekSummaryItem, isCut: boolean): void {
-  total.totalMinutes += item.expected_minutes;
+  const minutes = item.expected_minutes ?? 0;
+  total.totalMinutes += minutes;
   total.doneMinutes += item.is_done
-    ? item.expected_minutes
-    : Math.min(item.done_n, item.target_count) * (item.expected_minutes / item.target_count);
+    ? minutes
+    : Math.min(item.done_n, item.target_count) * (minutes / item.target_count);
   total.items++;
   if (item.is_done) total.doneItems++;
   if (isCut) return;

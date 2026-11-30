@@ -29,6 +29,16 @@ describe("character validation", () => {
 });
 
 describe("registration validation", () => {
+  it("accepts an untimed mission with one check or several units and drops mission doping", () => {
+    for (const target_count of [1, 6]) {
+      expect(validateEntry({
+        ...base, tags: ["mission"], clear_minutes: null, target_count, doping: "ignored",
+      })).toMatchObject({ clear_minutes: null, target_count, doping: "" });
+      expect(validateTodo({ title: "Untimed", expected_minutes: null, target_count }))
+        .toMatchObject({ expected_minutes: null, target_count });
+    }
+  });
+
   it("accepts the lower boundaries and fills defaults", () => {
     expect(validateEntry(base)).toEqual({
       ...base, reward_meso: "0", doping: "base", memo: "", target_count: 1,
