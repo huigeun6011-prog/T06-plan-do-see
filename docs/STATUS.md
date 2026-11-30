@@ -48,7 +48,7 @@ Open question for the human: edits to a registration change only todos generated
 
 ## How work runs (learned the hard way)
 
-- Delegate with a self-contained prompt (`docs/agents/HANDOFF.md`); workers do not see the conversation. Approve worker shell commands one by one after reading them; deny `taskkill /IM` style commands, pushes and deploys by workers. Workers never edit docs.
+- Delegate with a self-contained prompt (`docs/agents/HANDOFF.md`); workers do not see the conversation. Worker permission requests (human, 2026-11-30: 'let them do it, stop judging every time'): approve them without per-command review, and run the UI worker in the `auto` mode; the hard stops stay: no push or deploy by workers, nothing on the `production` database, no secrets, no deletion outside the worktree, no `taskkill /IM` style commands. Workers never edit docs.
 - Verify every worker result yourself: read the diff, run the tests and the build, and for screens drive the real page with Aside on the `dev` DB. Put test data in `dev`, never in `production`.
 - UI logic goes into pure functions under `lib/ui/` with tests (there are no DOM test tools). Server actions live next to the screens and return serializable results with generic Korean errors.
 - Ask the human before merging to `main`, applying anything to `production`, or adding accounts, secrets or services. The human once said "decide the merge yourself" for W2; do not assume it carries over.
