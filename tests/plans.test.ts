@@ -42,7 +42,7 @@ describe("plans and todos", () => {
     });
     expect(edit).toHaveProperty("id");
     const monthlyEntry = await createEntry(sql, {
-      ...weeklyEntry, title: "Monthly Boss", period_kind: "monthly", target_count: 1,
+      ...weeklyEntry, title: "Monthly Boss", period_kind: "monthly", target_count: 1, character_id: character.id,
     });
 
     const initial = await Promise.all(Array.from({ length: 5 }, () => ensureCurrentPlans(sql, weekStart)));
@@ -64,7 +64,7 @@ describe("plans and todos", () => {
         expected_minutes: 30, target_count: 3, use_yn: "Y",
       },
       expect.objectContaining({
-        plan_id: monthly.root_id, entry_id: monthlyEntry.root_id, character_id: null,
+        plan_id: monthly.root_id, entry_id: monthlyEntry.root_id, character_id: character.id,
         due_at: new Date(monthly.ends_at), expected_minutes: 8, target_count: 1,
       }),
     ]));
@@ -100,13 +100,14 @@ describe("plans and todos", () => {
   });
 
   it("fills new registrations, keeps snapshots and never restores a soft-deleted todo", async () => {
-    const entry = await createEntry(sql, weeklyEntry);
+    const owned = { ...weeklyEntry, character_id: (await createCharacter(sql, "Owner")).id };
+    const entry = await createEntry(sql, owned);
     const { weekly } = await ensureCurrentPlans(sql, weekStart);
     const revised = await editPlan(sql, weekly.root_id, weekly.id, {
       ...planFields, title: weekly.title, expected_minutes: weekly.expected_minutes,
     });
     expect(revised).toHaveProperty("id");
-    const added = await createEntry(sql, { ...weeklyEntry, title: "New registration" });
+    const added = await createEntry(sql, { ...owned, title: "New registration" });
     await ensureCurrentPlans(sql, weekStart);
     await expect(todos()).resolves.toHaveLength(2);
     expect(await todos()).toEqual(expect.arrayContaining([
@@ -115,7 +116,7 @@ describe("plans and todos", () => {
     await sql`UPDATE todo SET use_yn = 'N' WHERE plan_id = ${weekly.root_id} AND entry_id = ${added.root_id}`;
     const snapshot = await todos();
     const edit = await editEntry(sql, entry.root_id, entry.id, {
-      ...weeklyEntry, title: "Updated title", clear_minutes: 15,
+      ...owned, title: "Updated title", clear_minutes: 15,
     });
     expect(edit).toHaveProperty("id");
     await ensureCurrentPlans(sql, weekStart);

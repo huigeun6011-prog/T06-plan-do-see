@@ -29,7 +29,7 @@ describe("week summary", () => {
     expect(weekly.totals).toMatchObject({ items: 2, doneItems: 1, totalMinutes: 0, doneMinutes: 0 });
   });
 
-  it("counts earned and confirmed rewards, hunting units, and monthly account items separately", () => {
+  it("counts earned and confirmed rewards, hunting units, and monthly missions separately", () => {
     const boss = bossRewards(catalog, "boss", "노말 Boss", 3, 0);
     expect(boss).toEqual({ meso: 299999999 / 3, cubes: { gold: 1, silver: 0, bronze: 2 } });
     const monthlyBoss = bossRewards(catalog, "boss", "하드 검은 마법사", 6, 0);
@@ -40,7 +40,7 @@ describe("week summary", () => {
       item({ ...boss, done_n: 1, is_done: true }),
       item({ entry_id: "2", expected_minutes: 180, target_count: 6, done_n: 2 }),
       item({ ...monthlyBoss, entry_id: "3", period: "m" }),
-      item({ ...mission, entry_id: "4", characterId: null, characterName: null, period: "m", done_n: 1, is_done: true }),
+      item({ ...mission, entry_id: "4", characterId: "2", characterName: "계정", period: "m", done_n: 1, is_done: true }),
     ]);
     expect(weekly.characters).toEqual([
       { characterId: "1", name: "A", kind: "char", color: null, ...weekly.totals },
@@ -50,22 +50,23 @@ describe("week summary", () => {
       totalMinutes: 190, doneMinutes: 70, items: 2, doneItems: 1,
     });
     expect(monthly.characters.map(({ name }) => name)).toEqual(["A", "계정"]);
-    expect(monthly.characters[1]).toMatchObject({ kind: "acct", color: null, characterId: null, items: 1, doneMinutes: 10 });
+    expect(monthly.characters[1]).toMatchObject({ kind: "char", color: null, characterId: "2", items: 1, doneMinutes: 10 });
     expect(monthly.totals).toEqual({
       confirmedMeso: 77_500_000, earnedMeso: 0, confirmedCubes: monthlyBoss.cubes, earnedCubes: noCubes,
       totalMinutes: 20, doneMinutes: 10, items: 2, doneItems: 1,
     });
   });
 
-  it("keeps characters in card order across periods, with the account row only in monthly", () => {
+  it("includes only characters with registrations in that period, regardless of name", () => {
     const { weekly, monthly } = buildWeekSummary([
       item({ period: "m", characterId: "2", characterName: "B" }),
       item(),
-      item({ characterId: null, characterName: null, entry_id: null }),
+      item({ characterId: "3", characterName: "계정", entry_id: "3" }),
+      item({ characterId: "4", characterName: "Manual only", entry_id: null }),
     ]);
-    expect(weekly.characters.map(({ name, items }) => [name, items])).toEqual([["B", 0], ["A", 1]]);
-    expect(monthly.characters.map(({ name, items }) => [name, items])).toEqual([["B", 1], ["A", 0]]);
-    expect(weekly.totals.items).toBe(2);
+    expect(weekly.characters.map(({ name, items }) => [name, items])).toEqual([["A", 1], ["계정", 1]]);
+    expect(monthly.characters.map(({ name, items }) => [name, items])).toEqual([["B", 1]]);
+    expect(weekly.totals.items).toBe(3);
   });
 
   it("includes the monthly crystal at 90 and cuts the cheapest share at 91", () => {

@@ -21,7 +21,7 @@ export function serializeEntry(row: EntryRow): Entry {
 
 function throwEntryError(error: unknown): never {
   if (violatesConstraint(error, "entry_one_per_title")) {
-    throw new ValidationError("title", "This title already exists for the selected character or account.");
+    throw new ValidationError("title", "이미 등록된 제목이 있습니다.");
   }
   if (violatesConstraint(error, "entry_character_id_fkey")) {
     throw new ValidationError("character_id", "Choose an existing character.");
@@ -111,9 +111,9 @@ export async function editEntry(
           UPDATE entry SET use_yn = 'N'
           WHERE root_id = ${root} AND id = ${version} AND use_yn = 'Y'
             AND (SELECT available AND active FROM capacity)
-            AND (character_id IS NULL OR EXISTS (
+            AND EXISTS (
               SELECT 1 FROM game_character c WHERE c.id = entry.character_id AND c.use_yn = 'Y'
-            ))
+            )
           RETURNING id
         )
         SELECT active, set_config('pds.entry_retired', (SELECT count(*)::text FROM retired), true),
@@ -127,7 +127,10 @@ export async function editEntry(
                            reward_meso, party_size, doping, memo, target_count, tags, sort_order)
         SELECT ${root}, ${entry.character_id}, ${entry.title}, ${entry.period_kind},
                ${entry.clear_minutes}, ${entry.reward_meso}, ${entry.party_size}, ${entry.doping},
-               ${entry.memo}, ${entry.target_count}, ${entry.tags}, ${entry.sort_order}
+               ${entry.memo}, ${entry.target_count}, ${entry.tags},
+               COALESCE(${input.sort_order === undefined ? null : entry.sort_order}::int, (
+                 SELECT sort_order FROM entry WHERE id = ${version}
+               ))
         WHERE current_setting('pds.entry_retired', true) = '1'
           AND NOT EXISTS (SELECT 1 FROM entry WHERE root_id = ${root} AND use_yn = 'Y')
         RETURNING id
@@ -149,9 +152,9 @@ export async function deleteEntry(sql: SqlClient, rootId: string, now?: Date): P
     tx`
       WITH retired AS (
         UPDATE entry SET use_yn = 'N' WHERE root_id = ${root} AND use_yn = 'Y'
-          AND (character_id IS NULL OR EXISTS (
+          AND EXISTS (
             SELECT 1 FROM game_character c WHERE c.id = entry.character_id AND c.use_yn = 'Y'
-          ))
+          )
         RETURNING id
       )
       SELECT set_config('pds.entry_retired', (SELECT count(*)::text FROM retired), true) AS retired
@@ -165,9 +168,9 @@ export async function getActiveEntry(sql: SqlClient, rootId: string): Promise<En
   const root = validateId(rootId, "root_id");
   const [row] = await sql`
     SELECT * FROM entry WHERE root_id = ${root} AND use_yn = 'Y'
-      AND (character_id IS NULL OR EXISTS (
+      AND EXISTS (
         SELECT 1 FROM game_character c WHERE c.id = entry.character_id AND c.use_yn = 'Y'
-      ))
+      )
   ` as EntryRow[];
   return row ? serializeEntry(row) : null;
 }
@@ -177,9 +180,9 @@ export async function setEntryOrder(sql: SqlClient, rootId: string, order: numbe
   const sortOrder = validateSortOrder(order);
   const rows = await sql`
     UPDATE entry SET sort_order = ${sortOrder} WHERE root_id = ${root} AND use_yn = 'Y'
-      AND (character_id IS NULL OR EXISTS (
+      AND EXISTS (
         SELECT 1 FROM game_character c WHERE c.id = entry.character_id AND c.use_yn = 'Y'
-      ))
+      )
     RETURNING id
   `;
   return rows.length > 0;
@@ -194,9 +197,9 @@ export async function listEntries(
   const rows = await sql`
     SELECT * FROM entry
     WHERE use_yn = 'Y'
-      AND (character_id IS NULL OR EXISTS (
+      AND EXISTS (
         SELECT 1 FROM game_character c WHERE c.id = entry.character_id AND c.use_yn = 'Y'
-      ))
+      )
       AND (${period}::text IS NULL OR period_kind = ${period})
       AND (${filters.character_id === undefined} OR character_id IS NOT DISTINCT FROM ${character}::bigint)
     ORDER BY sort_order, id

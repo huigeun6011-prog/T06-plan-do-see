@@ -67,9 +67,9 @@ export async function ensurePeriodPlan(
     WITH registrations AS (
       SELECT *, clear_minutes * target_count AS expected_minutes
       FROM entry WHERE use_yn = 'Y' AND period_kind = ${periodKind}
-        AND (character_id IS NULL OR EXISTS (
+        AND EXISTS (
           SELECT 1 FROM game_character c WHERE c.id = entry.character_id AND c.use_yn = 'Y'
-        ))
+        )
       ORDER BY id FOR SHARE
     ), n AS (
       SELECT nextval(pg_get_serial_sequence('plan', 'id')) AS id
@@ -112,9 +112,9 @@ export async function generateTodos(sql: SqlClient, planRootId: string): Promise
       SELECT p.root_id AS plan_id, p.ends_at, e.*
       FROM current_plan p JOIN entry e ON e.period_kind = p.period_kind
       WHERE p.period_kind <> 'event' AND e.use_yn = 'Y'
-        AND (e.character_id IS NULL OR EXISTS (
+        AND EXISTS (
           SELECT 1 FROM game_character c WHERE c.id = e.character_id AND c.use_yn = 'Y'
-        ))
+        )
       ORDER BY e.id FOR SHARE OF e
     ), generated AS (
       INSERT INTO todo (plan_id, entry_id, entry_version_id, title, note, character_id, due_at, tags, expected_minutes, target_count)

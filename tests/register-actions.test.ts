@@ -12,7 +12,7 @@ vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
 vi.mock("../db/client", () => ({ connectDatabase: vi.fn() }));
 vi.mock("../db/entries", () => ({ editEntry: vi.fn() }));
 
-const defaults: EntryLineDefaults = { period_kind: "weekly", kind: "mission", character_id: null };
+const defaults: EntryLineDefaults = { period_kind: "weekly", kind: "mission", character_id: "1" };
 const input: EntryInput = { title: "Boss", period_kind: "weekly", clear_minutes: 1, party_size: 1, reward_meso: 0 };
 
 beforeEach(() => vi.resetAllMocks());
@@ -54,7 +54,7 @@ it("previews without connecting and rejects oversized or partially invalid paste
   expect(revalidatePath).not.toHaveBeenCalled();
 });
 
-it("reports weekly boss overflow and account-level bosses as line-zero preview errors", async () => {
+it("reports weekly boss overflow and a missing owner as line-zero preview errors", async () => {
   const query = vi.fn<SqlClient["query"]>().mockResolvedValue([{ remaining: 2 }]);
   vi.mocked(connectDatabase).mockReturnValue(Object.assign(vi.fn<SqlClient>(), {
     query, transaction: vi.fn<SqlClient["transaction"]>(),
@@ -69,8 +69,8 @@ it("reports weekly boss overflow and account-level bosses as line-zero preview e
   expect(query).toHaveBeenCalledExactlyOnceWith(expect.any(String), [
     JSON.stringify([{ character_id: "1", requested: 3 }]), MAX_WEEKLY_BOSSES_PER_CHARACTER,
   ]);
-  await expect(previewEntryLinesAction("Boss/1", { ...defaults, kind: "boss" })).resolves.toMatchObject({
-    ok: true, errors: [{ line: 0, field: "kind", message: "계정 단위에는 미션만 등록할 수 있습니다." }],
+  await expect(previewEntryLinesAction("Boss/1", { ...defaults, kind: "boss", character_id: null })).resolves.toMatchObject({
+    ok: true, errors: [{ line: 0, field: "character_id", message: "캐릭터를 선택하세요." }],
   });
   expect(query).toHaveBeenCalledTimes(1);
 });
