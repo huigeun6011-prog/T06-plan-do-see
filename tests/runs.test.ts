@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { createCharacter } from "../db/characters";
 import { createEntry, getEntryHistory } from "../db/entries";
 import { createEventPlan, ensureCurrentPlans, getPlan } from "../db/plans";
 import { completeTodo, deleteRun, listRuns, setMissReason, setRunDetails, uncompleteTodo, type CompletionResult } from "../db/runs";
@@ -163,9 +164,10 @@ describe("run records", () => {
   });
 
   it("leaves plan values, the generated todo snapshot and the registration intact", async () => {
+    const character_id = (await createCharacter(sql, "Owner")).id;
     const entry = await createEntry(sql, {
       title: "Snapshot", period_kind: "weekly", clear_minutes: 10, reward_meso: 0, party_size: 1, target_count: 3,
-      tags: ["mission"],
+      tags: ["mission"], character_id,
     });
     const { weekly } = await ensureCurrentPlans(sql, dayOne);
     const [todo] = await listTodos(sql, { planRootId: weekly.root_id }, dayOne);

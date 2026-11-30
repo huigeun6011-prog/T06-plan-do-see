@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { createCharacter } from "../db/characters";
 import { createEntry } from "../db/entries";
 import {
   getImprovement, listPlansNeedingRetro, removeImprovement, saveImprovement,
@@ -62,8 +63,9 @@ describe("manual improvements", () => {
   it("targets the next source period and generates matching registrations exactly once", async () => {
     const weekly = await ensurePeriodPlan(sql, "weekly", weekSourceInstant);
     const monthly = await ensurePeriodPlan(sql, "monthly", weekSourceInstant);
-    await createEntry(sql, { ...entryFields, title: "Weekly registration", period_kind: "weekly" });
-    await createEntry(sql, { ...entryFields, title: "Monthly registration", period_kind: "monthly" });
+    const character_id = (await createCharacter(sql, "Owner")).id;
+    await createEntry(sql, { ...entryFields, character_id, title: "Weekly registration", period_kind: "weekly" });
+    await createEntry(sql, { ...entryFields, character_id, title: "Monthly registration", period_kind: "monthly" });
     expect(await listPlans(sql)).toHaveLength(2);
 
     const january = new Date("2027-01-20T12:00:00Z");
@@ -90,7 +92,8 @@ describe("manual improvements", () => {
 
   it("lets the partial unique index arbitrate five concurrent saves", async () => {
     const source = await event();
-    await createEntry(sql, { ...entryFields, title: "Weekly", period_kind: "weekly" });
+    const character_id = (await createCharacter(sql, "Owner")).id;
+    await createEntry(sql, { ...entryFields, character_id, title: "Weekly", period_kind: "weekly" });
     const results = await Promise.all(Array.from({ length: 5 }, (_, index) =>
       saveImprovement(sql, source.root_id, `Improvement ${index}`, now),
     ));

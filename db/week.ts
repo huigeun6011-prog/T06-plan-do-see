@@ -20,8 +20,8 @@ type WeekTodoFields = WeekProgress & {
 
 type WeekTodoRow = WeekTodoFields & {
   plan_id: string;
-  character_id: string | null;
-  character_name: string | null;
+  character_id: string;
+  character_name: string;
   character_color: string | null;
   due_at: Date;
   reward_meso: string | null;
@@ -45,7 +45,7 @@ export type WeekTodo = WeekTodoFields & WeekRunInfo & {
 };
 export type WeekCharacter = { id: string; name: string; color: string | null };
 export type WeekGroup = {
-  character: WeekCharacter | null;
+  character: WeekCharacter;
   bosses: WeekTodo[];
   missions: WeekTodo[];
   others: WeekTodo[];
@@ -69,7 +69,7 @@ function runInfo(rows: WeekRunRow[], today: string): Map<string, WeekRunInfo> {
     if (row.run_date === today) {
       info.today_units = row.units;
       info.today_done = row.done;
-    } else if (row.done) info.other_days_units += row.units;
+    } else if (row.run_date < today && row.done) info.other_days_units += row.units;
   }
   return byTodo;
 }
@@ -87,7 +87,7 @@ export async function loadWeek(sql: SqlClient, now: Date): Promise<WeekData> {
         COALESCE(saved_entry.reward_meso, original_entry.reward_meso) AS reward_meso,
         t.note AS memo
       FROM todo_state t
-      LEFT JOIN game_character c ON c.id = t.character_id
+      JOIN game_character c ON c.id = t.character_id AND c.use_yn = 'Y'
       LEFT JOIN entry current_entry ON current_entry.root_id = t.entry_id AND current_entry.use_yn = 'Y'
       LEFT JOIN entry original_entry ON original_entry.id = t.entry_id
       LEFT JOIN LATERAL (
@@ -98,7 +98,6 @@ export async function loadWeek(sql: SqlClient, now: Date): Promise<WeekData> {
         ORDER BY e.id DESC LIMIT 1
       ) saved_entry ON true
       WHERE t.plan_id = ANY(${plans}::bigint[])
-        AND (t.character_id IS NULL OR c.use_yn = 'Y')
       ORDER BY c.sort_order ASC NULLS LAST, c.id ASC,
         COALESCE(current_entry.sort_order, original_entry.sort_order, 0) ASC, t.id ASC
     `,
@@ -106,9 +105,9 @@ export async function loadWeek(sql: SqlClient, now: Date): Promise<WeekData> {
       SELECT r.todo_id, r.run_date::text, r.units, r.done, r.actual_minutes
       FROM run_record r JOIN todo t ON t.id = r.todo_id
       WHERE t.plan_id = ANY(${plans}::bigint[]) AND t.use_yn = 'Y' AND r.use_yn = 'Y'
-        AND (t.character_id IS NULL OR EXISTS (
+        AND EXISTS (
           SELECT 1 FROM game_character c WHERE c.id = t.character_id AND c.use_yn = 'Y'
-        ))
+        )
       ORDER BY r.run_date DESC
     `,
   ], { isolationLevel: "RepeatableRead" });
@@ -128,13 +127,13 @@ export async function loadWeek(sql: SqlClient, now: Date): Promise<WeekData> {
   });
 
   function period(plan: Plan): WeekPeriod {
-    const groups = new Map<string | null, Omit<WeekGroup, "totals">>();
+    const groups = new Map<string, Omit<WeekGroup, "totals">>();
     for (const { plan_id, character_id, character_name, character_color, todo } of rows) {
       if (plan_id !== plan.root_id) continue;
       let group = groups.get(character_id);
       if (!group) {
         group = {
-          character: character_id === null ? null : { id: character_id, name: character_name!, color: character_color },
+          character: { id: character_id, name: character_name, color: character_color },
           bosses: [], missions: [], others: [],
         };
         groups.set(character_id, group);

@@ -187,10 +187,11 @@ describe("todo data access", () => {
   });
 
   it("returns both current plans with completed todos and stable source ordering", async () => {
-    await createEntry(sql, { ...entry, title: "Later sort", sort_order: 9 });
-    await createEntry(sql, { ...entry, title: "First sort", sort_order: -2 });
-    await createEntry(sql, { ...entry, title: "Same sort", sort_order: -2 });
-    await createEntry(sql, { ...entry, title: "Monthly", period_kind: "monthly" });
+    const character_id = (await createCharacter(sql, "Owner")).id;
+    await createEntry(sql, { ...entry, character_id, title: "Later sort", sort_order: 9 });
+    await createEntry(sql, { ...entry, character_id, title: "First sort", sort_order: -2 });
+    await createEntry(sql, { ...entry, character_id, title: "Same sort", sort_order: -2 });
+    await createEntry(sql, { ...entry, character_id, title: "Monthly", period_kind: "monthly" });
     const initial = await listWeekView(sql, now);
     expect(initial.weekly.todos.map(({ title }) => title)).toEqual(["First sort", "Same sort", "Later sort"]);
     expect(initial.monthly.todos.map(({ title }) => title)).toEqual(["Monthly"]);
@@ -223,12 +224,13 @@ describe("todo data access", () => {
   });
 
   it("uses the current registration order and falls back to the root order after deletion", async () => {
-    const first = await createEntry(sql, { ...entry, title: "First", sort_order: 1 });
-    await createEntry(sql, { ...entry, title: "Second", sort_order: 2 });
+    const character_id = (await createCharacter(sql, "Owner")).id;
+    const first = await createEntry(sql, { ...entry, character_id, title: "First", sort_order: 1 });
+    await createEntry(sql, { ...entry, character_id, title: "Second", sort_order: 2 });
     const titles = async () => (await listWeekView(sql, now)).weekly.todos.map(({ title }) => title);
     await expect(titles()).resolves.toEqual(["First", "Second"]);
 
-    await expect(editEntry(sql, first.root_id, first.id, { ...entry, title: "First", sort_order: 3 }))
+    await expect(editEntry(sql, first.root_id, first.id, { ...entry, character_id, title: "First", sort_order: 3 }))
       .resolves.toHaveProperty("id");
     await expect(titles()).resolves.toEqual(["Second", "First"]);
     const before = await getEntryHistory(sql, first.root_id);

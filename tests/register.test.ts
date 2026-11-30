@@ -10,13 +10,13 @@ const input = { title: "Boss", period_kind: "weekly" as const, clear_minutes: 2,
 
 describe("registration services", () => {
   const sql = useTestDatabase();
-  const paste = (text: string, character_id: string | null = null) => {
+  const paste = (text: string, character_id: string) => {
     const { rows, errors } = parseEntryLines(text, { period_kind: "weekly", kind: "mission", character_id });
     expect(errors).toEqual([]);
     return rows;
   };
 
-  it("groups ordered current registrations, including account-level and empty character groups", async () => {
+  it("groups ordered current registrations, including empty character groups", async () => {
     const first = await createCharacter(sql, "First");
     const second = await createCharacter(sql, "Second");
     const original = await createEntry(sql, { ...input, character_id: first.id, sort_order: 4 });
@@ -25,10 +25,11 @@ describe("registration services", () => {
     const revised = await editEntry(sql, original.root_id, original.id, {
       ...input, title: "Version two", character_id: first.id, sort_order: 4,
     });
-    const accountEntry = await createEntry(sql, input);
-    const deleted = await createEntry(sql, { ...input, title: "Deleted" });
+    const third = await createCharacter(sql, "계정");
+    const thirdEntry = await createEntry(sql, { ...input, character_id: third.id });
+    const deleted = await createEntry(sql, { ...input, character_id: third.id, title: "Deleted" });
     await deleteEntry(sql, deleted.root_id);
-    await reorderCharacters(sql, [second.id, first.id]);
+    await reorderCharacters(sql, [second.id, first.id, third.id]);
     const loaded = await loadRegistration(sql);
     expect(loaded.characters).toMatchObject([
       { character: { id: second.id }, entries: [] },
@@ -36,8 +37,9 @@ describe("registration services", () => {
         { id: leading.id, version_id: leading.id }, { id: tied.id },
         { root_id: original.root_id, version_id: "id" in revised ? revised.id : null, title: "Version two" },
       ] },
+      { character: { id: third.id }, entries: [{ ...thirdEntry, version_id: thirdEntry.id }] },
     ]);
-    expect(loaded.account).toEqual({ character: null, entries: [{ ...accountEntry, version_id: accountEntry.id }] });
+    expect(loaded.account).toEqual({ character: null, entries: [] });
   });
 
   it("reorders entries and characters in a single statement each without adding versions", async () => {
@@ -47,7 +49,7 @@ describe("registration services", () => {
     const b = await createEntry(sql, { ...input, title: "Second", character_id: first.id, sort_order: 1 });
     const edited = await editEntry(sql, b.root_id, b.id, { ...input, title: "Changed", character_id: first.id, sort_order: 1 });
     if (!("id" in edited)) throw new Error("Expected an edit.");
-    const deleted = await createEntry(sql, { ...input, title: "Deleted" });
+    const deleted = await createEntry(sql, { ...input, character_id: second.id, title: "Deleted" });
     await deleteEntry(sql, deleted.root_id);
     const connection = vi.fn(sql);
     const counted = Object.assign(connection, { query: vi.fn(sql.query), transaction: vi.fn(sql.transaction) });
@@ -85,8 +87,9 @@ describe("registration services", () => {
   });
 
   it("creates each pasted row once, preserving kind, script text and the supplied timestamp", async () => {
+    const owner = await createCharacter(sql, "Owner");
     const script = "<script>alert('test')</script>";
-    const rows = paste(`${script}\t3\t2\t${script}\n지하수로/12분`);
+    const rows = paste(`${script}\t3\t2\t${script}\n지하수로/12분`, owner.id);
     const result = await commitEntryLines(sql, rows, now);
     expect(result.conflictingLines).toEqual([]);
     expect(result.entries.map(({ id, root_id, created_at, title, memo, tags }) => ({ id, root_id, created_at, title, memo, tags })))
@@ -98,9 +101,10 @@ describe("registration services", () => {
   });
 
   it("serializes conflicting pastes so the losing batch writes nothing", async () => {
+    const owner = await createCharacter(sql, "Owner");
     const results = await Promise.all([
-      commitEntryLines(sql, paste("Shared/1\nFirst only/1"), now),
-      commitEntryLines(sql, paste("Shared/1\nSecond only/1"), now),
+      commitEntryLines(sql, paste("Shared/1\nFirst only/1", owner.id), now),
+      commitEntryLines(sql, paste("Shared/1\nSecond only/1", owner.id), now),
     ]);
     const winners = results.filter(({ conflictingLines }) => !conflictingLines.length);
     expect(winners).toHaveLength(1);
@@ -110,18 +114,19 @@ describe("registration services", () => {
   });
 
   it("appends single and pasted entries after a reorder and keeps an edited entry in place", async () => {
-    const first = await createEntry(sql, { ...input, title: "First" });
-    const second = await createEntry(sql, { ...input, title: "Second" });
-    const third = await createEntry(sql, { ...input, title: "Third" });
+    const owned = { ...input, character_id: (await createCharacter(sql, "Owner")).id };
+    const first = await createEntry(sql, { ...owned, title: "First" });
+    const second = await createEntry(sql, { ...owned, title: "Second" });
+    const third = await createEntry(sql, { ...owned, title: "Third" });
     await reorderEntries(sql, [third.root_id, first.root_id, second.root_id]);
 
-    const single = await createEntry(sql, { ...input, title: "Single" });
+    const single = await createEntry(sql, { ...owned, title: "Single" });
     expect(single.sort_order).toBe(3);
-    const batch = await commitEntryLines(sql, paste("Zulu/1\nAlpha/1\nMiddle/1").reverse(), now);
+    const batch = await commitEntryLines(sql, paste("Zulu/1\nAlpha/1\nMiddle/1", owned.character_id).reverse(), now);
     expect(batch.entries.map(({ title, sort_order }) => [title, sort_order]))
       .toEqual([["Zulu", 4], ["Alpha", 5], ["Middle", 6]]);
 
-    await expect(editEntry(sql, second.root_id, second.id, { ...input, title: "Edited", sort_order: 2 }))
+    await expect(editEntry(sql, second.root_id, second.id, { ...owned, title: "Edited", sort_order: 2 }))
       .resolves.toHaveProperty("id");
     expect((await listEntries(sql)).map(({ title, sort_order }) => [title, sort_order])).toEqual([
       ["Third", 0], ["First", 1], ["Edited", 2], ["Single", 3],
@@ -132,14 +137,15 @@ describe("registration services", () => {
   it("appends by group and excludes deleted orders while preserving explicit values", async () => {
     const a = await createCharacter(sql, "First");
     const b = await createCharacter(sql, "Second");
+    const c = await createCharacter(sql, "Third");
     const retired = await createEntry(sql, { ...input, title: "Old", character_id: a.id, sort_order: 100 });
     await deleteEntry(sql, retired.root_id);
-    await createEntry(sql, { ...input, sort_order: 9 });
+    await createEntry(sql, { ...input, character_id: c.id, sort_order: 9 });
     await createEntry(sql, { ...input, character_id: a.id, sort_order: 4 });
     await expect(createEntry(sql, { ...input, character_id: b.id })).resolves.toMatchObject({ sort_order: 0 });
 
     const batch = await commitEntryLines(sql, [
-      paste("Account/1")[0],
+      paste("Next C/1", c.id)[0],
       { ...paste("Next A/1", a.id)[0], line: 2 },
       { ...paste("Next B/1", b.id)[0], line: 3 },
       { line: 4, input: { ...input, title: "Explicit", character_id: a.id, sort_order: -4 } },
@@ -149,10 +155,11 @@ describe("registration services", () => {
   });
 
   it("keeps concurrent adds after existing entries with a stable order by position and ID", async () => {
-    const existing = await createEntry(sql, { ...input, sort_order: 7 });
+    const owned = { ...input, character_id: (await createCharacter(sql, "Owner")).id };
+    const existing = await createEntry(sql, { ...owned, sort_order: 7 });
     const added = await Promise.all([
-      createEntry(sql, { ...input, title: "Parallel A" }),
-      createEntry(sql, { ...input, title: "Parallel B" }),
+      createEntry(sql, { ...owned, title: "Parallel A" }),
+      createEntry(sql, { ...owned, title: "Parallel B" }),
     ]);
     expect(added.every(({ sort_order }) => sort_order > existing.sort_order)).toBe(true);
     const ordered = added.sort((a, b) => a.sort_order - b.sort_order || Number(a.id) - Number(b.id));
@@ -160,10 +167,11 @@ describe("registration services", () => {
   });
 
   it("still appends by ID when the highest order is already the integer limit", async () => {
+    const owned = { ...input, character_id: (await createCharacter(sql, "Owner")).id };
     const max = 2147483647;
-    const existing = await createEntry(sql, { ...input, sort_order: max });
-    const single = await createEntry(sql, { ...input, title: "Single" });
-    const batch = await commitEntryLines(sql, paste("First/1\nSecond/1"), now);
+    const existing = await createEntry(sql, { ...owned, sort_order: max });
+    const single = await createEntry(sql, { ...owned, title: "Single" });
+    const batch = await commitEntryLines(sql, paste("First/1\nSecond/1", owned.character_id), now);
     const expected = [existing, single, ...batch.entries];
     expect(expected.map(({ sort_order }) => sort_order)).toEqual([max, max, max, max]);
     await expect(listEntries(sql)).resolves.toEqual(expected);

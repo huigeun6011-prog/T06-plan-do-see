@@ -13,8 +13,8 @@ export type BossSlotRequest = { character_id: string; requested: number };
 type KindInput = Pick<EntryInput, "character_id" | "period_kind" | "tags">;
 
 export function weeklyBossCharacter(entry: KindInput): string | null {
+  if (entry.character_id == null) throw new ValidationError("character_id", "캐릭터를 선택하세요.");
   if (entryKind(entry.tags ?? []) === "mission") return null;
-  if (entry.character_id == null) throw new ValidationError("kind", "계정 단위에는 미션만 등록할 수 있습니다.");
   return entry.period_kind === "weekly" ? entry.character_id : null;
 }
 

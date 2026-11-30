@@ -2,9 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { setCharacterColor } from "../../db/characters";
+import { applyChanges } from "../../db/changes";
 import { connectDatabase } from "../../db/client";
 import { completeTodo, setRunMinutes, uncompleteTodo, type TodoRunMode } from "../../db/runs";
 import { loadWeek } from "../../db/week";
+import type { ApplyResult, Change } from "../../lib/changes";
 import { todaySeoul } from "../../lib/time";
 import { validateUnitsToday, ValidationError } from "../../lib/validate";
 import { withRegistrationResult } from "../register/action-result";
@@ -14,6 +16,17 @@ export async function loadWeekAction(): Promise<WeekActionResult<{ data: WeekDat
   return withRegistrationResult(async () => ({ ok: true, data: await loadWeek(connectDatabase(), new Date()) }));
 }
 
+// Applies the edit-mode draft in order and returns a result for each change.
+export async function applyChangesAction(
+  changes: Change[],
+): Promise<{ ok: true; data: ApplyResult } | { ok: false; message: string }> {
+  const result = await withRegistrationResult<{ data: ApplyResult }>(async () => ({
+    ok: true, data: await applyChanges(connectDatabase(), changes, new Date(), () => revalidatePath("/")),
+  }));
+  return result.ok ? result : { ok: false, message: result.message };
+}
+
+// The single-change actions stay available until the edit-mode UI switches to applyChangesAction.
 export async function setCharacterColorAction(
   characterId: string, color: string | null,
 ): Promise<{ ok: true } | { ok: false; message: string }> {

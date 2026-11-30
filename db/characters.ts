@@ -10,11 +10,17 @@ function serialize(row: CharacterRow): Character {
   return { ...row, created_at: row.created_at.toISOString() };
 }
 
-export async function createCharacter(sql: SqlClient, name: string): Promise<Character> {
+function validateColor(color: unknown): string | null {
+  if (color === null || (typeof color === "string" && CHARACTER_COLORS.includes(color))) return color;
+  throw new ValidationError("color", "선택할 수 있는 캐릭터 색상을 확인하세요.");
+}
+
+export async function createCharacter(sql: SqlClient, name: string, color: string | null = null): Promise<Character> {
   const cleanName = validateName(name);
+  const cleanColor = validateColor(color);
   try {
     const [row] = await sql`
-      INSERT INTO game_character (name) VALUES (${cleanName})
+      INSERT INTO game_character (name, color) VALUES (${cleanName}, ${cleanColor})
       RETURNING id, name, sort_order, created_at, color
     ` as CharacterRow[];
     return serialize(row);
@@ -76,13 +82,11 @@ export async function setCharacterColor(sql: SqlClient, id: string, color: unkno
   } catch {
     throw idError();
   }
-  if (color !== null && (typeof color !== "string" || !CHARACTER_COLORS.includes(color))) {
-    throw new ValidationError("color", "선택할 수 있는 캐릭터 색상을 확인하세요.");
-  }
+  const cleanColor = validateColor(color);
   const [{ changed, found }] = await sql`
     WITH updated AS (
-      UPDATE game_character SET color = ${color}
-      WHERE id = ${characterId} AND use_yn = 'Y' AND color IS DISTINCT FROM ${color}
+      UPDATE game_character SET color = ${cleanColor}
+      WHERE id = ${characterId} AND use_yn = 'Y' AND color IS DISTINCT FROM ${cleanColor}
       RETURNING id
     )
     SELECT EXISTS (SELECT 1 FROM updated) AS changed,

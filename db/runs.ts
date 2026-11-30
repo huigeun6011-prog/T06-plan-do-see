@@ -77,6 +77,11 @@ export async function completeTodo(
           ${details.actual_minutes}, ${details.started_at}, ${details.ended_at}
         WHERE current_setting('pds.run_target_count', true) <> ''
           AND (${mode ?? null}::text IS NULL OR ${tx.unsafe(RUN_MODE_SQL)} = ${mode ?? null})
+          AND (${mode ?? null}::text IS DISTINCT FROM 'cumulative' OR COALESCE(${details.units}::int, 1) <= (
+            SELECT NULLIF(current_setting('pds.run_target_count', true), '')::int - COALESCE(sum(units), 0)
+            FROM run_record
+            WHERE todo_id = ${id} AND run_date < ${runDate} AND use_yn = 'Y' AND done
+          ))
           AND (current_setting('pds.run_target_count', true) <> '1' OR (
             COALESCE(${details.units}::int, 1) = 1 AND NOT EXISTS (
               SELECT 1 FROM run_record
@@ -95,6 +100,9 @@ export async function completeTodo(
     checkRunMode(target.target_count, mode);
     if (target.target_count === "1" && details.units !== null && details.units !== 1) {
       throw new ValidationError("units", "Use one unit for this todo.");
+    }
+    if (!run && mode === "cumulative") {
+      throw new ValidationError("units", "이전 날짜의 기록을 포함해 목표 횟수를 넘길 수 없습니다.");
     }
     if (!run) return { alreadyDone: true };
     return { run: serializeRun(run as RunRow), todo: serializeTodo(todo as TodoStateRow) };
@@ -150,6 +158,10 @@ export async function setRunMinutes(
   const [row] = await sql`
     UPDATE run_record SET actual_minutes = ${actualMinutes}
     WHERE todo_id = ${id} AND run_date = ${day} AND use_yn = 'Y'
+      AND (${now === undefined} OR EXISTS (
+        SELECT 1 FROM todo t LEFT JOIN game_character c ON c.id = t.character_id
+        WHERE t.id = run_record.todo_id AND t.use_yn = 'Y' AND (t.character_id IS NULL OR c.use_yn = 'Y')
+      ))
     RETURNING id, todo_id, run_date::text, units, actual_minutes, started_at, ended_at, done, use_yn, created_at
   ` as RunRow[];
   return row ? serializeRun(row) : null;

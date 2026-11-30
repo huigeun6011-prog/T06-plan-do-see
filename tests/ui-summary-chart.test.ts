@@ -35,16 +35,16 @@ describe("cube sections", () => {
   });
 });
 
-it("character colors: own color else pastel by position, no account", () => {
+it("character colors: own color else pastel by position", () => {
   const z = { gold: 0, silver: 0, bronze: 0 };
   const t = { confirmedMeso: 0, earnedMeso: 0, confirmedCubes: z, earnedCubes: z, totalMinutes: 0, doneMinutes: 0, items: 0, doneItems: 0 };
   const per = { period: "w" as const, characters: [
     { ...t, characterId: "a", name: "a", kind: "char" as const, color: null },
     { ...t, characterId: "b", name: "b", kind: "char" as const, color: "#123456" },
-    { ...t, characterId: null, name: "계정", kind: "acct" as const, color: null }],
+    { ...t, characterId: "c", name: "계정", kind: "char" as const, color: null }],
     totals: t, scales: { mesoOk: 5, cubes: 50, minutes: 30 }, overLimit: false, cutEntryIds: [] };
   const m = characterColors({ weekly: per, monthly: per } as WeekSummary);
   expect(m.get("a")).toBe("#b5e0c8");
   expect(m.get("b")).toBe("#123456");
-  expect(m.size).toBe(2);
+  expect(m.get("c")).toBe("#bcd6f4");
 });

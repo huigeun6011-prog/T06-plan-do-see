@@ -1,0 +1,179 @@
+import { describe, expect, it } from "vitest";
+import { applyChanges } from "../db/changes";
+import { createCharacter, listCharacters } from "../db/characters";
+import { getActiveEntry, listEntries } from "../db/entries";
+import { ensurePeriodPlan } from "../db/plans";
+import { listRuns } from "../db/runs";
+import { getTodo, listTodos } from "../db/todos";
+import { loadWeek } from "../db/week";
+import type { Change, EntryFields } from "../lib/changes";
+import { applySchema, connectSchemaDatabase } from "../scripts/schema.mjs";
+import { useTestDatabase } from "./helpers/db";
+
+const before = new Date("2026-11-27T14:59:59.000Z");
+const now = new Date("2026-11-27T15:00:00.000Z");
+const earlierDay = "2026-11-27";
+const today = "2026-11-28";
+const mission: EntryFields = {
+  kind: "mission", cycle: "weekly", title: "Hunt", minutes: null, partySize: 1, rewardMeso: 0,
+  memo: "", doping: "", targetCount: 1,
+};
+
+describe("edit mode changes", () => {
+  const sql = useTestDatabase();
+
+  it("resolves temp IDs in order, keeps independent changes after errors, and generates the todo immediately", async () => {
+    const changes: Change[] = [
+      { op: "character.add", tempId: "new-character", name: "계정", color: "#b5e0c8" },
+      { op: "character.add", tempId: "bad-character", name: "Failure", color: "#ff0000" },
+      { op: "entry.add", tempId: "bad-mission", characterId: "bad-character", fields: mission },
+      { op: "entry.add", tempId: "new-mission", characterId: "new-character", fields: mission },
+      { op: "entry.edit", rootId: "new-mission", expectedVersion: "new-mission", fields: { title: "Updated" } },
+      { op: "todo.done", todoId: "bad-mission", runDate: today, done: true },
+      { op: "todo.done", todoId: "new-mission", runDate: today, done: true },
+      { op: "character.rename", characterId: "new-character", name: "Owner" },
+    ];
+    expect((await applyChanges(sql, changes, now)).results).toEqual([
+      { index: 0, ok: true, id: expect.any(String) },
+      { index: 1, ok: false, message: "선택할 수 있는 캐릭터 색상을 확인하세요." },
+      { index: 2, ok: false, message: "먼저 추가해야 하는 항목이 반영되지 않았습니다." },
+      { index: 3, ok: true, id: expect.any(String) },
+      { index: 4, ok: true },
+      { index: 5, ok: false, message: "먼저 추가해야 하는 항목이 반영되지 않았습니다." },
+      { index: 6, ok: true },
+      { index: 7, ok: true },
+    ]);
+    const [character] = await listCharacters(sql);
+    const [entry] = await listEntries(sql);
+    const [todo] = await listTodos(sql, {}, now);
+    expect(character).toMatchObject({ name: "Owner", color: "#b5e0c8" });
+    expect(entry).toMatchObject({ character_id: character.id, title: "Updated", clear_minutes: null });
+    expect(todo).toMatchObject({ entry_id: entry.root_id, title: "Updated", expected_minutes: null, is_done: true });
+    const stale = await applyChanges(sql, [
+      { op: "entry.edit", rootId: entry.root_id, expectedVersion: entry.root_id, fields: { title: "Stale" } },
+      { op: "character.color", characterId: character.id, color: "#c5cbea" },
+    ], now);
+    expect(stale.results).toEqual([
+      { index: 0, ok: false, message: "등록이 바뀌었습니다. 새로고침 후 다시 시도하세요." },
+      { index: 1, ok: true },
+    ]);
+    await expect(getActiveEntry(sql, entry.root_id)).resolves.toMatchObject({ title: "Updated" });
+    expect((await loadWeek(sql, now)).summary.weekly.characters[0]).toMatchObject({
+      name: "Owner", color: "#c5cbea", totalMinutes: 0, doneMinutes: 0, doneItems: 1,
+    });
+  }, 30_000);
+
+  it("sets only today's units, repeats safely, and resets to the earlier-day floor", async () => {
+    const character = await createCharacter(sql, "Owner");
+    await applyChanges(sql, [
+      { op: "entry.add", tempId: "hunt", characterId: character.id, fields: { ...mission, minutes: 30, targetCount: 6 } },
+      { op: "todo.units", todoId: "hunt", units: 2, runDate: earlierDay },
+    ], before);
+    const [todo] = await listTodos(sql, {}, before);
+    const progress: Change[] = [
+      { op: "todo.units", todoId: todo.id, units: 5, runDate: today },
+      { op: "todo.units", todoId: todo.id, units: 4, runDate: today },
+      { op: "todo.minutes", todoId: todo.id, runDate: today, minutes: 45 },
+    ];
+    for (let attempt = 0; attempt < 2; attempt++) {
+      expect((await applyChanges(sql, progress, now)).results).toEqual([
+        { index: 0, ok: false, message: "이전 날짜의 기록을 포함해 목표 횟수를 넘길 수 없습니다." },
+        { index: 1, ok: true }, { index: 2, ok: true },
+      ]);
+      const runs = await listRuns(sql, todo.id);
+      expect(runs).toHaveLength(2);
+      expect(runs[1]).toMatchObject({ units: 4, actual_minutes: 45, done: true });
+      await expect(getTodo(sql, todo.id)).resolves.toMatchObject({ done_n: 6, is_done: true });
+    }
+    expect((await applyChanges(sql, [{ op: "todo.units", todoId: todo.id, units: 0, runDate: today }], now)).results)
+      .toEqual([{ index: 0, ok: true }]);
+    await expect(getTodo(sql, todo.id)).resolves.toMatchObject({ done_n: 2, is_done: false });
+    await expect(listRuns(sql, todo.id)).resolves.toMatchObject([
+      { run_date: earlierDay, units: 2, done: true }, { run_date: today, units: 4, done: false },
+    ]);
+    const week = await loadWeek(sql, now);
+    expect(week.weekly.groups[0].missions[0]).toMatchObject({
+      other_days_units: 2, today_done: false, target_count: 6, expected_minutes: 180,
+    });
+    expect(week.summary.weekly.totals.doneMinutes).toBe(60);
+  }, 30_000);
+
+  it("locks all three todo operations at midnight and keeps the previous records unchanged", async () => {
+    const character = await createCharacter(sql, "Owner");
+    await applyChanges(sql, [
+      { op: "entry.add", tempId: "monthly", characterId: character.id, fields: { ...mission, title: "Monthly", cycle: "monthly" } },
+      { op: "todo.done", todoId: "monthly", runDate: earlierDay, done: true },
+      { op: "entry.add", tempId: "counter", characterId: character.id, fields: { ...mission, targetCount: 2 } },
+      { op: "todo.units", todoId: "counter", runDate: earlierDay, units: 1 },
+    ], before);
+    const todos = await listTodos(sql, {}, before);
+    const monthly = todos.find(({ target_count }) => target_count === 1)!;
+    const counter = todos.find(({ target_count }) => target_count === 2)!;
+    const changes: Change[] = [
+      { op: "todo.done", todoId: monthly.id, runDate: earlierDay, done: false },
+      { op: "todo.units", todoId: counter.id, runDate: earlierDay, units: 2 },
+      { op: "todo.minutes", todoId: counter.id, runDate: earlierDay, minutes: 15 },
+    ];
+    expect((await applyChanges(sql, changes, before)).results.map(({ ok }) => ok)).toEqual([true, true, true]);
+    expect((await applyChanges(sql, changes, now)).results).toEqual(changes.map((_, index) => ({
+      index, ok: false, message: "이전 날짜의 기록은 수정할 수 없습니다.",
+    })));
+    await expect(listRuns(sql, monthly.id)).resolves.toMatchObject([{ done: false, run_date: earlierDay }]);
+    await expect(listRuns(sql, counter.id)).resolves.toMatchObject([
+      { done: true, run_date: earlierDay, units: 2, actual_minutes: 15 },
+    ]);
+  }, 30_000);
+
+  it("checks the exact visible order and confines entry order to its owner", async () => {
+    const first = await createCharacter(sql, "First");
+    const second = await createCharacter(sql, "Second");
+    const added = (await applyChanges(sql, [
+      { op: "entry.add", tempId: "first", characterId: first.id, fields: mission },
+      { op: "entry.add", tempId: "second", characterId: first.id, fields: { ...mission, title: "Second" } },
+      { op: "entry.add", tempId: "other", characterId: second.id, fields: mission },
+    ], now)).results;
+    const [a, b, c] = added.map((result) => result.ok ? result.id! : "");
+    expect((await applyChanges(sql, [
+      { op: "characters.order", ids: [second.id] },
+      { op: "entries.order", characterId: first.id, rootIds: [c, b] },
+      { op: "characters.order", ids: [second.id, first.id] },
+      { op: "entries.order", characterId: first.id, rootIds: [b, a] },
+    ], now)).results.map(({ ok }) => ok)).toEqual([false, false, true, true]);
+    expect((await listCharacters(sql)).map(({ id }) => id)).toEqual([second.id, first.id]);
+    expect((await listEntries(sql, { character_id: first.id })).map(({ id }) => id)).toEqual([b, a]);
+  });
+
+  it("migrates legacy entries, their versions and todos to an ordinary last character once", async () => {
+    const char = await createCharacter(sql, "First");
+    const plan = await ensurePeriodPlan(sql, "monthly", now);
+    const [original] = await sql`
+      WITH n AS (SELECT nextval(pg_get_serial_sequence('entry', 'id')) AS id)
+      INSERT INTO entry (id, root_id, title, period_kind, use_yn)
+      SELECT id, id, ${"Old"}, 'monthly', 'N' FROM n RETURNING id
+    `;
+    await sql`
+      INSERT INTO entry (root_id, title, period_kind, tags)
+      VALUES (${original.id}, ${"Dragon Island"}, 'monthly', ARRAY['mission'])
+    `;
+    const [todo] = await sql`
+      INSERT INTO todo (plan_id, entry_id, title, tags, due_at)
+      VALUES (${plan.root_id}, ${original.id}, ${"Dragon Island"}, ARRAY['mission'], ${plan.ends_at}) RETURNING id
+    `;
+    await sql`INSERT INTO run_record (todo_id, run_date) VALUES (${todo.id}, ${today})`;
+
+    const schema = connectSchemaDatabase({ test: true });
+    await applySchema(schema);
+    const characters = await listCharacters(sql);
+    expect(characters).toMatchObject([{ id: char.id }, { name: "계정", sort_order: 1 }]);
+    const owner = characters[1].id;
+    await applySchema(schema);
+    await expect(listCharacters(sql)).resolves.toEqual(characters);
+    await expect(sql`SELECT character_id FROM entry ORDER BY id`).resolves.toEqual([
+      { character_id: owner }, { character_id: owner },
+    ]);
+    await expect(sql`SELECT character_id FROM todo WHERE id = ${todo.id}`).resolves.toEqual([{ character_id: owner }]);
+    expect((await loadWeek(sql, now)).summary.monthly.characters).toMatchObject([
+      { characterId: owner, name: "계정", kind: "char", doneItems: 1 },
+    ]);
+  }, 30_000);
+});
