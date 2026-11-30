@@ -24,9 +24,10 @@ body[data-phone="1"] .wrap { max-width:390px; }
 .pill:active { opacity:.7; } .pill[aria-pressed="true"] { background:var(--fg); color:var(--bg); border-color:var(--fg); }
 /* the same screen in two modes */
 .mode { display:flex; justify-content:flex-end; margin-bottom:12px; }
-.seg2 { display:flex; padding:3px; border-radius:var(--r-sm); background:var(--card); border:1px solid var(--line); }
-.seg2 a, .seg2 button { min-height:36px; padding:0 18px; border-radius:6px; color:var(--dim); font-size:.95rem; display:inline-flex; align-items:center; text-decoration:none; }
-.seg2 [aria-current="true"] { background:var(--fg); color:var(--bg); font-weight:800; }
+.modesw { display:flex; padding:3px; border-radius:var(--r-sm); background:var(--card); border:1px solid var(--line); }
+.modesw .mi { width:44px; min-height:36px; border-radius:6px; display:grid; place-items:center; color:var(--dim); text-decoration:none; }
+.modesw .mi svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.modesw .mi:hover { color:var(--fg); } .modesw [aria-current="true"] { background:var(--fg); color:var(--bg); }
 .banner { margin:0 0 12px; padding:10px 14px; border-radius:var(--r-sm); background:var(--inner); border:1px dashed var(--line); font-size:.85rem; color:var(--dim); display:none; }
 .banner[data-on="1"] { display:block; }
 
@@ -66,6 +67,8 @@ button.cname:hover { filter:brightness(.96); } button.cname:active { filter:brig
 .info { display:flex; flex-direction:column; align-items:center; gap:2px; font-size:.75rem; color:var(--dim); font-variant-numeric:tabular-nums; }
 .info .pr { display:inline-flex; align-items:center; gap:2px; } .info img { height:16px; width:auto; display:block; }
 .info .cu { display:flex; flex-wrap:wrap; justify-content:center; gap:2px 6px; } .info .cu span { display:inline-flex; align-items:center; gap:2px; }
+.bxs { display:inline-flex; gap:3px; align-items:center; min-height:38px; color:var(--dim); font-size:.8rem; }
+.bxs i { width:10px; height:10px; border-radius:3px; border:1.5px solid var(--gray); background:var(--card); }
 .dl { font-size:.7rem; color:var(--dim); font-variant-numeric:tabular-nums; white-space:nowrap; }
 .addcell { width:56px; height:56px; margin-top:19px; border-radius:4px; border:2px dashed var(--gray); display:grid; place-items:center; color:var(--dim); }
 .addcell svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
@@ -137,7 +140,7 @@ body[data-fb="1"] #fbpanel { display:flex; }
     <button class="pill" id="fb" aria-pressed="false">피드백</button>
     <button class="pill" id="reset" aria-pressed="false">처음 상태로</button>
   </div>
-  <div class="mode"><div class="seg2" role="group" aria-label="모드"><a href="week-ab.html">보기</a><button aria-current="true">수정</button></div></div>
+  <div class="mode"><div class="modesw" role="group" aria-label="모드"><a class="mi" href="week-ab.html" aria-label="보기" title="보기"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="3"/><path d="M7 10l2.2 2.2L13.5 8"/></svg></a><button class="mi" aria-current="true" aria-label="수정" title="수정"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13.5 3.5l3 3L7 16H4v-3z"/><path d="M12 5l3 3"/></svg></button></div></div>
   <p class="banner" id="banner"></p>
   <div id="app"></div>
 </div>
@@ -202,8 +205,8 @@ function cell(c, e) {
   const face = isB && CAT[e.boss] && CAT[e.boss].img ? `<img src="${BI}${CAT[e.boss].img}" alt="">` : h((isB ? e.boss : e.title)[0]);
   const cu = i ? [['g', 0], ['s', 1], ['b', 2]].map(([k, j]) => i.cubes[j] ? `<span><img src="${IC}${IMGI[k]}" alt="">${i.cubes[j]}</span>` : '').join('') : '';
   const inf = i ? `<span class="info"><span class="pr"><img src="${IC}${i.cycle === 'monthly' ? IMGI.cm : IMGI.cw}" alt="">${eok(i.reward)}</span>${cu ? `<span class="cu">${cu}</span>` : ''}</span>` : '';
-  const label = (isB ? e.boss + ' ' + e.diff : e.title) + (e.min > 0 ? ` ${e.min}분` : '') + (e.count ? ` ×${e.count}` : '');
-  return `<button class="bt" data-act="sel" data-c="${c.id}" data-e="${e.id}" aria-expanded="${!!(sel && sel.e === e.id)}" aria-label="${h(label)}" title="${h(label)}" data-gone="${e.del ? 1 : 0}"><span class="tm"${e.min > 0 ? '' : ' style="visibility:hidden"'}>${ICON.watch}${e.min || 0}분</span><span class="ico" data-d="${isB ? DK[e.diff] : ''}" ${!isB ? `data-cy="${e.cy}"` : ''}>${face}</span>${mkb(mk)}${inf}${e.kind === 'mission' && e.cy === 'p' && e.to ? `<span class="dl" title="끝나는 시각">${dl(e.to)}</span>` : ''}</button>`;
+  const label = (isB ? e.boss + ' ' + e.diff : e.title) + (e.min > 0 ? ` ${e.min}분` : '') + (e.count >= 2 ? ` ×${e.count}` : '');
+  return `<button class="bt" data-act="sel" data-c="${c.id}" data-e="${e.id}" aria-expanded="${!!(sel && sel.e === e.id)}" aria-label="${h(label)}" title="${h(label)}" data-gone="${e.del ? 1 : 0}"><span class="tm"${e.min > 0 ? '' : ' style="visibility:hidden"'}>${ICON.watch}${e.min || 0}분</span><span class="ico" data-d="${isB ? DK[e.diff] : ''}" ${!isB ? `data-cy="${e.cy}"` : ''}>${face}</span>${mkb(mk)}${inf}${e.kind === 'mission' && e.cy === 'p' && e.to ? `<span class="dl" title="끝나는 시각">${dl(e.to)}</span>` : ''}${e.kind === 'mission' && e.count >= 2 ? `<span class="dl" title="칸 ${e.count}개">×${e.count}</span>` : ''}</button>`;
 }
 const stepper = (c, e, fld, label, val) => `<label class="fl">${label}<span class="stp"><button data-act="stp" data-c="${c.id}" data-e="${e.id}" data-fld="${fld}" data-v="-1" aria-label="${label} 줄이기">−</button><input data-fld="${fld}" data-c="${c.id}" data-e="${e.id}" inputmode="numeric" value="${val}" aria-label="${label}"><button data-act="stp" data-c="${c.id}" data-e="${e.id}" data-fld="${fld}" data-v="1" aria-label="${label} 늘리기">+</button></span></label>`;
 const timerField = (c, e) => `<div class="fl">시간<span class="chips"><button data-act="tmr" data-c="${c.id}" data-e="${e.id}" data-v="1" aria-pressed="${e.min > 0}">있음</button><button data-act="tmr" data-c="${c.id}" data-e="${e.id}" data-v="0" aria-pressed="${!(e.min > 0)}">없음</button></span></div>${e.min > 0 ? stepper(c, e, 'min', '예상 분', e.min) : ''}`;
@@ -217,7 +220,7 @@ function editor(c, e) {
   else body = `<div class="fr"><label class="fl">이름<input class="txt" data-fld="title" data-c="${c.id}" data-e="${e.id}" value="${h(e.title)}" maxlength="30"></label>
     <label class="fl">주기<span class="chips">${[['w', '주간'], ['m', '월간'], ['p', '기간']].map(([v, t]) => `<button data-act="cy" data-c="${c.id}" data-e="${e.id}" data-v="${v}" aria-pressed="${e.cy === v}">${t}</button>`).join('')}</span></label>
     ${e.cy === 'p' ? `<label class="fl">시작<input class="dt" type="date" data-fld="from" data-c="${c.id}" data-e="${e.id}" value="${e.from}"></label><label class="fl">끝나는 시각<input class="dt" type="datetime-local" data-fld="to" data-c="${c.id}" data-e="${e.id}" value="${e.to}"></label>` : ''}
-    ${timerField(c, e)}${stepper(c, e, 'count', '횟수', e.count || 0)}<label class="fl">메모<input class="txt" data-fld="memo" data-c="${c.id}" data-e="${e.id}" value="${h(e.memo || '')}"></label></div>`;
+    ${timerField(c, e)}${stepper(c, e, 'count', '횟수', e.count || 1)}<span class="bxs" aria-hidden="true" title="칸 ${e.count || 1}개">${'<i></i>'.repeat(Math.min(e.count || 1, 12))}${(e.count || 1) > 12 ? '+' : ''}</span><label class="fl">메모<input class="txt" data-fld="memo" data-c="${c.id}" data-e="${e.id}" value="${h(e.memo || '')}"></label></div>`;
   return `<div class="ed"><div class="eh"><span class="et">${title}</span><span class="tb">${tb}</span></div>${body}${errs[e.id] ? `<span class="err">${h(errs[e.id])}</span>` : ''}</div>`;
 }
 function picker_(c) {
@@ -240,7 +243,7 @@ function render() {
   const A = document.getElementById('app');
   A.innerHTML = S.chars.map((c, ci) => { const bosses = c.entries.filter(e => e.kind === 'boss'), miss = c.entries.filter(e => e.kind === 'mission'), cm = mark('c', c.id);
     const ed = sel && sel.c === c.id ? c.entries.find(e => e.id === sel.e) : null;
-    const rowB = bosses.map((e, i) => (i && e.boss === '검은 마법사' ? '<span class="sep"></span>' : '') + cell(c, e)).join('');
+    const rowB = bosses.map(e => cell(c, e)).join('');
     const addB = c.acct ? '' : `<button class="addcell" data-act="pk" data-c="${c.id}" aria-label="보스 추가" title="보스 추가" ${bossCount(c) >= MAXW ? 'disabled' : ''}>${ICON.plus}</button>`;
     const addM = `<button class="addcell" data-act="addm" data-c="${c.id}" aria-label="미션 추가" title="미션 추가">${ICON.plus}</button>`;
     return `<section class="card" data-del="${c.del ? 1 : 0}" style="--cc:${c.color || 'var(--line)'}" data-cid="${c.id}">${cs(c, ci)}
@@ -258,7 +261,7 @@ const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 document.getElementById('app').addEventListener('click', ev => {
   const b = ev.target.closest('[data-act]'); if (!b) return; const a = b.dataset.act, c = b.dataset.c && ch(b.dataset.c), e = c && b.dataset.e && en(c, b.dataset.e);
   if (a === 'sel') { sel = sel && sel.e === e.id ? null : { c: c.id, e: e.id }; if (picker && picker.replace) picker = null; }
-  else if (a === 'stp') { const f = b.dataset.fld, mx = f === 'party' ? ((info(e) || { party: 6 }).party) : 9999, lo = f === 'count' ? 0 : 1; e[f] = clamp((+e[f] || 0) + +b.dataset.v, lo, mx); delete errs[e.id]; }
+  else if (a === 'stp') { const f = b.dataset.fld, mx = f === 'party' ? ((info(e) || { party: 6 }).party) : 9999, lo = f === 'count' ? 0 : 1; e[f] = clamp((+e[f] || (f === 'count' ? 1 : 0)) + +b.dataset.v, 1, mx); delete errs[e.id]; }
   else if (a === 'cy') { e.cy = b.dataset.v; if (e.cy === 'p' && !e.to) e.to = ''; }
   else if (a === 'tmr') { if (b.dataset.v === '1') e.min = e._min || 10; else { if (e.min > 0) e._min = e.min; e.min = 0; } delete errs[e.id]; }
   else if (a === 'swap') { picker = { c: c.id, boss: null, diff: null, replace: e.id }; }
@@ -287,7 +290,7 @@ document.getElementById('app').addEventListener('input', ev => {
   const f = ev.target.dataset.fld; if (!f) return; const c = ch(ev.target.dataset.c), e = en(c, ev.target.dataset.e), v = ev.target.value;
   if (f === 'min') { const n = parseInt(v, 10); if (n >= 1) { e.min = n; delete errs[e.id]; } else errs[e.id] = '분은 1 이상의 숫자입니다'; }
   else if (f === 'party') { const n = parseInt(v, 10), d = info(e), mx = d ? d.party : 6; if (n >= 1 && n <= mx) { e.party = n; delete errs[e.id]; } else errs[e.id] = `인원은 1에서 ${mx} 사이입니다`; }
-  else if (f === 'count') e.count = parseInt(v, 10) || 0; else e[f] = v;
+  else if (f === 'count') e.count = Math.max(1, parseInt(v, 10) || 1); else e[f] = v;
   persist(); render();
 });
 const cp = document.createElement('div'); cp.id = 'cpick'; cp.setAttribute('data-fbskip', ''); document.body.appendChild(cp);

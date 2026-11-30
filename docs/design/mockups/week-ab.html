@@ -132,9 +132,10 @@ body[data-phone="1"] .stick { width:358px; }
 /* the character color is the background of the name (dark text on the pastel tone); the picker lives in the edit mode */
 .card:not([data-kind="acct"]) .cname { background:var(--cc); color:#17181a; padding:2px 10px; border-radius:var(--r-sm); max-width:88px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:800; font-size:.95rem; }
 .hdr { display:flex; justify-content:flex-end; margin-bottom:12px; }
-.eib { width:44px; height:44px; border-radius:var(--r-sm); border:1px solid var(--line); background:var(--card); color:var(--fg); display:grid; place-items:center; }
-.eib svg { width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-.eib:hover { background:var(--line); }
+.modesw { display:flex; padding:3px; border-radius:var(--r-sm); background:var(--card); border:1px solid var(--line); }
+.modesw .mi { width:44px; min-height:36px; border-radius:6px; display:grid; place-items:center; color:var(--dim); text-decoration:none; }
+.modesw .mi svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
+.modesw .mi:hover { color:var(--fg); } .modesw [aria-current="true"] { background:var(--fg); color:var(--bg); }
 /* feedback mode (sample only) */
 [data-fb] { outline:2px dashed #e5526a !important; outline-offset:2px; }
 #fbpop { position:fixed; z-index:20; display:none; gap:6px; padding:8px; border-radius:14px; background:#17181a; color:#fff; box-shadow:0 8px 24px rgba(0,0,0,.35); flex-wrap:wrap; max-width:300px; }
@@ -154,7 +155,7 @@ body[data-fb="1"] #fbpanel { display:flex; }
     <button class="pill" id="fb" aria-pressed="false">피드백</button>
   </div>
 
-  <div class="hdr"><a class="eib" href="register-ab.html" aria-label="수정 모드로" title="수정"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13.5 3.5l3 3L7 16H4v-3z"/><path d="M12 5l3 3"/></svg></a></div>
+  <div class="hdr"><div class="modesw" role="group" aria-label="모드"><button class="mi" aria-current="true" aria-label="보기" title="보기"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="3"/><path d="M7 10l2.2 2.2L13.5 8"/></svg></button><a class="mi" href="register-ab.html" aria-label="수정" title="수정"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13.5 3.5l3 3L7 16H4v-3z"/><path d="M12 5l3 3"/></svg></a></div></div>
 
   <section class="sum" id="sum">
     <div class="rings" role="tablist" aria-label="기간">
@@ -232,7 +233,7 @@ DATA.forEach(ch => {
   card.innerHTML = `<div class="cside"><div class="avatar">${ch.letter}</div><div class="cname">${ch.name}</div><div class="csub">${ch.lv}</div></div><div class="cbody"></div>`;
   const cb = card.querySelector('.cbody');
   if (ch.boss.length) { const w = document.createElement('div'); w.innerHTML = '<div class="row"></div>'; const r = w.querySelector('.row');
-    ch.boss.forEach(a => { if (a[6] && r.children.length) { const sp = document.createElement('span'); sp.className = 'sep'; sp.setAttribute('aria-hidden', 'true'); r.appendChild(sp); } r.appendChild(mkTile(ch, a)); }); cb.appendChild(w); }
+    ch.boss.forEach(a => r.appendChild(mkTile(ch, a))); cb.appendChild(w); }
   if (ch.mission.length) { const w = document.createElement('div'); w.innerHTML = '<div class="row"></div>'; ch.mission.forEach(a => w.querySelector('.row').appendChild(mkTile(ch, a))); cb.appendChild(w); }
   if (ch.hunt) { const w = document.createElement('div'); w.innerHTML = '<div class="boxes"></div>'; cb.appendChild(w); const bx = w.querySelector('.boxes'), h = ch.hunt;
     const draw = () => { bx.innerHTML = '';
