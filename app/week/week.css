@@ -151,7 +151,7 @@
 .pd-ib svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .pd-ib:hover { background: var(--line); } .pd-ib:active { filter: brightness(.92); }
 .pd-ib[data-danger="1"] { color: var(--danger); }
-.pd-addcell { width: 56px; height: 56px; margin-top: 16px; border-radius: 4px; border: 2px dashed var(--line); display: grid; place-items: center; color: var(--dim); background: none; }
+.pd-addcell { width: 56px; height: 56px; margin: 20px 8px 0; flex: none; border-radius: 4px; border: 2px dashed var(--line); display: grid; place-items: center; color: var(--dim); background: none; }
 .pd-addcell svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .pd-addcell:hover { color: var(--fg); }
 .pd-addchar { display: flex; justify-content: center; }
