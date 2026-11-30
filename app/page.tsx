@@ -18,9 +18,12 @@ export default async function Home() {
   try {
     data = await loadWeek(connectDatabase(), new Date());
   } catch {}
+  // The screen must not die when a data file is missing in the deployment: fall back to no prices and letter placeholders.
   const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
-  const catalog = parseCatalog(read("data/boss-catalog.csv"));
-  const icons = parseIconIndex(read("public/maple/boss-icons/index.csv"));
+  let catalog: ReturnType<typeof parseCatalog> = [];
+  let icons: Record<string, string> = {};
+  try { catalog = parseCatalog(read("data/boss-catalog.csv")); } catch {}
+  try { icons = parseIconIndex(read("public/maple/boss-icons/index.csv")); } catch {}
   return (
     <Shell wide notice={NOTICE}>
       {data ? (
