@@ -106,3 +106,42 @@ type WeekSummary = { weekly: PeriodSummary; monthly: PeriodSummary };
 Rules: the limit constant is `MAX_SOLD_CRYSTALS = 90` next to `MAX_WEEKLY_BOSSES_PER_CHARACTER` in `lib/limits.ts`; the ranking is by own share (price / party size) descending; meso amounts in 억 are displayed with two decimals, cut not rounded (`lib/ui/` formatter); the boss image is found by the boss name without the difficulty word from `public/maple/boss-icons/index.csv` (header `id,name,file`, starts with a BOM) and the file is `public/maple/boss-icons/<file>`.
 
 Edit lock (human, 2026-11-30): checks and hunting boxes of the current Seoul day stay editable (unchecking within the same day is fine); from 00:00 KST the records of earlier days are locked, for every kind of item (hunting boxes, normal tiles, the monthly boss). Chunk A must verify what the server does today and fix it where it allows more.
+
+## Edit mode and batch apply: contract between the server (chunk D) and the screens (chunk E2)
+
+References: the samples `docs/design/mockups/register-ab.html` (edit mode) and `week-ab.html` (view mode), STATUS "EDIT MODE instead of a separate registration page" and its rounds 2 and 3, "Decisions on the first look". The two screens are ONE screen in two modes. Nothing is written to the database while the user edits or checks: the changes wait in the browser (draft, kept in `localStorage`, restored after a refresh with a notice, a warning before leaving) and the `반영` button sends them in ONE call.
+
+```ts
+// lib/changes.ts (written by chunk D, imported by the screens)
+export type EntryFields = {
+  kind: "boss" | "mission";
+  title: string;               // a boss with its difficulty word as the catalog names it ("하드 스우"), or the mission name
+  minutes: number | null;      // expected minutes; null = no timer (the item counts 0 minutes)
+  partySize: number;           // >= 1, bosses only
+  rewardMeso: number;          // crystal price / party size for a catalog boss
+  doping: string;              // bosses only; missions never have doping
+  memo: string;
+  targetCount: number;         // >= 1; 1 = one ordinary check, >= 2 = that many boxes (a counter)
+  cycle: "weekly" | "monthly" | "period";
+  periodStart: string | null;  // "YYYY-MM-DD", cycle "period" only
+  periodEnd: string | null;    // Seoul time "YYYY-MM-DDTHH:mm", the EXACT end, cycle "period" only
+};
+export type Change =
+  | { op: "character.add"; tempId: string; name: string; color: string | null }
+  | { op: "character.rename"; characterId: string; name: string }
+  | { op: "character.color"; characterId: string; color: string | null }
+  | { op: "character.hide"; characterId: string }                          // soft delete: use_yn = 'N'
+  | { op: "characters.order"; ids: string[] }                              // the visible characters in their new order
+  | { op: "entry.add"; tempId: string; characterId: string | null; fields: EntryFields }   // characterId: real id, or the tempId of a character added in the same batch, or null = the account
+  | { op: "entry.edit"; rootId: string; expectedVersion: string; fields: Partial<EntryFields> }
+  | { op: "entry.delete"; rootId: string }
+  | { op: "entries.order"; characterId: string | null; rootIds: string[] } // the order of ALL entries of that owner (bosses and missions together)
+  | { op: "todo.done"; todoId: string; done: boolean; runDate: string }
+  | { op: "todo.units"; todoId: string; units: number; runDate: string }   // counters: SET the units of that day
+  | { op: "todo.minutes"; todoId: string; runDate: string; minutes: number | null };
+export type ChangeResult = { index: number; ok: true; id?: string } | { index: number; ok: false; message: string };  // id = the real id of a tempId
+export type ApplyResult = { results: ChangeResult[] };                      // one result per change, in order
+// server action: applyChangesAction(changes: Change[]): Promise<{ ok: true; data: ApplyResult } | { ok: false; message: string }>
+```
+
+Server behavior (chunk D): changes are applied in the given order; each change is independent (one that fails does not stop the others; a change that refers to a tempId whose add failed fails too, with a clear message); `todo.*` are SET semantics, so sending the same batch twice never duplicates or counts twice; a `todo.*` change for an EARLIER Seoul day is refused (the 00:00 KST edit lock); an edit of a registration with a stale `expectedVersion` fails for that change only. Editing or deleting a registration (`entry.edit`, `entry.delete`) applies AT ONCE to the todos of the CURRENT period (week or month) that have no done record yet (update their snapshot fields, or remove them); todos that already have a done record stay as they are. Adding a registration (`entry.add`) makes its todo exist in the current period at once. `character.hide` hides the character, its registrations and this period's todos everywhere (views, summary, registration reads); the past records stay in the database and in `/export`. A period mission (`cycle: "period"`) lives in an event plan with its own period and deadline; it is shown in its owner's mission row with the deadline but is NOT counted in the weekly or monthly rings, charts and totals.
