@@ -78,7 +78,12 @@ export async function createTodo(sql: SqlClient, planRootId: string, input: Todo
 
 export async function getTodo(sql: SqlClient, id: string): Promise<TodoState | null> {
   const todoId = validateId(id, "id");
-  const [row] = await sql`SELECT * FROM todo_state WHERE id = ${todoId}` as TodoStateRow[];
+  const [row] = await sql`
+    SELECT t.* FROM todo_state t WHERE id = ${todoId}
+      AND (t.character_id IS NULL OR EXISTS (
+        SELECT 1 FROM game_character c WHERE c.id = t.character_id AND c.use_yn = 'Y'
+      ))
+  ` as TodoStateRow[];
   return row ? serializeTodo(row) : null;
 }
 
@@ -128,6 +133,9 @@ export async function listTodos(sql: SqlClient, query: TodoQuery, now: Date): Pr
     `SELECT t.* FROM todo_state t
      CROSS JOIN (SELECT $2::timestamptz AS as_of) AS clock
      WHERE ($1::bigint IS NULL OR plan_id = $1)
+       AND (t.character_id IS NULL OR EXISTS (
+         SELECT 1 FROM game_character c WHERE c.id = t.character_id AND c.use_yn = 'Y'
+       ))
        AND ($3::boolean OR character_id IS NOT DISTINCT FROM $4::bigint)
        AND ($5::text IS NULL OR $5 = ANY(tags))
        AND ($6::smallint IS NULL OR priority = $6)
@@ -147,6 +155,9 @@ export async function listWeekView(sql: SqlClient, now: Date): Promise<WeekView>
     LEFT JOIN entry current_entry ON current_entry.root_id = t.entry_id AND current_entry.use_yn = 'Y'
     LEFT JOIN entry original_entry ON original_entry.id = t.entry_id
     WHERE t.plan_id IN (${weekly.root_id}, ${monthly.root_id})
+      AND (t.character_id IS NULL OR EXISTS (
+        SELECT 1 FROM game_character c WHERE c.id = t.character_id AND c.use_yn = 'Y'
+      ))
     ORDER BY t.due_at ASC, COALESCE(current_entry.sort_order, original_entry.sort_order, 0) ASC, t.id ASC
   ` as TodoStateRow[];
   return {

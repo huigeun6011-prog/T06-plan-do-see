@@ -1,9 +1,11 @@
 import { describe, expect, it, vi } from "vitest";
-import { createCharacter, setCharacterColor, setCharacterOrder } from "../db/characters";
+import { createCharacter, getCharacter, hideCharacter, setCharacterColor, setCharacterOrder } from "../db/characters";
 import type { SqlClient } from "../db/client";
-import { createEntry, deleteEntry, editEntry } from "../db/entries";
+import { createEntry, deleteEntry, editEntry, listEntries } from "../db/entries";
+import { buildExport } from "../db/export";
 import { saveImprovement } from "../db/improvement";
-import { createEventPlan, ensureCurrentPlans } from "../db/plans";
+import { createEventPlan, ensureCurrentPlans, ensurePeriodPlan } from "../db/plans";
+import { loadRegistration } from "../db/register";
 import { completeTodo, deleteRun, uncompleteTodo } from "../db/runs";
 import { createTodo, listTodos } from "../db/todos";
 import { loadWeek, loadWeekSummary } from "../db/week";
@@ -16,6 +18,31 @@ const weeklyEntry = { period_kind: "weekly" as const, clear_minutes: 5, reward_m
 
 describe("week data", () => {
   const sql = useTestDatabase();
+
+  it("hides a character from live views and generation while retaining its data and releasing its name", async () => {
+    const character = await createCharacter(sql, "Hero");
+    const entry = await createEntry(sql, { ...weeklyEntry, character_id: character.id, title: "Boss" });
+    const { weekly } = await ensureCurrentPlans(sql, now);
+    const [todo] = await listTodos(sql, { planRootId: weekly.root_id }, now);
+    await completeTodo(sql, todo.id, now);
+    await expect(hideCharacter(sql, character.id)).resolves.toBe(true);
+    await expect(getCharacter(sql, character.id)).resolves.toBeNull();
+    await expect(listEntries(sql)).resolves.toEqual([]);
+    await expect(loadRegistration(sql)).resolves.toMatchObject({ characters: [], account: { entries: [] } });
+    await expect(loadWeek(sql, now)).resolves.toMatchObject({
+      weekly: { groups: [] }, summary: { weekly: { characters: [], totals: { items: 0 } } },
+    });
+    const nextWeek = await ensurePeriodPlan(sql, "weekly", now, "next");
+    await expect(sql`SELECT id FROM todo WHERE plan_id = ${nextWeek.root_id}`).resolves.toEqual([]);
+    const replacement = await createCharacter(sql, character.name);
+    expect(replacement.id).not.toBe(character.id);
+    const snapshot = await buildExport(sql, now);
+    expect(snapshot.tables.game_character).toMatchObject([
+      { id: character.id, use_yn: "N" }, { id: replacement.id, use_yn: "Y" },
+    ]);
+    expect(snapshot.tables.entry).toMatchObject([{ id: entry.id }]);
+    expect(snapshot.tables.run_record).toMatchObject([{ todo_id: todo.id, done: true }]);
+  }, 30_000);
 
   it("loads summary and tile rewards from the current schedule and catalog", async () => {
     const character = await createCharacter(sql, "A");

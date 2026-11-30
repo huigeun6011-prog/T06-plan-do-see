@@ -91,6 +91,7 @@ export async function loadWeek(sql: SqlClient, now: Date): Promise<WeekData> {
       LEFT JOIN entry current_entry ON current_entry.root_id = t.entry_id AND current_entry.use_yn = 'Y'
       LEFT JOIN entry original_entry ON original_entry.id = t.entry_id
       WHERE t.plan_id = ANY(${plans}::bigint[])
+        AND (t.character_id IS NULL OR c.use_yn = 'Y')
       ORDER BY c.sort_order ASC NULLS LAST, c.id ASC,
         COALESCE(current_entry.sort_order, original_entry.sort_order, 0) ASC, t.id ASC
     `,
@@ -98,6 +99,9 @@ export async function loadWeek(sql: SqlClient, now: Date): Promise<WeekData> {
       SELECT r.todo_id, r.run_date::text, r.units, r.done, r.actual_minutes
       FROM run_record r JOIN todo t ON t.id = r.todo_id
       WHERE t.plan_id = ANY(${plans}::bigint[]) AND t.use_yn = 'Y' AND r.use_yn = 'Y'
+        AND (t.character_id IS NULL OR EXISTS (
+          SELECT 1 FROM game_character c WHERE c.id = t.character_id AND c.use_yn = 'Y'
+        ))
       ORDER BY r.run_date DESC
     `,
   ], { isolationLevel: "RepeatableRead" });

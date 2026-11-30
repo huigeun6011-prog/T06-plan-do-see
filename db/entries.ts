@@ -30,9 +30,15 @@ function throwEntryError(error: unknown): never {
 export async function createEntry(sql: SqlClient, input: EntryInput): Promise<Entry> {
   const entry = validateEntry(input);
   const bossCharacter = weeklyBossCharacter(entry);
+  const owner = entry.character_id;
   try {
-    const [, rows] = await sql.transaction((tx) => [
-      lockBossCharacters(tx, bossCharacter === null ? [] : [bossCharacter]),
+    const [, [status], rows] = await sql.transaction((tx) => [
+      lockBossCharacters(tx, owner === null ? [] : [owner]),
+      tx`
+        SELECT ${owner}::bigint IS NULL OR EXISTS (
+          SELECT 1 FROM game_character WHERE id = ${owner} AND use_yn = 'Y'
+        ) AS active
+      `,
       tx`
       WITH n AS (SELECT nextval(pg_get_serial_sequence('entry', 'id')) AS id)
       INSERT INTO entry (id, root_id, character_id, title, period_kind, clear_minutes,
@@ -45,13 +51,16 @@ export async function createEntry(sql: SqlClient, input: EntryInput): Promise<En
                FROM entry WHERE use_yn = 'Y' AND character_id IS NOT DISTINCT FROM ${entry.character_id}::bigint
              ))
       FROM n
-      WHERE ${bossCharacter}::bigint IS NULL OR (
+      WHERE (${owner}::bigint IS NULL OR EXISTS (
+        SELECT 1 FROM game_character WHERE id = ${owner} AND use_yn = 'Y'
+      )) AND (${bossCharacter}::bigint IS NULL OR (
         SELECT count(*) FROM entry e WHERE e.character_id = ${bossCharacter}::bigint
           AND (${tx.unsafe(CURRENT_WEEKLY_BOSS_SQL)})
-      ) < ${MAX_WEEKLY_BOSSES_PER_CHARACTER}
+      ) < ${MAX_WEEKLY_BOSSES_PER_CHARACTER})
       RETURNING *
       `,
     ], { isolationLevel: "ReadCommitted" });
+    if (!status.active) throw new ValidationError("character_id", "Choose an existing character.");
     const [row] = rows as EntryRow[];
     if (!row) throw bossLimitError();
     return serializeEntry(row);
@@ -70,24 +79,31 @@ export async function editEntry(
   const version = validateId(expectedVersionId, "id");
   const entry = validateEntry(input);
   const bossCharacter = weeklyBossCharacter(entry);
+  const owner = entry.character_id;
 
   try {
     // The HTTP batch cannot branch in JS. Pass the UPDATE result within this transaction.
     const [, [check], inserted] = await sql.transaction((tx) => [
-      lockBossCharacters(tx, bossCharacter === null ? [] : [bossCharacter]),
+      lockBossCharacters(tx, owner === null ? [] : [owner]),
       tx`
         WITH capacity AS (
           SELECT ${bossCharacter}::bigint IS NULL OR (
             SELECT count(*) FROM entry e WHERE e.character_id = ${bossCharacter}::bigint
               AND e.root_id <> ${root} AND (${tx.unsafe(CURRENT_WEEKLY_BOSS_SQL)})
-          ) < ${MAX_WEEKLY_BOSSES_PER_CHARACTER} AS available
+          ) < ${MAX_WEEKLY_BOSSES_PER_CHARACTER} AS available,
+          ${owner}::bigint IS NULL OR EXISTS (
+            SELECT 1 FROM game_character WHERE id = ${owner} AND use_yn = 'Y'
+          ) AS active
         ), retired AS (
           UPDATE entry SET use_yn = 'N'
           WHERE root_id = ${root} AND id = ${version} AND use_yn = 'Y'
-            AND (SELECT available FROM capacity)
+            AND (SELECT available AND active FROM capacity)
+            AND (character_id IS NULL OR EXISTS (
+              SELECT 1 FROM game_character c WHERE c.id = entry.character_id AND c.use_yn = 'Y'
+            ))
           RETURNING id
         )
-        SELECT set_config('pds.entry_retired', (SELECT count(*)::text FROM retired), true),
+        SELECT active, set_config('pds.entry_retired', (SELECT count(*)::text FROM retired), true),
           NOT available AND EXISTS (
             SELECT 1 FROM entry WHERE root_id = ${root} AND id = ${version} AND use_yn = 'Y'
           ) AS at_limit
@@ -104,6 +120,7 @@ export async function editEntry(
         RETURNING id
       `,
     ], { isolationLevel: "ReadCommitted" });
+    if (!check.active) throw new ValidationError("character_id", "Choose an existing character.");
     if (check.at_limit) throw bossLimitError();
     const [row] = inserted as { id: string }[];
     return row ? { id: row.id } : { conflict: true };
@@ -116,6 +133,9 @@ export async function deleteEntry(sql: SqlClient, rootId: string): Promise<boole
   const root = validateId(rootId, "root_id");
   const rows = await sql`
     UPDATE entry SET use_yn = 'N' WHERE root_id = ${root} AND use_yn = 'Y'
+      AND (character_id IS NULL OR EXISTS (
+        SELECT 1 FROM game_character c WHERE c.id = entry.character_id AND c.use_yn = 'Y'
+      ))
     RETURNING id
   `;
   return rows.length > 0;
@@ -126,6 +146,9 @@ export async function setEntryOrder(sql: SqlClient, rootId: string, order: numbe
   const sortOrder = validateSortOrder(order);
   const rows = await sql`
     UPDATE entry SET sort_order = ${sortOrder} WHERE root_id = ${root} AND use_yn = 'Y'
+      AND (character_id IS NULL OR EXISTS (
+        SELECT 1 FROM game_character c WHERE c.id = entry.character_id AND c.use_yn = 'Y'
+      ))
     RETURNING id
   `;
   return rows.length > 0;
@@ -140,6 +163,9 @@ export async function listEntries(
   const rows = await sql`
     SELECT * FROM entry
     WHERE use_yn = 'Y'
+      AND (character_id IS NULL OR EXISTS (
+        SELECT 1 FROM game_character c WHERE c.id = entry.character_id AND c.use_yn = 'Y'
+      ))
       AND (${period}::text IS NULL OR period_kind = ${period})
       AND (${filters.character_id === undefined} OR character_id IS NOT DISTINCT FROM ${character}::bigint)
     ORDER BY sort_order, id

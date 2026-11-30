@@ -67,6 +67,9 @@ export async function ensurePeriodPlan(
     WITH registrations AS (
       SELECT *, clear_minutes * target_count AS expected_minutes
       FROM entry WHERE use_yn = 'Y' AND period_kind = ${periodKind}
+        AND (character_id IS NULL OR EXISTS (
+          SELECT 1 FROM game_character c WHERE c.id = entry.character_id AND c.use_yn = 'Y'
+        ))
     ), n AS (
       SELECT nextval(pg_get_serial_sequence('plan', 'id')) AS id
     ), new_plan AS (
@@ -110,6 +113,9 @@ export async function generateTodos(sql: SqlClient, planRootId: string): Promise
              e.clear_minutes * e.target_count, e.target_count
       FROM current_plan p JOIN entry e ON e.period_kind = p.period_kind
       WHERE p.period_kind <> 'event' AND e.use_yn = 'Y'
+        AND (e.character_id IS NULL OR EXISTS (
+          SELECT 1 FROM game_character c WHERE c.id = e.character_id AND c.use_yn = 'Y'
+        ))
       ON CONFLICT (plan_id, entry_id) DO NOTHING
     )
     SELECT period_kind FROM current_plan
