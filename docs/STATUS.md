@@ -60,8 +60,10 @@ Running now (launched 2026-11-30, nothing merged yet):
 
 | Chunk | Agent | Worktree and branch | State |
 |---|---|---|---|
-| A logic, scales, 90 limit, image lookup, edit lock | Implementer `206fae59-07d8-474c-a439-d21b87695d1f` | `core-schema`, `feat/summary-logic` | running |
+| A logic, scales, 90 limit, image lookup, edit lock | Implementer `206fae59-07d8-474c-a439-d21b87695d1f` | `core-schema`, `feat/summary-logic` (`aec28dc`, `6606213`) | returned and checked 2026-11-30 (332 tests, build; the edit lock removes `uncompletePlainTodo` and refuses undoing an earlier Seoul day); NOT merged |
 | C2 tokens, font, cards, boss cells | UI `11f47c93-4b62-4cd2-8392-20fe1b5c44b3` (finished) | `ui-shell`, `feat/restyle-cards` (3 commits, last `ded20a3` and a fix commit on top) | returned and checked by the Orchestrator on 2026-11-30 (build, 166 UI tests, dev server HTML: cells, images and fonts are served); NOT merged, waiting for the human's look and OK |
+| B character color column | Implementer `206fae59-...` (same agent) | `core-schema`, `feat/character-color` (from `feat/summary-logic`) | running; `dev` and `test` DB only |
+| C1 summary panel and chart | UI `11f47c93-...` (same agent) | `ui-shell`, `feat/week-redesign` (= `feat/restyle-cards` + `feat/summary-logic` merged locally) | running |
 
 Next in order: B character color column (Implementer, after A, `dev` only), C1 summary panel and chart (UI, after A is merged), then a Reviewer pass. The main folder holds commits `729827c` and `b3e840a` (docs, brief, images, fonts; not pushed). Earlier work, all merged to `main`:
 
