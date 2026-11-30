@@ -136,6 +136,9 @@ body[data-phone="1"] .stick { width:358px; }
 .modesw .mi { width:44px; min-height:36px; border-radius:6px; display:grid; place-items:center; color:var(--dim); text-decoration:none; }
 .modesw .mi svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 .modesw .mi:hover { color:var(--fg); } .modesw [aria-current="true"] { background:var(--fg); color:var(--bg); }
+.pie { width:50px; height:50px; display:block; }
+.pie path { stroke:var(--card); stroke-width:1.5; stroke-linejoin:round; }
+.pie .f { fill:var(--done); } .pie .l { fill:var(--done); opacity:.55; } .pie .e { fill:var(--gray); opacity:.6; }
 /* feedback mode (sample only) */
 [data-fb] { outline:2px dashed #e5526a !important; outline-offset:2px; }
 #fbpop { position:fixed; z-index:20; display:none; gap:6px; padding:8px; border-radius:14px; background:#17181a; color:#fff; box-shadow:0 8px 24px rgba(0,0,0,.35); flex-wrap:wrap; max-width:300px; }
@@ -200,7 +203,7 @@ const PALETTE = [['민트', '#b5e0c8'], ['핑크', '#f6bfcb'], ['하늘', '#bcd6
 const DATA = [
   { name: '비숍', lv: 'Lv.285', letter: '비', kind: 'char', pal: 0,
     boss: [['스우','하드',13,48900000,1,'6,0,0',0,1,14],['루시드','하드',19,59700000,1,'8,1,0',0,0,9],['윌','하드',23,73200000,1,'8,1,0',0,1,12],['더스크','카오스',26,66300000,1,'8,1,0',0,0,10],['진 힐라','하드',24,100000000,1,'8,1,0',0,0,13],['듄켈','하드',27,89600000,1,'8,1,0',0,0,11],['선택받은 세렌','하드',28,302000000,1,'8,0,2',0,0,15],['감시자 칼로스','이지',30,238000000,1,'8,0,2',0,1,12],['최초의 대적자','이지',35,261000000,1,'8,0,2',0,0,12],['카링','이지',31,320000000,1,'8,0,2',0,0,14],['벨로나','이지',41,396000000,1,'0,0,2',0,0,12],['찬란한 흉성','노멀',37,576000000,1,'0,0,3',0,0,10],['검은 마법사','하드',25,465000000,1,'24,8,0',1,0,25]],
-    mission: [['지하수로','',0,0,1,'0,0,0',0,0,5],['앵글러','',0,0,1,'0,0,0',0,0,6]], hunt: { count: 3, total: 6, locked: 2, per: 30 } },
+    mission: [['지하수로','',0,0,1,'0,0,0',0,0,5],['앵글러','',0,0,1,'0,0,0',0,0,6],['사냥','',0,0,1,'0,0,0',0,0,180,{ total: 6, count: 3, locked: 2, per: 30 }]] },
   { name: '아델', lv: 'Lv.270', letter: '아', kind: 'char', pal: 1,
     boss: [['스우','노멀',13,8350000,1,'3,0,0',0,1,10],['데미안','노멀',15,8750000,2,'3,0,0',0,1,8],['루시드','노멀',19,17800000,1,'5,0,0',0,0,9],['윌','노멀',23,20500000,1,'5,0,0',0,0,10],['윌','이지',23,16100000,1,'3,0,0',0,0,6],['자쿰','카오스',1,4040000,1,'0,0,0',0,0,7],['스우','익스트림',13,545000000,1,'0,0,0',0,0,30]],
     mission: [['지하수로','',0,0,1,'0,0,0',0,0,5]] },
@@ -210,20 +213,29 @@ const DATA = [
   { name: '캐릭터 D', lv: 'Lv.250', letter: 'D', kind: 'char', pal: 5,
     boss: [['루시드','이지',19,14900000,1,'3,0,0',0,0,6],['데미안','노멀',15,8750000,1,'3,0,0',0,0,8]],
     mission: [['지하수로','',0,0,1,'0,0,0',0,0,5]] },
-  { name: '계정', lv: '월간', letter: '계', kind: 'acct', boss: [], mission: [['드래곤 아일랜드','',0,0,1,'0,0,0',1,0,10]] },
+  { name: '계정', lv: '', letter: '계', kind: 'char', pal: 8, boss: [], mission: [['드래곤 아일랜드','',0,0,1,'0,0,0',1,0,10]] },
 ];
 const state = { period: 'w', metric: 'rev' };
 
 // ---------- cards ----------
+const pieSvg = (n, filled, locked) => { let s = ''; const C = 25, R = 22;
+  for (let i = 0; i < n; i++) { const a0 = i / n * 2 * Math.PI - Math.PI / 2, a1 = (i + 1) / n * 2 * Math.PI - Math.PI / 2;
+    const x0 = C + R * Math.cos(a0), y0 = C + R * Math.sin(a0), x1 = C + R * Math.cos(a1), y1 = C + R * Math.sin(a1), cls = i < locked ? 'l' : i < filled ? 'f' : 'e';
+    s += `<path class="${cls}" d="M${C} ${C}L${x0.toFixed(2)} ${y0.toFixed(2)}A${R} ${R} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}Z"/>`; }
+  return `<svg class="pie" viewBox="0 0 50 50" aria-hidden="true">${s}</svg>`; }; // N equal slices from 12 o'clock, clockwise
 function mkTile(ch, a) {
-  const [n, d, img, price, party, cubes, mon, done, min] = a;
-  const t = { n, price, party, cubes: cubes.split(',').map(Number), mon: !!mon, done: !!done, min, value: price / party, cut: false };
+  const [n, d, img, price, party, cubes, mon, done, min, counter] = a;
+  const t = { n, price, party, cubes: cubes.split(',').map(Number), mon: !!mon, done: counter ? counter.count >= counter.total : !!done, min, value: price / party, cut: false, counter };
   const b = document.createElement('button'); b.className = 'bt'; b.dataset.monthly = t.mon ? '1' : '0'; b.dataset.done = t.done ? '1' : '0'; b.setAttribute('aria-pressed', t.done);
   const lab = n + (d ? ' ' + d : ''); b.setAttribute('aria-label', lab); b.title = lab;
   const cu = [2, 1, 0].map(i => t.cubes[i] ? `<span><img src="${IC}${IMG[CUBE[i]]}" alt="${CNAME[i]} 큐브">${t.cubes[i]}</span>` : '').join(''); // gold, silver, bronze
   const info = price > 0 ? `<span class="info"><span class="pr"><img src="${IC}${t.mon ? IMG.cm : IMG.cw}" alt="결정석">${eok(t.value)}</span>${cu ? `<span class="cu">${cu}</span>` : ''}</span>` : '';
-  b.innerHTML = `<span class="tm"${min > 0 ? '' : ' style="visibility:hidden"'}><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="9" r="5.5"/><path d="M8 9V6.4M6.3 1.8h3.4"/></svg>${min}분</span><span class="ico" data-d="${DIFF[d] || ''}">${img ? `<img src="${BI}${img}.png" alt="">` : n[0]}</span><span class="chk">✓</span>${info}`;
-  b.onclick = () => { t.done = !t.done; b.dataset.done = t.done ? '1' : '0'; b.setAttribute('aria-pressed', t.done); update(); };
+  b.innerHTML = `<span class="tm"${min > 0 ? '' : ' style="visibility:hidden"'}><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="9" r="5.5"/><path d="M8 9V6.4M6.3 1.8h3.4"/></svg>${min}분</span><span class="ico" data-d="${DIFF[d] || ''}">${counter ? pieSvg(counter.total, counter.count, counter.locked) : img ? `<img src="${BI}${img}.png" alt="">` : n[0]}</span><span class="chk">✓</span>${counter ? `<span class="info"><span class="cnt">${counter.count}/${counter.total}</span></span>` : info}`;
+  b.onclick = () => {
+    if (t.counter) { const c = t.counter; c.count = c.count >= c.total ? c.locked : c.count + 1; t.done = c.count >= c.total; // one slice per click; after the last one back to the floor (earlier days), never below it
+      b.querySelector('.ico').innerHTML = pieSvg(c.total, c.count, c.locked); b.querySelector('.cnt').textContent = `${c.count}/${c.total}`; b.setAttribute('aria-label', `${n} ${c.count}/${c.total}`); }
+    else t.done = !t.done;
+    b.dataset.done = t.done ? '1' : '0'; b.setAttribute('aria-pressed', t.done); update(); };
   t.el = b; ch.tiles.push(t); return b;
 }
 const cardsEl = document.getElementById('cards');
@@ -235,13 +247,6 @@ DATA.forEach(ch => {
   if (ch.boss.length) { const w = document.createElement('div'); w.innerHTML = '<div class="row"></div>'; const r = w.querySelector('.row');
     ch.boss.forEach(a => r.appendChild(mkTile(ch, a))); cb.appendChild(w); }
   if (ch.mission.length) { const w = document.createElement('div'); w.innerHTML = '<div class="row"></div>'; ch.mission.forEach(a => w.querySelector('.row').appendChild(mkTile(ch, a))); cb.appendChild(w); }
-  if (ch.hunt) { const w = document.createElement('div'); w.innerHTML = '<div class="boxes"></div>'; cb.appendChild(w); const bx = w.querySelector('.boxes'), h = ch.hunt;
-    const draw = () => { bx.innerHTML = '';
-      for (let i = 0; i < h.total; i++) { const b = document.createElement('button'); b.className = 'box'; const s = i < h.locked ? 'l' : i < h.count ? 'f' : 'e'; b.dataset.s = s; b.textContent = s === 'e' ? '' : '✓';
-        b.setAttribute('aria-label', `${i + 1}회 ${s === 'e' ? '미완료' : s === 'l' ? '이전 날 기록, 잠김' : '완료'}`);
-        if (s !== 'l') b.onclick = () => { h.count = (i + 1 === h.count) ? i : i + 1; draw(); update(); }; bx.appendChild(b); }
-      const m = document.createElement('span'); m.className = 'mini'; m.textContent = `${h.count}/${h.total}`; bx.appendChild(m); };
-    draw(); }
   cardsEl.appendChild(card);
 });
 
@@ -249,8 +254,7 @@ DATA.forEach(ch => {
 function calc(kind) {
   const mon = kind === 'm';
   return DATA.map(ch => { const o = { ch, rev: 0, revE: 0, cu: [0, 0, 0], cuE: [0, 0, 0], total: 0, done: 0, items: 0, doneItems: 0 }; // rev / cu = confirmed by the schedule, revE / cuE = earned by the checked items
-    ch.tiles.filter(t => t.mon === mon).forEach(t => { o.total += t.min; o.items++; if (!t.cut) { o.rev += t.value; t.cubes.forEach((x, i) => o.cu[i] += x); if (t.done) { o.revE += t.value; t.cubes.forEach((x, i) => o.cuE[i] += x); } } if (t.done) { o.done += t.min; o.doneItems++; } });
-    if (!mon && ch.hunt) { const h = ch.hunt; o.total += h.total * h.per; o.done += h.count * h.per; o.items++; if (h.count >= h.total) o.doneItems++; }
+    ch.tiles.filter(t => t.mon === mon).forEach(t => { o.total += t.min; o.items++; if (!t.cut) { o.rev += t.value; t.cubes.forEach((x, i) => o.cu[i] += x); if (t.done) { o.revE += t.value; t.cubes.forEach((x, i) => o.cuE[i] += x); } } if (t.counter) { o.done += t.counter.count * t.counter.per; if (t.done) o.doneItems++; } else if (t.done) { o.done += t.min; o.doneItems++; } });
     return o; });
 }
 // ---------- chart rows (built once, updated in place so the widths can animate) ----------
@@ -279,7 +283,7 @@ function update() {
   // chart for the selected period
   const per = calc(state.period), mon = state.period === 'm';
   document.getElementById('ctitle').textContent = mon ? '월간 현황' : '주간 현황';
-  DATA.forEach((ch, i) => { [revRows[i], cubeRows[i], timeRows[i]].forEach(r => { r.style.setProperty('--cc', ch.color || 'var(--gray)'); r.hidden = ch.kind === 'acct' && !mon; }); }); // the account row only exists in the monthly view
+  DATA.forEach((ch, i) => { [revRows[i], cubeRows[i], timeRows[i]].forEach(r => { r.style.setProperty('--cc', ch.color || 'var(--gray)'); r.hidden = per[i].items === 0; }); }); // a character is in a period's chart only if it has items in that period
   // revenue: left aligned, one absolute scale for everyone, max scale = max(5, ceil(max / 5) * 5) in 억
   const maxRev = Math.max(0, ...per.map(o => o.rev / 1e8)), rs = Math.max(5, Math.ceil(maxRev / 5) * 5);
   per.forEach((o, i) => { const base = revRows[i].querySelector('.rbase'), f = base.querySelector('.fill'), v = revRows[i].querySelector('.val');

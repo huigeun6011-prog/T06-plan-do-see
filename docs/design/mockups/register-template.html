@@ -69,6 +69,9 @@ button.cname:hover { filter:brightness(.96); } button.cname:active { filter:brig
 .info .cu { display:flex; flex-wrap:wrap; justify-content:center; gap:2px 6px; } .info .cu span { display:inline-flex; align-items:center; gap:2px; }
 .bxs { display:inline-flex; gap:3px; align-items:center; min-height:38px; color:var(--dim); font-size:.8rem; }
 .bxs i { width:10px; height:10px; border-radius:3px; border:1.5px solid var(--gray); background:var(--card); }
+.pie { width:50px; height:50px; display:block; }
+.pie path { stroke:var(--card); stroke-width:1.5; stroke-linejoin:round; }
+.pie .f { fill:var(--done); } .pie .l { fill:var(--done); opacity:.55; } .pie .e { fill:var(--gray); opacity:.6; }
 .dl { font-size:.7rem; color:var(--dim); font-variant-numeric:tabular-nums; white-space:nowrap; }
 .addcell { width:56px; height:56px; margin-top:19px; border-radius:4px; border:2px dashed var(--gray); display:grid; place-items:center; color:var(--dim); }
 .addcell svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
@@ -163,6 +166,11 @@ const ICON = {
   trash: SV('<path d="M4 6h12M8 6V4.5h4V6M6 6l.6 9.5h6.8L14 6"/>'), swap: SV('<path d="M4 7h11l-3-3M16 13H5l3 3"/>'), plus: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>', undo: SV('<path d="M6 8H13a3.5 3.5 0 010 7H8M6 8l3-3M6 8l3 3"/>'),
 };
 const dl = v => { const m = /^\d{4}-(\d\d)-(\d\d)T(\d\d:\d\d)/.exec(v || ''); return m ? `${+m[1]}/${+m[2]} ${m[3]}` : ''; };
+const pieSvg = (n, filled, locked) => { let s = ''; const C = 25, R = 22;
+  for (let i = 0; i < n; i++) { const a0 = i / n * 2 * Math.PI - Math.PI / 2, a1 = (i + 1) / n * 2 * Math.PI - Math.PI / 2;
+    const x0 = C + R * Math.cos(a0), y0 = C + R * Math.sin(a0), x1 = C + R * Math.cos(a1), y1 = C + R * Math.sin(a1), cls = i < locked ? 'l' : i < filled ? 'f' : 'e';
+    s += `<path class="${cls}" d="M${C} ${C}L${x0.toFixed(2)} ${y0.toFixed(2)}A${R} ${R} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}Z"/>`; }
+  return `<svg class="pie" viewBox="0 0 50 50" aria-hidden="true">${s}</svg>`; }; // N equal slices from 12 o'clock, clockwise
 const eok = n => n <= 0 ? '0억' : (Math.floor(n / 1e6) / 100).toFixed(2) + '억';
 let uid = 100; const nid = p => p + (++uid);
 const E = (id, boss, diff, min, party = 1) => ({ id, kind: 'boss', boss, diff, min, party, doping: '', memo: '' });
@@ -170,7 +178,7 @@ const M = (id, title, min, count = 0, cy = 'w') => ({ id, kind: 'mission', title
 const DEFAULT = () => ({ chars: [
   { id: 'c1', name: '비숍', color: '#b5e0c8', del: false, entries: [E('e1','스우','하드',14), E('e2','루시드','하드',9), E('e3','윌','하드',12), E('e4','더스크','카오스',10), E('e5','진 힐라','하드',13), E('e6','듄켈','하드',11), E('e7','선택받은 세렌','하드',15), E('e8','감시자 칼로스','이지',12), E('e9','최초의 대적자','이지',12), E('e10','카링','노멀',14), E('e11','벨로나','이지',12), E('e12','찬란한 흉성','노멀',10), E('e13','검은 마법사','하드',25), M('m1','지하수로',5), M('m2','앵글러',6), M('m3','사냥',30,6)] },
   { id: 'c2', name: '아델', color: '#f6bfcb', del: false, entries: [E('e20','스우','노멀',10), E('e21','데미안','노멀',8,2), E('e22','자쿰','카오스',7), M('m10','지하수로',5)] },
-  { id: 'c9', name: '계정', color: null, acct: true, del: false, entries: [M('m20','드래곤 아일랜드',10,0,'m'), (() => { const x = M('m21', '여름 이벤트', 20, 0, 'p'); x.from = '2026-12-01'; x.to = '2026-12-14T23:59'; return x; })(), M('m22', '길드 출석', 0)] },
+  { id: 'c9', name: '계정', color: '#d5e6a8', del: false, entries: [M('m20','드래곤 아일랜드',10,0,'m'), M('m22', '길드 출석', 0)] },
 ] });
 const KEY_D = 'pd-reg-draft3', KEY_A = 'pd-reg-applied3';
 const load = k => { try { return JSON.parse(localStorage.getItem(k)); } catch (e) { return null; } };
@@ -202,11 +210,11 @@ const mkb = m => m ? `<span class="mk" data-k="${m === 'gone' ? 'gone' : m === '
 
 function cell(c, e) {
   const mk = mark('e', e.id), i = info(e), isB = e.kind === 'boss';
-  const face = isB && CAT[e.boss] && CAT[e.boss].img ? `<img src="${BI}${CAT[e.boss].img}" alt="">` : h((isB ? e.boss : e.title)[0]);
+  const face = isB && CAT[e.boss] && CAT[e.boss].img ? `<img src="${BI}${CAT[e.boss].img}" alt="">` : (e.kind === 'mission' && e.count >= 2 ? pieSvg(e.count, 0, 0) : h((isB ? e.boss : e.title)[0]));
   const cu = i ? [['g', 0], ['s', 1], ['b', 2]].map(([k, j]) => i.cubes[j] ? `<span><img src="${IC}${IMGI[k]}" alt="">${i.cubes[j]}</span>` : '').join('') : '';
   const inf = i ? `<span class="info"><span class="pr"><img src="${IC}${i.cycle === 'monthly' ? IMGI.cm : IMGI.cw}" alt="">${eok(i.reward)}</span>${cu ? `<span class="cu">${cu}</span>` : ''}</span>` : '';
   const label = (isB ? e.boss + ' ' + e.diff : e.title) + (e.min > 0 ? ` ${e.min}분` : '') + (e.count >= 2 ? ` ×${e.count}` : '');
-  return `<button class="bt" data-act="sel" data-c="${c.id}" data-e="${e.id}" aria-expanded="${!!(sel && sel.e === e.id)}" aria-label="${h(label)}" title="${h(label)}" data-gone="${e.del ? 1 : 0}"><span class="tm"${e.min > 0 ? '' : ' style="visibility:hidden"'}>${ICON.watch}${e.min || 0}분</span><span class="ico" data-d="${isB ? DK[e.diff] : ''}" ${!isB ? `data-cy="${e.cy}"` : ''}>${face}</span>${mkb(mk)}${inf}${e.kind === 'mission' && e.cy === 'p' && e.to ? `<span class="dl" title="끝나는 시각">${dl(e.to)}</span>` : ''}${e.kind === 'mission' && e.count >= 2 ? `<span class="dl" title="칸 ${e.count}개">×${e.count}</span>` : ''}</button>`;
+  return `<button class="bt" data-act="sel" data-c="${c.id}" data-e="${e.id}" aria-expanded="${!!(sel && sel.e === e.id)}" aria-label="${h(label)}" title="${h(label)}" data-gone="${e.del ? 1 : 0}"><span class="tm"${e.min > 0 ? '' : ' style="visibility:hidden"'}>${ICON.watch}${e.min || 0}분</span><span class="ico" data-d="${isB ? DK[e.diff] : ''}" ${!isB ? `data-cy="${e.cy}"` : ''}>${face}</span>${mkb(mk)}${inf}${e.kind === 'mission' && e.count >= 2 ? `<span class="dl" title="칸 ${e.count}개">×${e.count}</span>` : ''}</button>`;
 }
 const stepper = (c, e, fld, label, val) => `<label class="fl">${label}<span class="stp"><button data-act="stp" data-c="${c.id}" data-e="${e.id}" data-fld="${fld}" data-v="-1" aria-label="${label} 줄이기">−</button><input data-fld="${fld}" data-c="${c.id}" data-e="${e.id}" inputmode="numeric" value="${val}" aria-label="${label}"><button data-act="stp" data-c="${c.id}" data-e="${e.id}" data-fld="${fld}" data-v="1" aria-label="${label} 늘리기">+</button></span></label>`;
 const timerField = (c, e) => `<div class="fl">시간<span class="chips"><button data-act="tmr" data-c="${c.id}" data-e="${e.id}" data-v="1" aria-pressed="${e.min > 0}">있음</button><button data-act="tmr" data-c="${c.id}" data-e="${e.id}" data-v="0" aria-pressed="${!(e.min > 0)}">없음</button></span></div>${e.min > 0 ? stepper(c, e, 'min', '예상 분', e.min) : ''}`;
@@ -218,8 +226,7 @@ function editor(c, e) {
   let body;
   if (isB) body = `<div class="fr">${stepper(c, e, 'party', '인원', e.party)}${timerField(c, e)}<label class="fl">도핑<input class="txt" data-fld="doping" data-c="${c.id}" data-e="${e.id}" value="${h(e.doping || '')}"></label><label class="fl">메모<input class="txt" data-fld="memo" data-c="${c.id}" data-e="${e.id}" value="${h(e.memo || '')}"></label></div>`;
   else body = `<div class="fr"><label class="fl">이름<input class="txt" data-fld="title" data-c="${c.id}" data-e="${e.id}" value="${h(e.title)}" maxlength="30"></label>
-    <label class="fl">주기<span class="chips">${[['w', '주간'], ['m', '월간'], ['p', '기간']].map(([v, t]) => `<button data-act="cy" data-c="${c.id}" data-e="${e.id}" data-v="${v}" aria-pressed="${e.cy === v}">${t}</button>`).join('')}</span></label>
-    ${e.cy === 'p' ? `<label class="fl">시작<input class="dt" type="date" data-fld="from" data-c="${c.id}" data-e="${e.id}" value="${e.from}"></label><label class="fl">끝나는 시각<input class="dt" type="datetime-local" data-fld="to" data-c="${c.id}" data-e="${e.id}" value="${e.to}"></label>` : ''}
+    <label class="fl">주기<span class="chips">${[['w', '주간'], ['m', '월간']].map(([v, t]) => `<button data-act="cy" data-c="${c.id}" data-e="${e.id}" data-v="${v}" aria-pressed="${e.cy === v}">${t}</button>`).join('')}</span></label>
     ${timerField(c, e)}${stepper(c, e, 'count', '횟수', e.count || 1)}<span class="bxs" aria-hidden="true" title="칸 ${e.count || 1}개">${'<i></i>'.repeat(Math.min(e.count || 1, 12))}${(e.count || 1) > 12 ? '+' : ''}</span><label class="fl">메모<input class="txt" data-fld="memo" data-c="${c.id}" data-e="${e.id}" value="${h(e.memo || '')}"></label></div>`;
   return `<div class="ed"><div class="eh"><span class="et">${title}</span><span class="tb">${tb}</span></div>${body}${errs[e.id] ? `<span class="err">${h(errs[e.id])}</span>` : ''}</div>`;
 }
