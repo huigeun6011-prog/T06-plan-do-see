@@ -48,7 +48,8 @@ export async function buildExport(sql: SqlClient, now: Date): Promise<ExportSnap
          'todo', (
            SELECT COALESCE(jsonb_agg(to_jsonb(t) || jsonb_build_object(
              'id', t.id::text, 'plan_id', t.plan_id::text, 'entry_id', t.entry_id::text,
-             'source_plan_id', t.source_plan_id::text, 'character_id', t.character_id::text
+             'source_plan_id', t.source_plan_id::text, 'character_id', t.character_id::text,
+             'entry_version_id', t.entry_version_id::text
            ) ORDER BY t.id), '[]'::jsonb) FROM todo t
          ),
          'run_record', (
