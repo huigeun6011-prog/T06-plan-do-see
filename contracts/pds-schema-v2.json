@@ -15,7 +15,8 @@
   },
   "enums": {
     "period_kind": ["weekly", "monthly", "event"],
-    "use_yn": ["Y", "N"]
+    "use_yn": ["Y", "N"],
+    "character_color": ["#b5e0c8", "#f6bfcb", "#bcd6f4", "#f7df9c", "#d3c6f2", "#f8c9b0", "#b3e2e0", "#eec1e0", "#d5e6a8", "#c5cbea"]
   },
   "tables": {
     "game_character": {
@@ -24,13 +25,14 @@
         "id": { "type": "bigint", "nullable": false, "default": "GENERATED ALWAYS AS IDENTITY" },
         "name": { "type": "text", "nullable": false, "default": null },
         "sort_order": { "type": "integer", "nullable": false, "default": "0" },
-        "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" }
+        "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" },
+        "color": { "type": "text", "nullable": true, "default": null }
       },
       "primary_key": ["id"],
       "unique_indexes": [
         { "name": "game_character_name_key", "columns": ["name"], "where": null }
       ],
-      "checks": ["Name is nonempty."]
+      "checks": ["Name is nonempty.", "Color is NULL or one of enums.character_color."]
     },
     "entry": {
       "kind": "table",

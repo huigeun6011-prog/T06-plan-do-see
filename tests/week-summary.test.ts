@@ -15,7 +15,7 @@ const catalog = parseCatalog(
 
 function item(fields: Partial<WeekSummaryItem> = {}): WeekSummaryItem {
   return {
-    period: "w", characterId: "1", characterName: "A", entry_id: "1", meso: 0, cubes: noCubes,
+    period: "w", characterId: "1", characterName: "A", characterColor: null, entry_id: "1", meso: 0, cubes: noCubes,
     expected_minutes: 10, target_count: 1, done_n: 0, is_done: false, ...fields,
   };
 }

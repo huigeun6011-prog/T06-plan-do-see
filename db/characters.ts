@@ -1,7 +1,8 @@
 import { type SqlClient, violatesConstraint } from "./client";
+import { CHARACTER_COLORS } from "../lib/character-colors";
 import { validateId, validateName, validateSortOrder, ValidationError } from "../lib/validate";
 
-type CharacterRow = { id: string; name: string; sort_order: number; created_at: Date };
+type CharacterRow = { id: string; name: string; sort_order: number; created_at: Date; color: string | null };
 export type Character = Omit<CharacterRow, "created_at"> & { created_at: string };
 
 function serialize(row: CharacterRow): Character {
@@ -13,7 +14,7 @@ export async function createCharacter(sql: SqlClient, name: string): Promise<Cha
   try {
     const [row] = await sql`
       INSERT INTO game_character (name) VALUES (${cleanName})
-      RETURNING id, name, sort_order, created_at
+      RETURNING id, name, sort_order, created_at, color
     ` as CharacterRow[];
     return serialize(row);
   } catch (error) {
@@ -26,9 +27,17 @@ export async function createCharacter(sql: SqlClient, name: string): Promise<Cha
 
 export async function listCharacters(sql: SqlClient): Promise<Character[]> {
   const rows = await sql`
-    SELECT id, name, sort_order, created_at FROM game_character ORDER BY sort_order, id
+    SELECT id, name, sort_order, created_at, color FROM game_character ORDER BY sort_order, id
   ` as CharacterRow[];
   return rows.map(serialize);
+}
+
+export async function getCharacter(sql: SqlClient, id: string): Promise<Character | null> {
+  const characterId = validateId(id, "id");
+  const [row] = await sql`
+    SELECT id, name, sort_order, created_at, color FROM game_character WHERE id = ${characterId}
+  ` as CharacterRow[];
+  return row ? serialize(row) : null;
 }
 
 export async function renameCharacter(sql: SqlClient, id: string, name: string): Promise<Character | null> {
@@ -37,7 +46,7 @@ export async function renameCharacter(sql: SqlClient, id: string, name: string):
   try {
     const [row] = await sql`
       UPDATE game_character SET name = ${cleanName} WHERE id = ${characterId}
-      RETURNING id, name, sort_order, created_at
+      RETURNING id, name, sort_order, created_at, color
     ` as CharacterRow[];
     return row ? serialize(row) : null;
   } catch (error) {
@@ -53,7 +62,31 @@ export async function setCharacterOrder(sql: SqlClient, id: string, order: numbe
   const sortOrder = validateSortOrder(order);
   const [row] = await sql`
     UPDATE game_character SET sort_order = ${sortOrder} WHERE id = ${characterId}
-    RETURNING id, name, sort_order, created_at
+    RETURNING id, name, sort_order, created_at, color
   ` as CharacterRow[];
   return row ? serialize(row) : null;
+}
+
+export async function setCharacterColor(sql: SqlClient, id: string, color: unknown): Promise<boolean> {
+  const idError = () => new ValidationError("character_id", "캐릭터를 확인하세요.");
+  let characterId: string;
+  try {
+    characterId = validateId(id, "character_id");
+  } catch {
+    throw idError();
+  }
+  if (color !== null && (typeof color !== "string" || !CHARACTER_COLORS.includes(color))) {
+    throw new ValidationError("color", "선택할 수 있는 캐릭터 색상을 확인하세요.");
+  }
+  const [{ changed, found }] = await sql`
+    WITH updated AS (
+      UPDATE game_character SET color = ${color}
+      WHERE id = ${characterId} AND color IS DISTINCT FROM ${color}
+      RETURNING id
+    )
+    SELECT EXISTS (SELECT 1 FROM updated) AS changed,
+      EXISTS (SELECT 1 FROM game_character WHERE id = ${characterId}) AS found
+  ` as { changed: boolean; found: boolean }[];
+  if (!found) throw idError();
+  return changed;
 }

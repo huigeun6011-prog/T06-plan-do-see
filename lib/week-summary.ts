@@ -38,6 +38,7 @@ export type WeekSummaryItem = WeekProgress & {
   period: Period;
   characterId: string | null;
   characterName: string | null;
+  characterColor: string | null;
   entry_id: string | null;
   meso: number;
   cubes: Cubes;
@@ -106,10 +107,12 @@ export function summaryScales(characters: readonly CharacterPeriod[]): PeriodSum
 // Items are supplied in card order across both periods.
 export function buildWeekSummary(items: readonly WeekSummaryItem[]): WeekSummary {
   const crystals = new Map<string, number>();
-  const names = new Map<string, string>();
+  const roster = new Map<string, Pick<CharacterPeriod, "name" | "color">>();
   for (const item of items) {
     if (item.entry_id !== null && item.meso > 0) crystals.set(item.entry_id, item.meso);
-    if (item.characterId !== null) names.set(item.characterId, item.characterName!);
+    if (item.characterId !== null) {
+      roster.set(item.characterId, { name: item.characterName!, color: item.characterColor });
+    }
   }
   // Equal shares keep the lexically earlier entry IDs.
   const cutEntryIds = [...crystals]
@@ -120,8 +123,8 @@ export function buildWeekSummary(items: readonly WeekSummaryItem[]): WeekSummary
   function summarize(period: Period): PeriodSummary {
     const totals = emptyTotals();
     const characters = new Map<string | null, CharacterPeriod>();
-    for (const [characterId, name] of names) {
-      characters.set(characterId, { characterId, name, kind: "char", color: null, ...emptyTotals() });
+    for (const [characterId, character] of roster) {
+      characters.set(characterId, { characterId, ...character, kind: "char", ...emptyTotals() });
     }
     for (const item of items) {
       if (item.period !== period) continue;

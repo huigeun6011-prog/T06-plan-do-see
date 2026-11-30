@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import contract from "../contracts/pds-schema-v2.json";
 import { TODO_SCOPE_PREDICATES } from "../db/todos";
+import { CHARACTER_COLORS } from "../lib/character-colors";
+import { applySchema, connectSchemaDatabase } from "../scripts/schema.mjs";
 import { useTestDatabase } from "./helpers/db";
 
 describe("pds-schema-v2 contract", () => {
   const sql = useTestDatabase();
 
   it("matches the core database relations and every column's type, nullability and default", async () => {
+    await applySchema(connectSchemaDatabase({ test: true }));
     // The temporary connectivity check is outside the diary's schema.
     const relations = await sql`
       SELECT table_name, table_type FROM information_schema.tables
@@ -75,7 +78,13 @@ describe("pds-schema-v2 contract", () => {
     for (const name of ["entry", "plan", "todo", "run_record"]) {
       expect(checkValues(`${name}_use_yn_check`)).toEqual(contract.enums.use_yn);
     }
+    expect(rows.filter(({ name }) => name === "game_character_color_check")).toHaveLength(1);
+    expect(checkValues("game_character_color_check")).toEqual(CHARACTER_COLORS);
+    expect(contract.enums.character_color).toEqual(CHARACTER_COLORS);
 
+    await expect(sql`
+      INSERT INTO game_character (name, color) VALUES (${"Character"}, ${"#ff0000"})
+    `).rejects.toMatchObject({ code: "23514", constraint: "game_character_color_check" });
     await expect(sql`
       WITH n AS (SELECT nextval(pg_get_serial_sequence('plan', 'id')) AS id)
       INSERT INTO plan (id, root_id, period_kind, starts_at, ends_at, success_criteria)

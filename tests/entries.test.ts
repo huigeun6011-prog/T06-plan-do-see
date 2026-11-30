@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createCharacter, listCharacters, renameCharacter, setCharacterOrder } from "../db/characters";
+import { createCharacter, getCharacter, listCharacters, renameCharacter, setCharacterColor, setCharacterOrder } from "../db/characters";
 import { createEntry, deleteEntry, editEntry, getEntryHistory, listEntries } from "../db/entries";
 import { type EntryInput, ValidationError } from "../lib/validate";
 import { useTestDatabase } from "./helpers/db";
@@ -21,7 +21,7 @@ describe("characters and registrations", () => {
     const second = await createCharacter(sql, "팔라딘");
     const third = await createCharacter(sql, "Job 'quote'");
     expect(first).toEqual({
-      id: expect.any(String), name: "아크", sort_order: 0, created_at: expect.any(String),
+      id: expect.any(String), name: "아크", sort_order: 0, created_at: expect.any(String), color: null,
     });
     expect(new Date(first.created_at).toISOString()).toBe(first.created_at);
     await expect(createCharacter(sql, " 아크 ")).rejects.toMatchObject({ field: "name" });
@@ -33,6 +33,29 @@ describe("characters and registrations", () => {
       id: third.id, sort_order: -1,
     });
     expect((await listCharacters(sql)).map(({ id }) => id)).toEqual([third.id, first.id, second.id]);
+  });
+
+  it("sets and clears a character color in place and validates the ID and palette", async () => {
+    const character = await createCharacter(sql, "Hero");
+    const color = "#b5e0c8";
+    await expect(setCharacterColor(sql, character.id, color)).resolves.toBe(true);
+    await expect(setCharacterColor(sql, character.id, color)).resolves.toBe(false);
+    await expect(getCharacter(sql, character.id)).resolves.toEqual({ ...character, color });
+    await expect(listCharacters(sql)).resolves.toEqual([{ ...character, color }]);
+    for (const invalid of ["#ff0000", "", 123, "#B5E0C8", " #b5e0c8"]) {
+      await expect(setCharacterColor(sql, character.id, invalid)).rejects.toMatchObject({
+        name: "ValidationError", field: "color",
+      });
+    }
+    for (const id of ["999", "invalid"]) {
+      await expect(setCharacterColor(sql, id, color)).rejects.toMatchObject({
+        name: "ValidationError", field: "character_id", message: "캐릭터를 확인하세요.",
+      });
+    }
+    await expect(getCharacter(sql, character.id)).resolves.toEqual({ ...character, color });
+    await expect(setCharacterColor(sql, character.id, null)).resolves.toBe(true);
+    await expect(getCharacter(sql, character.id)).resolves.toEqual(character);
+    await expect(listCharacters(sql)).resolves.toEqual([character]);
   });
 
   it("keeps the original and two edits under the same root in version order", async () => {

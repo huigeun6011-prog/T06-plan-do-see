@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { createCharacter, setCharacterOrder } from "../db/characters";
+import { createCharacter, setCharacterColor, setCharacterOrder } from "../db/characters";
 import type { SqlClient } from "../db/client";
 import { createEntry, deleteEntry, editEntry } from "../db/entries";
 import { saveImprovement } from "../db/improvement";
@@ -19,6 +19,7 @@ describe("week data", () => {
 
   it("loads summary and tile rewards from the current schedule and catalog", async () => {
     const character = await createCharacter(sql, "A");
+    await setCharacterColor(sql, character.id, "#c5cbea");
     await createEntry(sql, {
       ...weeklyEntry, title: "카오스 자쿰", character_id: character.id, party_size: 3, tags: ["boss"],
     });
@@ -34,6 +35,7 @@ describe("week data", () => {
     await completeTodo(sql, boss.id, now);
 
     const data = await loadWeek(sql, now);
+    expect(data.weekly.groups[0].character).toEqual({ id: character.id, name: "A", color: "#c5cbea" });
     expect(data.weekly.groups[0].bosses[0]).toMatchObject({
       bossImageUrl: "/maple/boss-icons/1.png", meso: 4_040_000 / 3, cubes: { gold: 0, silver: 0, bronze: 0 },
     });
@@ -42,6 +44,8 @@ describe("week data", () => {
       confirmedMeso: 77_500_000, confirmedCubes: { gold: 0, silver: 8, bronze: 24 }, items: 2,
     });
     expect(data.summary.monthly.characters.map(({ name }) => name)).toEqual(["A", "계정"]);
+    expect(data.summary.weekly.characters[0].color).toBe("#c5cbea");
+    expect(data.summary.monthly.characters.map(({ color }) => color)).toEqual(["#c5cbea", null]);
     await expect(loadWeekSummary(sql, now)).resolves.toEqual(data.summary);
   }, 30_000);
 

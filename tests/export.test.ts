@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import contract from "../contracts/pds-schema-v2.json";
-import { createCharacter } from "../db/characters";
+import { createCharacter, setCharacterColor } from "../db/characters";
 import type { SqlClient } from "../db/client";
 import { createEntry, editEntry } from "../db/entries";
 import { buildExport, buildResponse, type ExportSnapshot } from "../db/export";
@@ -31,7 +31,8 @@ describe("diary export", () => {
   const event = () => createEventPlan(sql, { ...fields, starts_at: new Date("2026-12-02T15:00:00Z"), ends_at: now });
 
   it("takes one snapshot of every row and the current-plan retros", async () => {
-    await createCharacter(sql, "Archer");
+    const archer = await createCharacter(sql, "Archer");
+    await setCharacterColor(sql, archer.id, "#f6bfcb");
     await sql`
       INSERT INTO game_character (id, name) OVERRIDING SYSTEM VALUE
       VALUES (${big}, ${"Mage"})
@@ -101,7 +102,8 @@ describe("diary export", () => {
         }
       }
     }
-    expect(snapshot.tables.game_character[1].id).toBe(big);
+    expect(snapshot.tables.game_character[0]).toMatchObject({ id: archer.id, color: "#f6bfcb" });
+    expect(snapshot.tables.game_character[1]).toMatchObject({ id: big, color: null });
     expect(snapshot.tables.entry[0]).toMatchObject({ id: first.id, character_id: big, reward_meso: big, use_yn: "N" });
     expect(snapshot.tables.entry.filter((row) => row.root_id === first.root_id)).toHaveLength(3);
     expect(snapshot.tables.plan.find(({ id }) => id === source.id)).toMatchObject({ use_yn: "N" });
