@@ -137,8 +137,9 @@ body[data-phone="1"] .stick { width:358px; }
 .modesw .mi svg { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 .modesw .mi:hover { color:var(--fg); } .modesw [aria-current="true"] { background:var(--fg); color:var(--bg); }
 .pie { width:50px; height:50px; display:block; }
-.pie path { stroke:var(--card); stroke-width:1.5; stroke-linejoin:round; }
-.pie .f { fill:var(--done); } .pie .l { fill:var(--done); opacity:.55; } .pie .e { fill:var(--gray); opacity:.6; }
+.pie polygon { stroke:var(--card); stroke-width:1.2; stroke-linejoin:round; }
+.pie .l { fill:var(--done); } .pie .f { fill:var(--done); opacity:.4; } .pie .e { fill:var(--gray); opacity:.6; }
+.pie .pl { font-family:inherit; font-size:21px; font-weight:800; fill:var(--fg); stroke:var(--card); stroke-width:3.5; paint-order:stroke; stroke-linejoin:round; }
 /* feedback mode (sample only) */
 [data-fb] { outline:2px dashed #e5526a !important; outline-offset:2px; }
 #fbpop { position:fixed; z-index:20; display:none; gap:6px; padding:8px; border-radius:14px; background:#17181a; color:#fff; box-shadow:0 8px 24px rgba(0,0,0,.35); flex-wrap:wrap; max-width:300px; }
@@ -218,11 +219,13 @@ const DATA = [
 const state = { period: 'w', metric: 'rev' };
 
 // ---------- cards ----------
-const pieSvg = (n, filled, locked) => { let s = ''; const C = 25, R = 22;
-  for (let i = 0; i < n; i++) { const a0 = i / n * 2 * Math.PI - Math.PI / 2, a1 = (i + 1) / n * 2 * Math.PI - Math.PI / 2;
-    const x0 = C + R * Math.cos(a0), y0 = C + R * Math.sin(a0), x1 = C + R * Math.cos(a1), y1 = C + R * Math.sin(a1), cls = i < locked ? 'l' : i < filled ? 'f' : 'e';
-    s += `<path class="${cls}" d="M${C} ${C}L${x0.toFixed(2)} ${y0.toFixed(2)}A${R} ${R} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}Z"/>`; }
-  return `<svg class="pie" viewBox="0 0 50 50" aria-hidden="true">${s}</svg>`; }; // N equal slices from 12 o'clock, clockwise
+const pieSvg = (n, filled, locked, letter) => { // the SQUARE itself is cut into N equal wedges from 12 o'clock, clockwise; earlier days = strong, today = light
+  const C = 25, pt = a => { const dx = Math.sin(a), dy = -Math.cos(a), t = C / Math.max(Math.abs(dx), Math.abs(dy)); return [C + dx * t, C + dy * t]; };
+  const corners = [1, 3, 5, 7].map(k => k * Math.PI / 4); let s = '';
+  for (let i = 0; i < n; i++) { const a0 = i / n * 2 * Math.PI, a1 = (i + 1) / n * 2 * Math.PI;
+    const pts = [[C, C], pt(a0), ...corners.filter(k => k > a0 + 1e-9 && k < a1 - 1e-9).map(pt), pt(a1)], cls = i < locked ? 'l' : i < filled ? 'f' : 'e';
+    s += `<polygon class="${cls}" points="${pts.map(p => p[0].toFixed(2) + ',' + p[1].toFixed(2)).join(' ')}"/>`; }
+  return `<svg class="pie" viewBox="0 0 50 50" aria-hidden="true">${s}${letter ? `<text x="25" y="26" text-anchor="middle" dominant-baseline="central" class="pl">${letter}</text>` : ''}</svg>`; };
 function mkTile(ch, a) {
   const [n, d, img, price, party, cubes, mon, done, min, counter] = a;
   const t = { n, price, party, cubes: cubes.split(',').map(Number), mon: !!mon, done: counter ? counter.count >= counter.total : !!done, min, value: price / party, cut: false, counter };
@@ -230,10 +233,10 @@ function mkTile(ch, a) {
   const lab = n + (d ? ' ' + d : ''); b.setAttribute('aria-label', lab); b.title = lab;
   const cu = [2, 1, 0].map(i => t.cubes[i] ? `<span><img src="${IC}${IMG[CUBE[i]]}" alt="${CNAME[i]} 큐브">${t.cubes[i]}</span>` : '').join(''); // gold, silver, bronze
   const info = price > 0 ? `<span class="info"><span class="pr"><img src="${IC}${t.mon ? IMG.cm : IMG.cw}" alt="결정석">${eok(t.value)}</span>${cu ? `<span class="cu">${cu}</span>` : ''}</span>` : '';
-  b.innerHTML = `<span class="tm"${min > 0 ? '' : ' style="visibility:hidden"'}><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="9" r="5.5"/><path d="M8 9V6.4M6.3 1.8h3.4"/></svg>${min}분</span><span class="ico" data-d="${DIFF[d] || ''}">${counter ? pieSvg(counter.total, counter.count, counter.locked) : img ? `<img src="${BI}${img}.png" alt="">` : n[0]}</span><span class="chk">✓</span>${counter ? `<span class="info"><span class="cnt">${counter.count}/${counter.total}</span></span>` : info}`;
+  b.innerHTML = `<span class="tm"${min > 0 ? '' : ' style="visibility:hidden"'}><svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="9" r="5.5"/><path d="M8 9V6.4M6.3 1.8h3.4"/></svg>${min}분</span><span class="ico" data-d="${DIFF[d] || ''}">${counter ? pieSvg(counter.total, counter.count, counter.locked, n[0]) : img ? `<img src="${BI}${img}.png" alt="">` : n[0]}</span><span class="chk">✓</span>${counter ? `<span class="info"><span class="cnt">${counter.count}/${counter.total}</span></span>` : info}`;
   b.onclick = () => {
     if (t.counter) { const c = t.counter; c.count = c.count >= c.total ? c.locked : c.count + 1; t.done = c.count >= c.total; // one slice per click; after the last one back to the floor (earlier days), never below it
-      b.querySelector('.ico').innerHTML = pieSvg(c.total, c.count, c.locked); b.querySelector('.cnt').textContent = `${c.count}/${c.total}`; b.setAttribute('aria-label', `${n} ${c.count}/${c.total}`); }
+      b.querySelector('.ico').innerHTML = pieSvg(c.total, c.count, c.locked, n[0]); b.querySelector('.cnt').textContent = `${c.count}/${c.total}`; b.setAttribute('aria-label', `${n} ${c.count}/${c.total}`); }
     else t.done = !t.done;
     b.dataset.done = t.done ? '1' : '0'; b.setAttribute('aria-pressed', t.done); update(); };
   t.el = b; ch.tiles.push(t); return b;

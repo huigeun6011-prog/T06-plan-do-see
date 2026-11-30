@@ -70,8 +70,9 @@ button.cname:hover { filter:brightness(.96); } button.cname:active { filter:brig
 .bxs { display:inline-flex; gap:3px; align-items:center; min-height:38px; color:var(--dim); font-size:.8rem; }
 .bxs i { width:10px; height:10px; border-radius:3px; border:1.5px solid var(--gray); background:var(--card); }
 .pie { width:50px; height:50px; display:block; }
-.pie path { stroke:var(--card); stroke-width:1.5; stroke-linejoin:round; }
-.pie .f { fill:var(--done); } .pie .l { fill:var(--done); opacity:.55; } .pie .e { fill:var(--gray); opacity:.6; }
+.pie polygon { stroke:var(--card); stroke-width:1.2; stroke-linejoin:round; }
+.pie .l { fill:var(--done); } .pie .f { fill:var(--done); opacity:.4; } .pie .e { fill:var(--gray); opacity:.6; }
+.pie .pl { font-family:inherit; font-size:21px; font-weight:800; fill:var(--fg); stroke:var(--card); stroke-width:3.5; paint-order:stroke; stroke-linejoin:round; }
 .dl { font-size:.7rem; color:var(--dim); font-variant-numeric:tabular-nums; white-space:nowrap; }
 .addcell { width:56px; height:56px; margin-top:19px; border-radius:4px; border:2px dashed var(--gray); display:grid; place-items:center; color:var(--dim); }
 .addcell svg { width:22px; height:22px; fill:none; stroke:currentColor; stroke-width:2; stroke-linecap:round; }
@@ -166,11 +167,13 @@ const ICON = {
   trash: SV('<path d="M4 6h12M8 6V4.5h4V6M6 6l.6 9.5h6.8L14 6"/>'), swap: SV('<path d="M4 7h11l-3-3M16 13H5l3 3"/>'), plus: '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 4v12M4 10h12"/></svg>', undo: SV('<path d="M6 8H13a3.5 3.5 0 010 7H8M6 8l3-3M6 8l3 3"/>'),
 };
 const dl = v => { const m = /^\d{4}-(\d\d)-(\d\d)T(\d\d:\d\d)/.exec(v || ''); return m ? `${+m[1]}/${+m[2]} ${m[3]}` : ''; };
-const pieSvg = (n, filled, locked) => { let s = ''; const C = 25, R = 22;
-  for (let i = 0; i < n; i++) { const a0 = i / n * 2 * Math.PI - Math.PI / 2, a1 = (i + 1) / n * 2 * Math.PI - Math.PI / 2;
-    const x0 = C + R * Math.cos(a0), y0 = C + R * Math.sin(a0), x1 = C + R * Math.cos(a1), y1 = C + R * Math.sin(a1), cls = i < locked ? 'l' : i < filled ? 'f' : 'e';
-    s += `<path class="${cls}" d="M${C} ${C}L${x0.toFixed(2)} ${y0.toFixed(2)}A${R} ${R} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${x1.toFixed(2)} ${y1.toFixed(2)}Z"/>`; }
-  return `<svg class="pie" viewBox="0 0 50 50" aria-hidden="true">${s}</svg>`; }; // N equal slices from 12 o'clock, clockwise
+const pieSvg = (n, filled, locked, letter) => { // the SQUARE itself is cut into N equal wedges from 12 o'clock, clockwise; earlier days = strong, today = light
+  const C = 25, pt = a => { const dx = Math.sin(a), dy = -Math.cos(a), t = C / Math.max(Math.abs(dx), Math.abs(dy)); return [C + dx * t, C + dy * t]; };
+  const corners = [1, 3, 5, 7].map(k => k * Math.PI / 4); let s = '';
+  for (let i = 0; i < n; i++) { const a0 = i / n * 2 * Math.PI, a1 = (i + 1) / n * 2 * Math.PI;
+    const pts = [[C, C], pt(a0), ...corners.filter(k => k > a0 + 1e-9 && k < a1 - 1e-9).map(pt), pt(a1)], cls = i < locked ? 'l' : i < filled ? 'f' : 'e';
+    s += `<polygon class="${cls}" points="${pts.map(p => p[0].toFixed(2) + ',' + p[1].toFixed(2)).join(' ')}"/>`; }
+  return `<svg class="pie" viewBox="0 0 50 50" aria-hidden="true">${s}${letter ? `<text x="25" y="26" text-anchor="middle" dominant-baseline="central" class="pl">${letter}</text>` : ''}</svg>`; };
 const eok = n => n <= 0 ? '0억' : (Math.floor(n / 1e6) / 100).toFixed(2) + '억';
 let uid = 100; const nid = p => p + (++uid);
 const E = (id, boss, diff, min, party = 1) => ({ id, kind: 'boss', boss, diff, min, party, doping: '', memo: '' });
@@ -210,7 +213,7 @@ const mkb = m => m ? `<span class="mk" data-k="${m === 'gone' ? 'gone' : m === '
 
 function cell(c, e) {
   const mk = mark('e', e.id), i = info(e), isB = e.kind === 'boss';
-  const face = isB && CAT[e.boss] && CAT[e.boss].img ? `<img src="${BI}${CAT[e.boss].img}" alt="">` : (e.kind === 'mission' && e.count >= 2 ? pieSvg(e.count, 0, 0) : h((isB ? e.boss : e.title)[0]));
+  const face = isB && CAT[e.boss] && CAT[e.boss].img ? `<img src="${BI}${CAT[e.boss].img}" alt="">` : (e.kind === 'mission' && e.count >= 2 ? pieSvg(e.count, 0, 0, (e.title || '')[0]) : h((isB ? e.boss : e.title)[0]));
   const cu = i ? [['g', 0], ['s', 1], ['b', 2]].map(([k, j]) => i.cubes[j] ? `<span><img src="${IC}${IMGI[k]}" alt="">${i.cubes[j]}</span>` : '').join('') : '';
   const inf = i ? `<span class="info"><span class="pr"><img src="${IC}${i.cycle === 'monthly' ? IMGI.cm : IMGI.cw}" alt="">${eok(i.reward)}</span>${cu ? `<span class="cu">${cu}</span>` : ''}</span>` : '';
   const label = (isB ? e.boss + ' ' + e.diff : e.title) + (e.min > 0 ? ` ${e.min}분` : '') + (e.count >= 2 ? ` ×${e.count}` : '');
