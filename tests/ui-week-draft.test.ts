@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EntryFields } from "../lib/changes";
 import { emptyDraft, setTodo } from "../lib/ui/draft";
-import { applyDraftToWeek, baselineOf, bossLimitReached, isLockedDone, validateFields } from "../lib/ui/week-draft";
+import { applyDraftToWeek, baselineOf, bossLimitReached, totalMinutes, isLockedDone, validateFields } from "../lib/ui/week-draft";
 import type { WeekData } from "../db/week";
 import type { RegistrationData } from "../db/register";
 
@@ -70,5 +70,22 @@ describe("canPickBoss", () => {
     expect(canPickBoss({ boss: "자쿰", cycle: "weekly" }, ctx(12, ["스우", "자쿰"], own))).toBe(false);
     expect(canPickBoss({ boss: "윌", cycle: "weekly" }, ctx(12, ["스우"], own))).toBe(true);
     expect(canPickBoss({ boss: "윌", cycle: "weekly" }, ctx(12, ["검은 마법사"], { boss: "검은 마법사", cycle: "monthly" }))).toBe(false);
+  });
+});
+
+describe("counter minutes are per unit", () => {
+  const counter = { ...week, weekly: { plan: {}, groups: [group([todo({ id: "c", kind: "mission", meso: 0, target_count: 6, expected_minutes: 180 })])] } } as unknown as WeekData;
+  const b = baselineOf(counter, reg);
+  it("total 180 for 30 x 6; two units done leave 120 and count 60 as done", () => {
+    const t = applyDraftToWeek(counter, setTodo(emptyDraft(), b, "c", { units: 2 })).summary.weekly.totals;
+    expect(t.totalMinutes).toBe(180);
+    expect(t.doneMinutes).toBe(60);
+    expect(t.totalMinutes - t.doneMinutes).toBe(120);
+  });
+  it("editing the unit time changes the total as unit x n", () => {
+    const f = { minutes: 30, targetCount: 6 };
+    expect(totalMinutes(f)).toBe(180);
+    expect(totalMinutes({ ...f, minutes: 20 })).toBe(120);
+    expect(totalMinutes({ ...f, minutes: null })).toBeNull();
   });
 });
