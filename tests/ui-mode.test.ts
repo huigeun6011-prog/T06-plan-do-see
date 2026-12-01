@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { modeOfSearch, modeOnPop, switchTo, urlOfMode } from "../lib/ui/mode";
 
 it("mode from the URL", () => {
@@ -27,4 +27,13 @@ it("only a plain left click is handled on the client", () => {
   expect(isPlainClick({ ...k, ctrlKey: true })).toBe(false);
   expect(isPlainClick({ ...k, altKey: true })).toBe(false);
   expect(isPlainClick({ ...k, button: 1 })).toBe(false);
+});
+
+import { shouldRefreshOnSwitch } from "../lib/ui/mode";
+describe("shouldRefreshOnSwitch", () => {
+  it("refreshes only when going from edit to view", () => {
+    expect(shouldRefreshOnSwitch("edit", "view")).toBe(true);
+    expect(shouldRefreshOnSwitch("view", "edit")).toBe(false);
+    expect(shouldRefreshOnSwitch("view", "view")).toBe(false);
+  });
 });

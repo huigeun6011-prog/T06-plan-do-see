@@ -37,7 +37,7 @@ function WeekTile({ todo, monthly, owner, ctx }: { todo: WeekTodo; monthly: bool
         title={todo.title} label={err ? `${label}. ${err}` : label} kind={todo.kind === "boss" ? "boss" : todo.kind === "mission" ? "mission" : "other"} monthly={monthly}
         minutes={unit} done={done} count={counter ? `${count}/${target}` : undefined}
         reward={todo.kind === "boss" ? { meso: todo.meso, ...todo.cubes } : null} imageUrl={todo.bossImageUrl} cut={!!todo.entry_id && ctx.cut.has(todo.entry_id)}
-        pizza={counter ? { target, floor, units: todo.today_units } : undefined} memo={todo.memo} party={party} locked={locked}
+        pizza={counter ? { target, floor, units: todo.today_units } : undefined} memo={todo.memo} party={party} locked={locked} earlier={counter && done && todo.today_units === 0}
         pressed={counter ? undefined : done} mark={err ? "del" : undefined} onClick={click}
       />
     </div>

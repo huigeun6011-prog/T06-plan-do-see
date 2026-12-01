@@ -24,7 +24,10 @@
 .pd-cell:disabled { cursor: default; }
 .pd-chk { position: absolute; top: 9px; right: -3px; width: 22px; height: 22px; border-radius: 50%; background: var(--done); color: var(--donefg); display: grid; place-items: center; font-size: .75rem; font-weight: 800; box-shadow: 0 0 0 2px var(--card); }
 .pd-cell[data-monthly="1"] .pd-chk { background: var(--doneM); color: var(--donefgM); }
-.pd-cell[data-done="true"] .pd-ico, .pd-cell[data-done="true"] .pd-info { opacity: var(--done-dim); }
+/* Rule: solid check = cleared on an earlier Seoul day (locked); light check = cleared today (can still be undone). Same split as the pie wedges. */
+.pd-cell[data-day="today"] .pd-chk { background: color-mix(in srgb, var(--done) var(--chk-today), var(--card)); color: var(--fg); }
+.pd-cell[data-day="today"][data-monthly="1"] .pd-chk { background: color-mix(in srgb, var(--doneM) var(--chk-today), var(--card)); color: var(--fg); }
+.pd-cell[data-done="true"] .pd-ico, .pd-cell[data-done="true"] .pd-info, .pd-cell[data-done="true"] .pd-party { opacity: var(--done-dim); }
 .pd-info { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .75rem; color: var(--dim); }
 .pd-pr, .pd-cu span { display: inline-flex; align-items: center; gap: 2px; }
 .pd-info img { height: 16px; width: auto; display: block; }
@@ -245,7 +248,7 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-newchar .pd-err { flex-basis: 100%; }
 
 /* ===== editor slide on open (same duration and easing as the chart bars; tune --pd-ease) ===== */
-.pd { --pick-dim: .22; --pick-off: .12; --done-dim: .25; --ink-nudge: .06em; --pick-gap: 24px; --newchar-w: 160px; --bar-h: 14px; --bar-slide: .6s; --bar-ease: cubic-bezier(.22,.8,.3,1); --pd-ease: .7s cubic-bezier(.22,.8,.3,1); }
+.pd { --chk-today: 45%; --pick-dim: .22; --pick-off: .12; --done-dim: .25; --ink-nudge: .06em; --pick-gap: 24px; --newchar-w: 160px; --bar-h: 14px; --bar-slide: .6s; --bar-ease: cubic-bezier(.22,.8,.3,1); --pd-ease: .7s cubic-bezier(.22,.8,.3,1); }
 @keyframes pd-slide { from { opacity: 0; transform: translateY(var(--slide, 12px)); } to { opacity: 1; transform: none; } }
 .pd-editor { animation: pd-slide var(--pd-ease) both; }
 .pd-editor[data-flip="1"] { --slide: -12px; } /* flipped above: slides down; changing the var does not replay the animation */
