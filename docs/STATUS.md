@@ -87,7 +87,7 @@ Details: `docs/history/decision-log-2026-11.md`.
 
 ## Decision log
 
-- 2026-12-01: document the screenshot recognition experiments and the proposed per-cell detection approach for later FHD/QHD work. Per-cell detection is intended to handle changes in screen layout without a fixed pixel pitch.
+- 2026-12-01: document the screenshot recognizer's PNG input, ordered results and review markers so the consuming module can handle partial recognition. The plan also records the FHD experiments and proposed per-cell detection for QHD.
 - 2026-12-01: drag and drop uses `@dnd-kit/core` + `@dnd-kit/sortable`, same character and same row group only, `<` `>` stay (ADR 0008 accepted: the human tried it and liked it).
 - 2026-12-01: a boss may be registered once per character, all difficulties closed in the picker; at 12 weekly bosses only the monthly Black Mage can be added; no explanatory text for disabled candidates (human dislikes such notes).
 - 2026-12-01: counter missions: `minutes` is per unit, total = minutes x count, the cell shows the per-unit minutes; the rings and the sticky bar use `progress` so each click moves them.

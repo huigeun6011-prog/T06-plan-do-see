@@ -9,6 +9,106 @@
 
 Read Korean MapleStory screenshots and return ordered sequence names with their configured buffs, or an ordered list of boss names with difficulties, to the consuming module. Read the supplied images locally in the browser and return partial results with the locations of items that need confirmation.
 
+## Module input and output
+
+This is the contract for the first browser module. The first version accepts the known FHD layout. Detecting moved panels and supporting QHD can extend the accepted layouts without changing this contract.
+
+```ts
+type ScreenKind = "scheduler" | "sequence";
+type Difficulty = "이지" | "노멀" | "하드" | "카오스" | "익스트림";
+type Input = { kind: ScreenKind; image: File };
+
+type Boss = {
+  row: number;
+  name: string | null;
+  difficulty: Difficulty | null;
+};
+
+type Buff = {
+  slot: number;
+  name: string | null;
+  gray: boolean | null;
+  candidates?: string[];
+};
+
+type Sequence = { row: number; name: string | null; buffs: Buff[] };
+
+type Issue = {
+  row: number;
+  slot?: number;
+  field: "bossName" | "difficulty" | "sequenceName" | "buff";
+  reason: "unreadable" | "ambiguous" | "clipped" | "obstructed";
+};
+
+type Result =
+  | {
+      kind: "scheduler";
+      status: "ok" | "partial";
+      bosses: Boss[];
+      coverage: "visible-only";
+      issues: Issue[];
+    }
+  | {
+      kind: "sequence";
+      status: "ok" | "partial";
+      sequences: Sequence[];
+      issues: Issue[];
+    }
+  | {
+      kind: ScreenKind;
+      status: "error";
+      reason: "invalid-image" | "unsupported-layout" | "panel-not-found";
+    };
+
+declare function recognizeScreenshot(input: Input): Promise<Result>;
+```
+
+- The caller supplies the screen kind explicitly and passes one PNG file selected in the browser. The result is JSON-serializable. Screenshot pixels stay in the browser.
+- Rows are numbered from 1 in screen order. For a sequence, use the displayed row number when it is readable. Slots start at 1 and are counted left to right across the upper strip, then across the lower strip. Confirmed empty slots are omitted. Keep the original slot number when there is a gap.
+- Use `null` for an unreadable or ambiguous value and include an issue with its row and, for a buff, its slot. Include `candidates` only for an unresolved buff with useful matches, in best-match order. Use `gray: true` for a gray icon, `false` for a color icon, and `null` when the appearance is unclear, such as an obstructed slot.
+- `ok` means the visible entries were read and `issues` is empty. `partial` means there is at least one issue. Keep the readable rows and fields in the same response. A scheduler result describes visible rows only and cannot establish that the entire in-game list was captured.
+- Return `error` if the PNG cannot be decoded, the panel cannot be found, or the first version cannot handle the layout. The caller can display the results as a boss/difficulty table or a per-sequence buff list, with a review marker at the reported row or slot.
+
+Example scheduler output for a capture with two visible rows:
+
+```json
+{
+  "kind": "scheduler",
+  "status": "ok",
+  "bosses": [
+    { "row": 1, "name": "파풀라투스", "difficulty": "카오스" },
+    { "row": 2, "name": "스우", "difficulty": "하드" }
+  ],
+  "coverage": "visible-only",
+  "issues": []
+}
+```
+
+Example sequence output, showing an excerpt from the second capture:
+
+```json
+{
+  "kind": "sequence",
+  "status": "partial",
+  "sequences": [
+    {
+      "row": 2,
+      "name": "보스",
+      "buffs": [
+        { "slot": 6, "name": "VIP 버프 능력치", "gray": false },
+        {
+          "slot": 8,
+          "name": null,
+          "gray": true,
+          "candidates": ["익스트림 블루", "익스트림 레드"]
+        }
+      ]
+    }
+  ],
+  "issues": [{ "row": 2, "slot": 8, "field": "buff", "reason": "ambiguous" }]
+}
+```
+
 ## What the experiments verified
 
 All three source images were original 1920 × 1080 captures. The scratch code and attachments are in Windows temporary folders and may expire. They are optional starting points rather than repository fixtures.
