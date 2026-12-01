@@ -154,7 +154,7 @@ export async function applyChanges(
       case "entry.delete":
         return { changed: await deleteEntry(sql, resolve(change.rootId, "entry"), now) };
       case "entries.order": {
-        const id = validateId(change.characterId, "character_id");
+        const id = resolve(change.characterId, "character");
         return { changed: await reorderOwnerEntries(sql, id, change.rootIds.map((root) => resolve(root, "entry"))) > 0 };
       }
       case "todo.done": {

@@ -35,4 +35,25 @@ describe("applyChanges validation messages", () => {
     expect(sql.query).not.toHaveBeenCalled();
     expect(sql.transaction).not.toHaveBeenCalled();
   });
+
+  it("validates entry order owners and reports unresolved character dependencies without SQL", async () => {
+    const sql = Object.assign(vi.fn<SqlClient>(), {
+      query: vi.fn<SqlClient["query"]>(),
+      transaction: vi.fn<SqlClient["transaction"]>(),
+    });
+    await expect(applyChanges(sql, [
+      { op: "character.add", tempId: "failed-owner", name: "", color: null },
+      { op: "entries.order", characterId: "failed-owner", rootIds: [] },
+      { op: "entries.order", characterId: "unknown-owner", rootIds: [] },
+      { op: "entries.order", characterId: "0", rootIds: [] },
+    ], now)).resolves.toEqual({
+      results: [
+        { index: 0, ok: false, message: "캐릭터 이름은 1~30자로 입력하세요" },
+        { index: 1, ok: false, message: "먼저 추가해야 하는 항목이 반영되지 않았습니다." },
+        { index: 2, ok: false, message: "먼저 추가해야 하는 항목이 반영되지 않았습니다." },
+        { index: 3, ok: false, message: "캐릭터를 확인하세요" },
+      ],
+    });
+    expect(sql).not.toHaveBeenCalled();
+  });
 });

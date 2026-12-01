@@ -124,6 +124,24 @@ describe("edit mode changes", () => {
     ]);
   }, 30_000);
 
+  it("reorders entries added with a new character in the same batch", async () => {
+    const { results } = await applyChanges(sql, [
+      { op: "character.add", tempId: "owner", name: "Owner", color: null },
+      { op: "entry.add", tempId: "first", characterId: "owner", fields: mission },
+      { op: "entry.add", tempId: "second", characterId: "owner", fields: { ...mission, title: "Second" } },
+      { op: "entries.order", characterId: "owner", rootIds: ["second", "first"] },
+    ], now);
+    expect(results).toEqual([
+      { index: 0, ok: true, id: expect.any(String) },
+      { index: 1, ok: true, id: expect.any(String) },
+      { index: 2, ok: true, id: expect.any(String) },
+      { index: 3, ok: true },
+    ]);
+    const [owner] = await listCharacters(sql);
+    expect((await listEntries(sql, { character_id: owner.id })).map(({ title }) => title))
+      .toEqual(["Second", mission.title]);
+  }, 30_000);
+
   it("checks the exact visible order and confines entry order to its owner", async () => {
     const first = await createCharacter(sql, "First");
     const second = await createCharacter(sql, "Second");
