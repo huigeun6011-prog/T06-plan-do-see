@@ -21,7 +21,7 @@ const TOAST_MS = 3000;
 // One screen, two modes. Nothing is sent until `반영`; every change waits in the draft.
 export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData; reg: RegistrationData; catalog: CatalogRow[]; icons: Record<string, string>; edit: boolean }) {
   const router = useRouter();
-  const { draft, setDraft, restored, dismissRestored } = useDraft();
+  const { draft, setDraft, restored } = useDraft();
   const base = useMemo(() => baselineOf(week, reg), [week, reg]);
   const view = useMemo(() => applyDraftToWeek(week, draft), [week, draft]);
   const colors = useMemo(() => allCharacterColors(reg.characters.map((g) => g.character)), [reg]);
@@ -142,12 +142,8 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
 
   return (
     <>
-      {((restored && count > 0) || staleNote > 0) && (
-        <p className="pd-banner" role="status">
-          {restored && count > 0 && <>반영 안 된 변경 {count}개를 복원했습니다. </>}
-          {staleNote > 0 && <>지난 날짜의 체크 {staleNote}개는 버렸습니다. </>}
-          <button type="button" className="pd-link2" onClick={() => { dismissRestored(); setStaleNote(0); }}>확인</button>
-        </p>
+      {staleNote > 0 && (
+        <p className="pd-banner" role="status">지난 날짜의 체크 {staleNote}개는 버렸습니다. <button type="button" className="pd-link2" onClick={() => setStaleNote(0)}>확인</button></p>
       )}
       <div className="pd-busyw" inert={busy}>{/* nothing can be edited while a request is in flight */}
         {edit ? (
