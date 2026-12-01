@@ -17,7 +17,7 @@ export function syncRecurringTodos(tx: Transaction, root: string, now: Date) {
   return tx`
     WITH targets AS (
       SELECT p.root_id AS plan_id, p.ends_at, e.id AS version_id, e.title, e.memo,
-        e.character_id, e.tags, e.clear_minutes * e.target_count AS minutes, e.target_count
+        e.character_id, e.tags, e.clear_minutes, e.clear_minutes * e.target_count AS minutes, e.target_count
       FROM plan p
       LEFT JOIN entry e ON e.root_id = ${root} AND e.use_yn = 'Y' AND e.period_kind = p.period_kind
       WHERE p.use_yn = 'Y' AND p.period_kind IN ('weekly','monthly')
@@ -34,6 +34,12 @@ export function syncRecurringTodos(tx: Transaction, root: string, now: Date) {
         entry_version_id = COALESCE(s.version_id, t.entry_version_id)
       FROM targets s WHERE t.plan_id = s.plan_id AND t.entry_id = ${root}
         AND NOT EXISTS (SELECT 1 FROM run_record r WHERE r.todo_id = t.id AND r.use_yn = 'Y' AND r.done)
+    ), synced_minutes AS (
+      UPDATE todo t SET expected_minutes = s.clear_minutes * t.target_count
+      FROM targets s WHERE t.plan_id = s.plan_id AND t.entry_id = ${root}
+        AND s.version_id IS NOT NULL
+        AND t.expected_minutes IS DISTINCT FROM s.clear_minutes * t.target_count
+        AND EXISTS (SELECT 1 FROM run_record r WHERE r.todo_id = t.id AND r.use_yn = 'Y' AND r.done)
     )
     INSERT INTO todo (plan_id, entry_id, entry_version_id, title, note, character_id, due_at, tags, expected_minutes, target_count)
     SELECT plan_id, ${root}, version_id, title, memo, character_id, ends_at, tags, minutes, target_count

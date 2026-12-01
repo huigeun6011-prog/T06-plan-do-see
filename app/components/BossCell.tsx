@@ -40,16 +40,16 @@ function MemoMark({ memo, left }: { memo: string; left: boolean }) {
 }
 
 // Boss or mission cell: no box. Framed image (letter placeholder without one), reward text under it, check badge when done.
-export function BossCell({ title, label, kind, monthly, done, count, times, minutes, reward, imageUrl, cut, busy, locked, mark, expanded, pressed, pizza, memo, party, onClick }: {
+export function BossCell({ title, label, kind, monthly, done, count, times, minutes, reward, imageUrl, cut, busy, locked, earlier, mark, expanded, pressed, pizza, memo, party, onClick }: {
   title: string; label: string; kind: "boss" | "mission" | "other"; monthly: boolean; done: boolean; count?: string; times?: number; minutes?: number | null;
-  reward: CellReward | null; imageUrl: string | null; cut?: boolean; busy?: boolean; locked?: boolean; mark?: CellMark;
+  reward: CellReward | null; imageUrl: string | null; cut?: boolean; busy?: boolean; locked?: boolean; earlier?: boolean; mark?: CellMark;
   expanded?: boolean; pressed?: boolean; pizza?: { target: number; floor: number; units: number }; memo?: string; party?: number; onClick: () => void;
 }) {
   const letter = cellLetters(title);
   const crystal = monthly ? "crystal_4001929_monthly.png" : "crystal_4001928_weekly.png";
   const cell = (
     <button
-      type="button" className="pd-cell" data-done={done} data-monthly={monthly ? "1" : undefined} data-cut={cut ? "1" : undefined} data-mark={mark}
+      type="button" className="pd-cell" data-done={done} data-day={done ? (locked || earlier ? "earlier" : "today") : undefined} data-monthly={monthly ? "1" : undefined} data-cut={cut ? "1" : undefined} data-mark={mark}
       aria-pressed={pressed} aria-expanded={expanded} aria-disabled={locked || undefined} aria-label={label} title={label} disabled={busy} onClick={locked ? undefined : onClick}
     >
       <span className="pd-tm" aria-hidden="true">

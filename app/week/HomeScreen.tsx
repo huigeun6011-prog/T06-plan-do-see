@@ -9,7 +9,7 @@ import { canApply, leaveAfter, nextFocusIndex, shouldAskLeave, type LeaveChoice 
 import { describeFailure, type Failure } from "../../lib/ui/apply-result";
 import { koMessage } from "../../lib/ui/messages";
 import { applyDraftToWeek, baselineOf } from "../../lib/ui/week-draft";
-import { modeOnPop, switchTo, type Mode } from "../../lib/ui/mode";
+import { modeOnPop, shouldRefreshOnSwitch, switchTo, type Mode } from "../../lib/ui/mode";
 import { Shell } from "../components/Shell";
 import { NOTICE } from "../../lib/ui/week-ui";
 import type { RegistrationData } from "../register/types";
@@ -40,6 +40,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp }: { week
     if (!url) return;
     window.history.pushState(null, "", url);
     setMode(next);
+    if (shouldRefreshOnSwitch(mode, next)) router.refresh(); // background: the screen has already switched
   };
   const { draft, setDraft, restored } = useDraft();
   const base = useMemo(() => baselineOf(week, reg), [week, reg]);
