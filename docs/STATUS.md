@@ -66,7 +66,9 @@ Open question for the human: edits to a registration change only todos generated
 
 ## In flight
 
-Running now (launched 2026-11-30, nothing merged yet):
+**2026-12-01 (second PC, `C:\Users\mastema\...`):** Implementer `9e648841-8bcc-455b-b61c-45e9bb7f93db` (codex, workspace `wks_933411b5888c32ac`, worktree `C:\Users\mastema\.paseo\worktrees\10qvpvc8\recognizer-qhd`, branch `feat/recognizer-qhd` from `main`): the scheduler recognizer must work on real 2560x1440 captures (panel and rows found from the image, not fixed coordinates) plus a soft game-order check (flag `ambiguous`, never override). Launched with the `paseo` CLI (`paseo run ...`, `paseo wait|logs|send <id>`). Not returned yet. The two QHD captures live in `T06-dev/tests/private-fixtures/maple/` (git-ignored). The boss picker follows the game order since `ebab35a` on `dev/local` (CSV rows reordered), not merged.
+
+Older rows below (launched 2026-11-30, nothing merged yet; most of it is merged now, see git):
 
 | Chunk | Agent | Worktree and branch | State |
 |---|---|---|---|
