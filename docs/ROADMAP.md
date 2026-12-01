@@ -16,7 +16,9 @@ Screens are wired to the real data one at a time: the UI profile builds the scre
 - [ ] Search, filter and sort of todos with the sort rule shown (C18-C20); plan view and edit with history (C04-C08)
 - [ ] Month calendar of completions (agreed, waiting for the go; one query per month, additive index on `run_record(run_date)`)
 - [ ] W5 event plans: create, missions, own retro
-- [ ] Doping catalog (on hold; the human gives rules and the item table), then net meso, "today" suggestion and the monthly coin forecast
+- [ ] Doping catalog (on hold, human decision 2026-12-01: the free-text field stays for now; the Planner's design is kept in STATUS; the human gives rules and the item table), then net meso, "today" suggestion and the monthly coin forecast
+- [ ] Phone layout pass: the desktop screens are finished, so make the edit mode, the floating editor, drag and drop (long press) and the import usable on a phone
+- [ ] Tell completed and not completed apart more clearly (human, 2026-12-01; the details are to be decided with the human, for example the look of done cells or a done/open grouping)
 - [ ] Chunk 11 AI recap (ADR 0005): needs the API key in the server environment; built with a fake model first
 
 ## Finish
@@ -29,11 +31,13 @@ Screens are wired to the real data one at a time: the UI profile builds the scre
 
 ## Later
 
+- [ ] Open question (human, 2026-12-01): track a weekly 30-minute hunting block (`사냥`) as its own thing? Decide with the human before building
 - [ ] Automatic clear-time measurement from a browser screen share (about one week; samples first, then a spike, then a full build; OCR choice gets an ADR)
 - [ ] Optional: apply a registration edit to this week's todos too (today an edit affects only todos generated afterwards)
 
 ## Done
 
+- [x] One screen with view and edit modes, browser draft with one `반영`, floating one-line editor, drag and drop reorder, leave-edit dialog, specific server messages (2026-11-30 to 2026-12-01, deployed)
 - [x] Project bootstrapped from template; loop mode (ADR 0002); ROLES.md aligned
 - [x] Task text saved as `docs/TASK.md`
 - [x] Stack settled and deployed: Next.js on Vercel with GitHub auto-deploy, Neon Postgres (ADR 0003)
