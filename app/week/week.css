@@ -89,7 +89,7 @@
 .pd-clegend span { display: inline-flex; align-items: center; gap: 6px; } .pd-clegend i { width: 10px; height: 10px; border-radius: 50%; background: var(--gray); }
 .pd-clegend i.pd-lg-done { background: var(--done); }
 
-.pd-stick { position: fixed; top: 8px; left: 50%; width: min(968px, calc(100vw - 32px)); transform: translate(-50%, -160%); opacity: 0; pointer-events: none; z-index: 12; display: flex; gap: 24px; padding: 12px 18px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.12); transition: transform .3s, opacity .3s; text-align: left; }
+.pd-stick { position: fixed; top: 8px; left: 50%; width: min(968px, calc(100vw - 32px)); transform: translate(-50%, -160%); opacity: 0; pointer-events: none; z-index: 12; display: flex; gap: 24px; padding: 14px 24px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.12); transition: transform .3s, opacity .3s; text-align: left; }
 .pd-stick[data-on="1"] { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
 .pd-sb { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .pd-st { position: relative; flex: 1; height: 10px; border-radius: 5px; background: var(--gray); overflow: hidden; }
@@ -98,6 +98,7 @@
 .pd-mv { min-width: 3.6em; text-align: right; font-size: .95rem; font-weight: 800; }
 .pd-cell[data-cut="1"] .pd-ico { border-style: dashed; opacity: .55; }
 @media (prefers-reduced-motion: reduce) {
+  .pd-editor { animation: none !important; }
   .pd-prg, .pd-rbase, .pd-tbar, .pd-cubar, .pd-fill, .pd-td, .pd-cs2 i, .pd-st i, .pd-stick { transition: none !important; }
 }
 
@@ -116,7 +117,7 @@
 /* ===== draft: apply bar, notice, toast, marks ===== */
 .pd-banner { margin: 0; padding: 10px 14px; border-radius: var(--r-sm); background: var(--tile); border: 1px dashed var(--line); font-size: .85rem; color: var(--dim); }
 .pd-toast { position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 21; margin: 0; padding: 10px 16px; border-radius: var(--r-sm); background: var(--fg); color: var(--bg); font-size: .85rem; max-width: calc(100vw - 32px); }
-.pd-applybar { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 20; width: max-content; max-width: calc(100vw - 24px); display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 18px; border-radius: var(--r-pill); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.18); }
+.pd-applybar { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 20; width: max-content; max-width: calc(100vw - 24px); display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 18px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.18); }
 .pd-applycount { font-weight: 800; }
 .pd-applyhint { flex: 1; min-width: 0; color: var(--dim); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pd .pd-primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
@@ -190,7 +191,7 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 
 /* ===== memo marker (beside the cell button, never inside it) ===== */
 .pd-cellwrap { position: relative; display: block; width: 72px; }
-.pd { --memo: #e0a100; --memofg: #2a2208; --r-pill: 999px; }
+.pd { --memo: #e0a100; --memofg: #2a2208; }
 .pd[data-theme="dark"] { --memo: #f2c230; }
 .pd-memo { position: absolute; top: 11px; left: -1px; }
 .pd .pd-memobtn { width: 17px; height: 17px; padding: 0; border: 0; border-radius: 50%; background: var(--memo); color: var(--memofg); display: grid; place-items: center; box-shadow: 0 0 0 2px var(--card); }
@@ -213,3 +214,27 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-modal p { margin: 0 0 4px; font-weight: 800; }
 .pd-modal button { min-height: 44px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--tile); }
 .pd .pd-modal button.pd-primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+
+.pd-ab { width: 40px; height: 40px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--tile); display: grid; place-items: center; }
+.pd-ab svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pd-ab:active { filter: brightness(.92); }
+.pd .pd-ab.pd-primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+
+/* ===== apply failures ===== */
+.pd-fail { position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 21; width: min(480px, calc(100vw - 24px)); box-sizing: border-box; padding: 12px 40px 12px 14px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--err); box-shadow: 0 8px 24px rgba(20,24,32,.18); font-size: .85rem; }
+.pd-fail p { margin: 0 0 4px; font-weight: 800; color: var(--err); }
+.pd-fail ul { margin: 0; padding-left: 18px; max-height: 30vh; overflow: auto; overflow-wrap: anywhere; }
+.pd .pd-failx { position: absolute; top: 6px; right: 6px; width: 32px; height: 32px; border: 0; background: none; font-size: 1.3rem; line-height: 1; }
+.pd-char[data-failed="1"] { border-color: var(--err); }
+
+/* ===== add character box (as in the register sample) ===== */
+.pd-newchar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 14px 16px; border: 2px dashed var(--gray); border-radius: var(--r-card); }
+.pd-newchar input { flex: 1 1 160px; width: auto; min-height: 44px; background: var(--card); }
+.pd .pd-newchar .pd-primary { min-height: 44px; padding: 0 16px; border-radius: var(--r-sm); border: 1px solid var(--fg); }
+.pd-newchar .pd-err { flex-basis: 100%; }
+
+/* ===== editor slide on open (same duration and easing as the chart bars; tune --pd-ease) ===== */
+.pd { --pd-ease: .7s cubic-bezier(.22,.8,.3,1); }
+@keyframes pd-slide { from { opacity: 0; transform: translateY(var(--slide, 12px)); } to { opacity: 1; transform: none; } }
+.pd-editor { animation: pd-slide var(--pd-ease) both; }
+.pd-editor[data-flip="1"] { --slide: -12px; } /* flipped above: slides down; changing the var does not replay the animation */

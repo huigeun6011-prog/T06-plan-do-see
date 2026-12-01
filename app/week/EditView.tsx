@@ -7,7 +7,7 @@ import { bossImageUrl } from "../../lib/boss-icons";
 import { difficultyKey } from "../../lib/ui/boss-cell";
 import { CHARACTER_COLOR_NAMES } from "../../lib/ui/character-color-names";
 import { deleteEntry, editEntry, moveInList, type Baseline, type Draft } from "../../lib/ui/draft";
-import { bossLimitReached, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
+import { bossLimitReached, newCharProblem, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { EDITOR_GAP, EDITOR_WIDTH, placeEditor, type Place } from "../../lib/ui/editor-place";
 import type { RegistrationData } from "../register/types";
@@ -209,7 +209,15 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     return { ...d, chars: { ...d.chars, order: moveInList(ids, ids.indexOf(id), to) } };
   });
   const hideChar = (o: EOwner, on: boolean) => setDraft((d) => (o.isNew ? removeChar(d, o.id) : { ...d, chars: { ...d.chars, hidden: on ? [...d.chars.hidden, o.id] : d.chars.hidden.filter((x) => x !== o.id) } }));
-  const addChar = () => setDraft((d) => ({ ...d, chars: { ...d.chars, added: [...d.chars.added, { tempId: tempId(), name: `새 캐릭터 ${d.chars.added.length + 1}`, color: null }] } }));
+  const [newName, setNewName] = useState("");
+  const [newErr, setNewErr] = useState<string | null>(null);
+  const addChar = () => {
+    const name = newName.trim();
+    const p = newCharProblem(name, owners.filter((o) => !o.hidden).map((o) => o.name));
+    if (p) { setNewErr(p); return; }
+    setDraft((d) => ({ ...d, chars: { ...d.chars, added: [...d.chars.added, { tempId: tempId(), name, color: null }] } }));
+    setNewName(""); setNewErr(null);
+  };
 
   const addEntry = (ownerId: string, fields: EntryFields) => {
     const id = tempId();
@@ -269,7 +277,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     const problem = ownerProblem(entries, catalog);
     const openEntry = entries.find((e) => e.id === open);
     return (
-      <article className="pd-char" data-hidden={o.hidden ? "1" : undefined} data-new={o.isNew ? "1" : undefined} key={o.id} aria-label={o.name} style={o.color ? ({ "--cc": o.color } as CSSProperties) : undefined}>
+      <article className="pd-char" data-hidden={o.hidden ? "1" : undefined} data-new={o.isNew ? "1" : undefined} data-failed={failed[o.id] ? "1" : undefined} key={o.id} aria-label={o.name} style={o.color ? ({ "--cc": o.color } as CSSProperties) : undefined}>
         <div className="pd-portrait">
           <IconTile label={o.name || "?"} size={72} />
           <span className="pd-nameline">
@@ -320,7 +328,11 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     <>
       {open !== null && <div className="pd-scrim" onClick={closeAll} aria-hidden="true" />}
       {owners.map(card)}
-      <div className="pd-addchar"><button type="button" className="pd-pill" onClick={addChar}>캐릭터 추가</button></div>
+      <form className="pd-newchar" onSubmit={(e) => { e.preventDefault(); addChar(); }}>
+        <input aria-label="직업명" placeholder="직업명" maxLength={30} value={newName} aria-invalid={newErr ? true : undefined} onChange={(e) => { setNewName(e.target.value); setNewErr(null); }} />
+        <button type="submit" className="pd-primary">캐릭터 추가</button>
+        {newErr && <span className="pd-err" role="status">{newErr}</span>}
+      </form>
     </>
   );
 }

@@ -1,18 +1,21 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CatalogRow } from "../../lib/catalog";
 import { applyChanges } from "../../lib/ui/apply-client";
 import { afterApply, changeCount, emptyDraft, toChanges, type Draft } from "../../lib/ui/draft";
 import { leaveAfter, shouldAskLeave, type LeaveChoice } from "../../lib/ui/leave";
+import { describeFailure, type Failure } from "../../lib/ui/apply-result";
 import { koMessage } from "../../lib/ui/messages";
 import { applyDraftToWeek, baselineOf } from "../../lib/ui/week-draft";
 import type { RegistrationData } from "../register/types";
-import { draftProblem } from "../../lib/ui/edit-model";
+import { draftProblem, entriesOf, ownersOf } from "../../lib/ui/edit-model";
 import { EditView } from "./EditView";
 import { useDraft } from "./useDraft";
 import { WeekView } from "./WeekView";
 import type { WeekData } from "./types";
+
+const TOAST_MS = 3000;
 
 // One screen, two modes. Nothing is sent until `반영`; every change waits in the draft.
 export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData; reg: RegistrationData; catalog: CatalogRow[]; icons: Record<string, string>; edit: boolean }) {
@@ -25,6 +28,18 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [failed, setFailed] = useState<Record<string, string>>({});
+  const [failures, setFailures] = useState<Failure[]>([]);
+  const keepFailures = useRef(false); // the draft change made by apply itself must not clear the failure list
+
+  useEffect(() => { // the success message goes away by itself
+    if (toast !== "반영했습니다") return;
+    const t = setTimeout(() => setToast(null), TOAST_MS);
+    return () => clearTimeout(t);
+  }, [toast]);
+  useEffect(() => { // any later edit clears the failure list
+    if (keepFailures.current) { keepFailures.current = false; return; }
+    setFailures([]);
+  }, [draft]);
 
   useEffect(() => {
     if (!count) return;
@@ -41,13 +56,19 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
     const r = await applyChanges(keyed.map((k) => k.change));
     setBusy(false);
     if (!r.ok) {
-      setToast(koMessage(undefined, r.message));
+      setFailures([{ key: "all", label: "", reason: koMessage(undefined, r.message) }]);
       router.refresh();
       return false;
     }
     const okKeys: string[] = [];
     const ids: Record<string, string> = {};
     const fails: Record<string, string> = {};
+    const list: Failure[] = [];
+    const owners = ownersOf(reg, draft);
+    const ctx = {
+      charName: (id: string) => owners.find((o) => o.id === id)?.name ?? "?",
+      entry: (id: string) => { for (const o of owners) { const e = entriesOf(reg, draft, o.id).find((x) => x.id === id); if (e) return { owner: o.name, fields: e.fields }; } return undefined; },
+    };
     for (const res of r.data.results) {
       const k = keyed[res.index];
       if (!k) continue;
@@ -55,12 +76,18 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
         okKeys.push(k.key);
         const c = k.change;
         if (res.id && "tempId" in c) ids[c.tempId] = res.id;
-      } else fails[k.key.slice(k.key.indexOf(":") + 1)] = koMessage(undefined, res.message);
+      } else {
+        const f = describeFailure(k.key, k.change, res.message, ctx);
+        fails[k.key.slice(k.key.indexOf(":") + 1)] = f.reason;
+        list.push(f);
+      }
     }
     setFailed(fails);
+    keepFailures.current = true;
+    setFailures(list);
     setDraft((d) => afterApply(d, okKeys, ids));
     const bad = Object.keys(fails).length;
-    setToast(bad ? `${bad}개는 반영하지 못했습니다: ${Object.values(fails)[0]}` : "반영했습니다");
+    setToast(bad ? null : "반영했습니다");
     router.refresh();
     return bad === 0;
   }
@@ -106,13 +133,24 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
           </div>
         </div>
       )}
+      {failures.length > 0 && (
+        <div className="pd-fail" role="alert">
+          <button type="button" className="pd-failx" aria-label="닫기" title="닫기" onClick={() => setFailures([])}>×</button>
+          <p>반영하지 못했습니다</p>
+          <ul>{failures.map((f) => <li key={f.key}>{f.label ? `${f.label}: ` : ""}{f.reason}</li>)}</ul>
+        </div>
+      )}
       {toast && <p className="pd-toast" role="status">{toast}</p>}
       {(count > 0 || busy) && (
         <div className="pd-applybar" role="region" aria-label="변경 사항">
           <span className="pd-applycount">변경 {count}개</span>
           <span className="pd-applyhint">{problem ?? "이 브라우저에 임시 저장됨"}</span>
-          <button type="button" className="pd-pill" onClick={revert} disabled={busy}>되돌리기</button>
-          <button type="button" className="pd-pill pd-primary" onClick={apply} disabled={busy || !!problem}>{busy ? "반영 중" : "반영"}</button>
+          <button type="button" className="pd-ab" aria-label="되돌리기" title="되돌리기" onClick={revert} disabled={busy}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5L4 8l3 3M4 8h8a4 4 0 010 8H9" /></svg>
+          </button>
+          <button type="button" className="pd-ab pd-primary" aria-label={busy ? "반영 중" : "반영"} title={busy ? "반영 중" : "반영"} onClick={apply} disabled={busy || !!problem}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" /></svg>
+          </button>
         </div>
       )}
     </>
