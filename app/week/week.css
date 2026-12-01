@@ -42,7 +42,7 @@
 /* ===== top summary panel ===== */
 .pd-sum2 { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); padding: 20px; display: flex; flex-wrap: wrap; gap: 20px 32px; }
 .pd-rings { display: flex; gap: 10px; flex: none; flex-wrap: wrap; }
-.pd-rtile { width: 216px; padding: 16px 10px 14px; border-radius: var(--r-card); display: grid; justify-items: center; gap: 10px; text-align: center; background: none; border: 0; }
+.pd .pd-rtile { width: 216px; padding: 16px 10px 14px; border-radius: var(--r-card); display: grid; justify-items: center; gap: 10px; text-align: center; background: none; border: 0; }
 .pd-rtile[aria-pressed="true"] { background: var(--tile); }
 .pd-rtile:active { filter: brightness(.95); }
 .pd-ringbox { position: relative; width: 184px; height: 184px; }
@@ -89,8 +89,8 @@
 .pd-clegend span { display: inline-flex; align-items: center; gap: 6px; } .pd-clegend i { width: 10px; height: 10px; border-radius: 50%; background: var(--gray); }
 .pd-clegend i.pd-lg-done { background: var(--done); }
 
-.pd-stick { position: fixed; top: 8px; left: 50%; width: min(968px, calc(100vw - 32px)); transform: translate(-50%, -160%); opacity: 0; pointer-events: none; z-index: 12; display: flex; gap: 24px; padding: 14px 24px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.12); transition: transform .3s, opacity .3s; text-align: left; }
-.pd-stick[data-on="1"] { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+.pd .pd-stick { position: fixed; top: 8px; left: 50%; width: min(968px, calc(100vw - 32px)); transform: translate(-50%, -160%); opacity: 0; pointer-events: none; z-index: 12; display: flex; gap: 24px; padding: 14px 24px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.12); transition: transform .3s, opacity .3s; text-align: left; }
+.pd .pd-stick[data-on="1"] { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
 .pd-sb { flex: 1; display: flex; align-items: center; gap: 12px; min-width: 0; }
 .pd-st { position: relative; flex: 1; height: 10px; border-radius: 5px; background: var(--gray); overflow: hidden; }
 .pd-st i { position: absolute; left: 0; top: 0; height: 100%; border-radius: 5px; transition: width .7s cubic-bezier(.22,.8,.3,1); }
@@ -148,11 +148,11 @@
 .pd-swatches button[aria-pressed="true"] { border-color: var(--fg); }
 .pd-cact { display: grid; grid-template-columns: repeat(2, 40px); gap: 4px; }
 .pd-cact .pd-ib:last-child { grid-column: 1 / -1; width: 84px; }
-.pd-ib { width: 40px; height: 40px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--tile); display: grid; place-items: center; color: var(--fg); }
+.pd .pd-ib { width: 40px; height: 40px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--tile); display: grid; place-items: center; color: var(--fg); }
 .pd-ib svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .pd-ib:hover { background: var(--line); } .pd-ib:active { filter: brightness(.92); }
 .pd-ib[data-danger="1"] { color: var(--danger); }
-.pd-addcell { width: 56px; height: 56px; margin: 20px 8px 0; flex: none; border-radius: 4px; border: 2px dashed var(--line); display: grid; place-items: center; color: var(--dim); background: none; }
+.pd .pd-addcell { width: 56px; height: 56px; margin: 20px 8px 0; flex: none; border-radius: 4px; border: 2px dashed var(--line); display: grid; place-items: center; color: var(--dim); background: none; }
 .pd-addcell svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .pd-addcell:hover { color: var(--fg); }
 .pd-addchar { display: flex; justify-content: center; }
