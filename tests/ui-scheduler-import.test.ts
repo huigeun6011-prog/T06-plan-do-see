@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { CatalogRow } from "../lib/catalog";
 import type { EntryFields } from "../lib/changes";
 import type { Difficulty, SchedulerResult } from "../lib/recognition/types";
-import { IMPORT_MINUTES, noticeText, planSchedulerImport } from "../lib/ui/scheduler-import";
+import { DEFAULT_BOSS_MINUTES } from "../lib/limits";
+import { noticeText, planSchedulerImport } from "../lib/ui/scheduler-import";
 
 const row = (boss: string, difficulty: string, cycle: "weekly" | "monthly" = "weekly", price = 1_000_000): CatalogRow => ({ boss, difficulty, cycle, maxParty: 6, price, bronze: 0, silver: 0, gold: 0 });
 const catalog = [row("스우", "하드"), row("스우", "노멀"), row("윌", "하드"), row("검은 마법사", "하드", "monthly", 9_000_000), ...Array.from({ length: 14 }, (_, i) => row(`보스${i}`, "하드"))];
@@ -21,7 +22,7 @@ describe("planSchedulerImport", () => {
     const p = planSchedulerImport(ok([["스우", "하드"], ["윌", "하드"]]), [e("e1", "노멀 스우"), e("e2", "하드 스우")], catalog);
     expect(p.remove).toEqual(["e1"]);
     expect(p.keep).toEqual(["e2"]);
-    expect(p.add).toEqual([{ kind: "boss", title: "하드 윌", minutes: IMPORT_MINUTES, partySize: 1, rewardMeso: 1_000_000, doping: "base", memo: "", targetCount: 1, cycle: "weekly" }]);
+    expect(p.add).toEqual([{ kind: "boss", title: "하드 윌", minutes: DEFAULT_BOSS_MINUTES, partySize: 1, rewardMeso: 1_000_000, doping: "base", memo: "", targetCount: 1, cycle: "weekly" }]);
   });
   it("(d) missions and already deleted entries are not touched", () => {
     const p = planSchedulerImport(ok([["윌", "하드"]]), [e("m1", "미션", { kind: "mission" }), e("d1", "하드 스우", {}, true)], catalog);

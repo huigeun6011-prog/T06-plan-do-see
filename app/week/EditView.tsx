@@ -2,6 +2,7 @@
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { SortableContext, rectSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { DEFAULT_BOSS_MINUTES } from "../../lib/limits";
 import { catalogTitle, findCatalogRow, groupCatalog, rewardFor, type CatalogRow } from "../../lib/catalog";
 import type { EntryFields } from "../../lib/changes";
 import { CHARACTER_COLORS } from "../../lib/character-colors";
@@ -332,7 +333,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     setDraft((d) => ({ ...d, entries: { ...d.entries, added: [...d.entries.added, { tempId: id, ownerId, fields }], order: { ...d.entries.order, [ownerId]: [...entryOrder(reg, d, ownerId), id] } } }));
     setOpen(id);
   };
-  const bossFields = (r: CatalogRow): EntryFields => ({ kind: "boss", title: catalogTitle(r), minutes: 10, partySize: 1, rewardMeso: rewardFor(r.price, 1), doping: "base", memo: "", targetCount: 1, cycle: r.cycle });
+  const bossFields = (r: CatalogRow): EntryFields => ({ kind: "boss", title: catalogTitle(r), minutes: DEFAULT_BOSS_MINUTES, partySize: 1, rewardMeso: rewardFor(r.price, 1), doping: "base", memo: "", targetCount: 1, cycle: r.cycle });
   const missionFields = (n: number): EntryFields => ({ kind: "mission", title: `미션 ${n}`, minutes: 5, partySize: 1, rewardMeso: 0, doping: "", memo: "", targetCount: 1, cycle: "weekly" });
 
   function pick(r: CatalogRow) {

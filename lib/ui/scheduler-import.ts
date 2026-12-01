@@ -1,9 +1,8 @@
 import { catalogTitle, findCatalogRow, rewardFor, type CatalogRow } from "../catalog";
 import type { EntryFields } from "../changes";
-import { MAX_WEEKLY_BOSSES_PER_CHARACTER } from "../limits";
+import { DEFAULT_BOSS_MINUTES, MAX_WEEKLY_BOSSES_PER_CHARACTER } from "../limits";
 import type { SchedulerResult } from "../recognition/types";
 
-export const IMPORT_MINUTES = 20; // time of a boss created by the import (time ON)
 
 export type ImportNotice =
   | { kind: "ok"; filled: number; skipped: number }
@@ -52,7 +51,7 @@ export function planSchedulerImport(result: SchedulerResult, entries: OwnerEntry
     if (r.cycle === "weekly" && weekly >= MAX_WEEKLY_BOSSES_PER_CHARACTER) { skipped++; continue; } // over the limit: extra ones are skipped
     if (r.cycle === "weekly") weekly++;
     added.set(title, add.length);
-    add.push({ kind: "boss", title, minutes: IMPORT_MINUTES, partySize: 1, rewardMeso: rewardFor(r.price, 1), doping: "base", memo: "", targetCount: 1, cycle: r.cycle });
+    add.push({ kind: "boss", title, minutes: DEFAULT_BOSS_MINUTES, partySize: 1, rewardMeso: rewardFor(r.price, 1), doping: "base", memo: "", targetCount: 1, cycle: r.cycle });
   }
   // Screenshot rows first (row 1 first); kept bosses that are not in the list (the monthly one) follow in their old order.
   const order: (string | number)[] = [];
