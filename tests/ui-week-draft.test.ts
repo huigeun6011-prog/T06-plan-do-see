@@ -89,3 +89,15 @@ describe("counter minutes are per unit", () => {
     expect(totalMinutes({ ...f, minutes: null })).toBeNull();
   });
 });
+
+describe("counter clicks move the totals one unit at a time", () => {
+  const counter = { ...week, weekly: { plan: {}, groups: [group([todo({ id: "c", kind: "mission", meso: 0, target_count: 6, expected_minutes: 180 })])] } } as unknown as WeekData;
+  const b = baselineOf(counter, reg);
+  it.each([1, 2, 3, 4, 5, 6])("after %i unit(s)", (n) => {
+    const s = applyDraftToWeek(counter, setTodo(emptyDraft(), b, "c", { units: n })).summary.weekly;
+    expect(s.totals.doneMinutes).toBe(30 * n);
+    expect(s.totals.progress / s.totals.items).toBeCloseTo(n / 6); // the rings move per unit too
+    expect(s.totals.totalMinutes - s.totals.doneMinutes).toBe(180 - 30 * n);
+    expect(s.characters[0].doneMinutes).toBe(30 * n);
+  });
+});

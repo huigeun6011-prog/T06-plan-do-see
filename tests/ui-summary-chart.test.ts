@@ -37,7 +37,7 @@ describe("cube sections", () => {
 
 it("character colors: own color else pastel by position", () => {
   const z = { gold: 0, silver: 0, bronze: 0 };
-  const t = { confirmedMeso: 0, earnedMeso: 0, confirmedCubes: z, earnedCubes: z, totalMinutes: 0, doneMinutes: 0, items: 0, doneItems: 0 };
+  const t = { confirmedMeso: 0, earnedMeso: 0, confirmedCubes: z, earnedCubes: z, totalMinutes: 0, doneMinutes: 0, items: 0, doneItems: 0, progress: 0 };
   const per = { period: "w" as const, characters: [
     { ...t, characterId: "a", name: "a", kind: "char" as const, color: null },
     { ...t, characterId: "b", name: "b", kind: "char" as const, color: "#123456" },
