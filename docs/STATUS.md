@@ -3,7 +3,7 @@
 > The first thing a new agent reads after `AGENTS.md`. Keep it short and true. Owned by the Orchestrator.
 
 - **Phase:** Active
-- **Last updated:** 2026-11-30 by Claude (Orchestrator, design role)
+- **Last updated:** 2026-12-01 by Claude (Orchestrator, design role)
 - **Branch in use:** `main` (edit-mode round merged, production schema applied and pushed on 2026-11-30; live)
 
 ## Summary
@@ -22,11 +22,9 @@ ALEPH task 6: a Plan-Do-See diary for the owner's weekly MapleStory (KR) boss ro
 
 ## Next step
 
-**Polish status (2026-12-01):** batch 1 DONE on `feat/edit-polish-1` (sibling worktree `T06-edit-polish-1`, checked on `localhost:3011`, not merged). Batch 1b IN FLIGHT (UI worker, same branch): memo icon amber at top-left, leave-edit confirm (3 choices) + beforeunload, floating editor anchored to the cell, vertical one-field-per-line editor (~320 px, named constant), `확인` text invisible fix (`.pd .pd-okbtn`), narrow pill apply bar. Batch 2 NOT STARTED: drag and drop reorder (same character, boss among bosses, mission among missions, `<`/`>` stay, `@dnd-kit` needs an ADR). Then: merge `feat/edit-polish-1` to `main`, push (needs the human's OK; no schema change in these batches).
+**Edit polish round, merged and deployed 2026-12-01** (branch `feat/edit-polish-1`, no schema change): floating one-line editor, memo marker, time toggle, boss picker rules (one boss once per character, 12 weekly limit, Black Mage open), drag and drop reorder (`@dnd-kit`, ADR 0008 accepted), leave-edit dialog, apply bar slide, `normalizeDraft`, per-field server messages, counter progress, one color rule. Two independent Codex review rounds ran (round 1: 2 high, 5 medium fixed; round 2: 3 medium/1 low, three fixed). Not run: DB test suites on the merged result (only a dev address exists, a `test` address is needed); not seen in a browser: mission editor with real counter missions, dark theme, phone, stale-draft restore banner.
 
-**Polish round 2026-12-01 (human feedback, confirmed):** batch 1 sent to the UI worker (branch `feat/edit-polish-1`): check badge at the image corner, dashed gray frame on picker candidates, `시간 재기` checkbox, `확인` instead of `닫기`, memo as a round `!` icon with hover/tap popover (home and edit), soft-tint cycle chips, swap-boss moved to the editor's image badge, dim-others + floating one-line editor under the row with one named width constant (no wrap), fixed width = current editor width. Batch 2 (after batch 1): drag and drop reorder (boss among bosses, mission among missions, same character only; `<`/`>` stay; dependency `@dnd-kit` needs an ADR). Merged to main locally and not pushed: the account special-case removal (DB tests not run: only a dev address exists, so DB suites would wipe dev data; a `test` address is needed for the full suite). Human decisions: no Reviewer pass now; phone layout after the desktop is finished; fonts and images may be public, no plan to monetize (so no commercial-license reading needed); time-input and calendar ideas parked until the human has played with it on `localhost:3010` (ui-shell worktree, detached at main, dev DB).
-
-**DONE 2026-11-30: schema applied to production, `main` pushed, live site checked (home and ?edit=1 return 200). Older note follows.** The human said: no Reviewer pass, merge to `main` and deploy, do docs. The merge is done locally (`c63c9fb`, tests not rerun on main yet). Do NOT push before the production schema is applied: the new code reads `game_character.color`, `game_character.use_yn` and `todo.entry_version_id`, which `production` does not have yet, so the live site would error. Order: (1) human downloads `/export` (production is empty, so low risk), (2) human OKs the schema step, (3) `npm run db:apply:production` from the main folder (additive and idempotent; it also moves ownerless registrations to a character named `계정`, a no-op on empty data), (4) push `main` (Vercel deploys), (5) check the live site in a private window.
+**Known limits and parked (from the reviews):** (1) the server does not forbid two difficulties of the same boss for one character (the picker does); a real rule needs a schema change, ask the human first; (2) `afterApply` keeps a value-aware preservation path for edits made during a request: unreachable while the screen is `inert`, incomplete if it ever becomes reachable (new version not recorded); simplify or finish it if the lock is removed; (3) drafts made before the stamps existed fall back to the current version/date when restored; (4) phone layout pass; (5) calendar (period missions) and the time-input idea wait for the human's feedback; (6) full DB tests not run on the merged result.
 
 **Current (2026-11-30): the week screen redesign.** Brief: `docs/design/week-redesign-brief.md` (with the data contract); sample: `docs/design/mockups/week-ab.html`; ADRs 0006 (font) and 0007 (character color column, images in `public/maple`). Chunks: A logic and edit lock (Implementer), B character color column (Implementer, after A, `dev` DB only), C2 tokens, font, cards, boss cells (UI), C1 summary panel and chart (UI, after A). Phone layout, license reading and anything on `production` are outside this round. Older suggested order:
 1. W1d follow-ups: the boss picker asks for minutes after a chip tap because the server needs `clear_minutes >= 1` and the catalog has none (option: a default such as 10, or accept 0 as unknown; ask). Check once a character exists in production that the catalog CSV is read on Vercel (the page falls back to the typed form if not). Boss images: the human gives files; decide repository versus external address.
@@ -88,6 +86,14 @@ Next in order: B character color column (Implementer, after A, `dev` only), C1 s
 Details: `docs/history/decision-log-2026-11.md`.
 
 ## Decision log
+
+- 2026-12-01: drag and drop uses `@dnd-kit/core` + `@dnd-kit/sortable`, same character and same row group only, `<` `>` stay (ADR 0008 accepted: the human tried it and liked it).
+- 2026-12-01: a boss may be registered once per character, all difficulties closed in the picker; at 12 weekly bosses only the monthly Black Mage can be added; no explanatory text for disabled candidates (human dislikes such notes).
+- 2026-12-01: counter missions: `minutes` is per unit, total = minutes x count, the cell shows the per-unit minutes; the rings and the sticky bar use `progress` so each click moves them.
+- 2026-12-01: shapes follow the site grammar: rounded rectangles (card radius 14, small 8), no pills; black fill only for the main confirm buttons; focus = the control's own border (no floating ring).
+- 2026-12-01: edits equal to the saved data leave no trace (`normalizeDraft`); leaving edit mode with changes asks apply / discard / stay.
+- 2026-12-01: no monetization planned, so the font and image license reading is reduced; fonts and images may be public.
+- 2026-12-01: standing way of working with the human: no chatter about permissions to the human; workers run in auto permission mode with the hard stops kept.
 
 Short form (what + why). Full original entries with the checks that were run: `docs/history/decision-log-2026-11.md`.
 

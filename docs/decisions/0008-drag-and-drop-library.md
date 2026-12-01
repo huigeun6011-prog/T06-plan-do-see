@@ -1,6 +1,6 @@
 # 0008 — Drag and drop with @dnd-kit
 
-- **Status:** proposed (becomes accepted when the human has tried the drag on the polish branch)
+- **Status:** accepted (the human tried it on 2026-12-01: "드래그 아주 좋아"; installed `@dnd-kit/core` 6.3.1 and `@dnd-kit/sortable` 10.0.0)
 - **Date:** 2026-12-01
 
 ## Context
