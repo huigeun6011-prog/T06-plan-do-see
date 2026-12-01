@@ -68,6 +68,15 @@ Open question for the human: edits to a registration change only todos generated
 
 **2026-12-01 (second PC, `C:\Users\mastema\...`):** Implementer `9e648841-8bcc-455b-b61c-45e9bb7f93db` (codex, workspace `wks_933411b5888c32ac`, worktree `C:\Users\mastema\.paseo\worktrees\10qvpvc8\recognizer-qhd`, branch `feat/recognizer-qhd` from `main`): the scheduler recognizer must work on real 2560x1440 captures (panel and rows found from the image, not fixed coordinates) plus a soft game-order check (flag `ambiguous`, never override). Launched with the `paseo` CLI (`paseo run ...`, `paseo wait|logs|send <id>`). Human, same day: the FHD samples were practice shots from a game video; real use is QHD only, so FHD support is optional and may be dropped (worker told). Not returned yet. The two QHD captures live in `T06-dev/tests/private-fixtures/maple/` (git-ignored). The boss picker follows the game order since `ebab35a` on `dev/local` (CSV rows reordered), not merged.
 
+**Also launched 2026-12-01 (speed of `/?edit=1`, human: "do all of it"; both branch off `dev/local`):**
+
+| Chunk | Agent | Worktree and branch | State |
+|---|---|---|---|
+| A client-side `보기 | 수정` switch (no server round trip) + C module-level cache of the catalog and icon index in `app/page.tsx` | UI `56df38cc-cf6b-44e7-98df-6998402e93ab` (claude) | `...\.paseo\worktrees\10qvpvc8\edit-switch-fast`, `feat/edit-switch-fast` | running; no database address in that worktree, so no browser check by the worker |
+| B fewer DB round trips in `loadWeek` / `ensureCurrentPlans` (no writes on a plain view, at most 2 sequential round trips) | Implementer `ca56afc2-4d94-4d56-93db-d67e4a65166c` (codex) | `...\.paseo\worktrees\10qvpvc8\load-week-fast`, `feat/load-week-fast` | running; its worktree got a copy of `T06-dev/.env.local` (dev + test addresses, git-ignored) so the full `npm test` can run |
+
+A background watcher (`%LOCALAPPDATA%\Temp\pw.js`, run through the Monitor tool, 30 minute windows, re-arm when it expires) auto-allows routine worker permission requests, flags risky ones (push, deploy, production, delete, `.env`, secrets, merge) for the Orchestrator and reports status changes of the three workers, so the human can keep talking to the Orchestrator while they run.
+
 Older rows below (launched 2026-11-30, nothing merged yet; most of it is merged now, see git):
 
 | Chunk | Agent | Worktree and branch | State |
