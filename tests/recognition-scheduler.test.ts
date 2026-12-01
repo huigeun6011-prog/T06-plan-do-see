@@ -25,10 +25,10 @@ function screen(width = 1920, height = 1080): RGBA {
   return { width, height, data: new Uint8ClampedArray(width * height * 4) };
 }
 
-function rowCanvas() {
+function rowCanvas(background: readonly [number, number, number] = [195, 200, 204]) {
   const image = screen();
   for (let y = 266; y <= 904; y++) {
-    for (let x = 980; x < 1140; x++) image.data.set([195, 200, 204, 255], 4 * (y * image.width + x));
+    for (let x = 980; x < 1140; x++) paint(image, x, y, background);
   }
   return image;
 }
@@ -167,3 +167,146 @@ it.skipIf(!existsSync(fixture))("retains a framed row with both matching regions
     ],
   });
 });
+
+const moreCaptures = [
+  ["-2", [
+    ["데미안", "하드"], ["가디언 엔젤 슬라임", "카오스"], ["루시드", "하드"], ["윌", "하드"],
+    ["더스크", "카오스"], ["진 힐라", "하드"], ["듄켈", "하드"], ["선택받은 세렌", "하드"],
+    ["감시자 칼로스", "노멀"], ["최초의 대적자", "이지"], ["카링", "이지"], ["벨로나", "이지"],
+  ]],
+  ["-3", [
+    ["파풀라투스", "카오스"], ["스우", "하드"], ["데미안", "하드"], ["가디언 엔젤 슬라임", "카오스"],
+    ["루시드", "하드"], ["윌", "하드"], ["더스크", "카오스"], ["진 힐라", "노멀"],
+    ["듄켈", "하드"], ["선택받은 세렌", "노멀"], ["감시자 칼로스", "이지"], ["최초의 대적자", "이지"],
+  ]],
+  ["-4", [
+    ["스우", "익스트림"], ["가디언 엔젤 슬라임", "카오스"], ["루시드", "하드"], ["더스크", "카오스"],
+    ["진 힐라", "하드"], ["듄켈", "하드"], ["선택받은 세렌", "하드"], ["감시자 칼로스", "노멀"],
+    ["최초의 대적자", "노멀"], ["카링", "이지"], ["찬란한 흉성", "노멀"], ["벨로나", "이지"],
+  ]],
+] as const;
+
+for (const [suffix, pairs] of moreCaptures) {
+  const path = fixture.replace(".png", suffix + ".png");
+  it.skipIf(!existsSync(path))(`recognizes all 12 rows of scheduler-fhd${suffix}.png`, () => {
+    expectPairs(png(path), pairs);
+  });
+}
+
+function paint(image: RGBA, x: number, y: number, color: readonly [number, number, number]) {
+  image.data.set([...color, 255], 4 * (y * image.width + x));
+}
+
+function dimRowAndDrawCheck(image: RGBA, y: number) {
+  const normal = [210, 212, 214];
+  const cleared = [123, 129, 139];
+  for (let row = y - 21; row <= y + 21; row++) {
+    for (let x = 980; x < 1140; x++) {
+      const pixel = 4 * (row * image.width + x);
+      for (let channel = 0; channel < 3; channel++) {
+        image.data[pixel + channel] = cleared[channel] + 0.5 * (image.data[pixel + channel] - normal[channel]);
+      }
+    }
+  }
+  for (let dx = -9; dx <= 10; dx++) {
+    const center = dx < -3 ? 7 + dx : 1 - Math.round(dx * 0.8);
+    for (let dy = -2; dy <= 2; dy++) paint(image, 1014 + dx, y + center + dy, [252, 254, 255]);
+  }
+}
+
+function drawCursor(image: RGBA, x: number, y: number) {
+  const pointer = [
+    "#        ", "##       ", "#.#      ", "#..#     ", "#...#    ", "#....#   ", "#.....#  ",
+    "#......# ", "#...#####", "#.#.#    ", "## #.#   ", "#  #.#   ", "    ##   ",
+  ];
+  pointer.forEach((line, dy) => [...line].forEach((pixel, dx) => {
+    if (pixel === "#") paint(image, x + dx, y + dy, [20, 20, 25]);
+    if (pixel === ".") paint(image, x + dx, y + dy, [250, 250, 250]);
+  }));
+}
+
+it("keeps both rows when the cursor covers the left gutter of an occupied row", () => {
+  const image = rowCanvas();
+  syntheticRow(image, 0, "스우", "하드");
+  syntheticRow(image, 1, "데미안", "하드");
+  drawCursor(image, 985, 290);
+  expectPairs(image, [["스우", "하드"], ["데미안", "하드"]]);
+});
+
+it("leaves unrelated portrait patterns unreadable or ambiguous", () => {
+  const image = rowCanvas([210, 212, 214]);
+  const palette = [[220, 210, 200], [130, 130, 130], [60, 60, 60], [20, 190, 150],
+    [180, 145, 95], [50, 70, 120]] as const;
+  for (let i = 0; i < 12; i++) {
+    syntheticRow(image, i, undefined, "하드");
+    const y = Math.round(290 + i * 53.45);
+    for (let dy = -17; dy < 17; dy++) {
+      for (let dx = -17; dx < 17; dx++) {
+        if (i < 6) {
+          const stripe = (Math.floor((dx * (i + 1) + dy * (12 - i)) / 11) & 1) === 0;
+          paint(image, 1014 + dx, y + dy, stripe ? [255, 30, 220] : [20, 240, 10]);
+        } else if (Math.abs(dx) + Math.abs(dy) <= 20) {
+          paint(image, 1014 + dx, y + dy, palette[i - 6]);
+        }
+      }
+    }
+    if (i >= 6) dimRowAndDrawCheck(image, y);
+  }
+  const result = recognizeSchedulerPixels(image, refs);
+  expect(result.status).toBe("partial");
+  if (result.status !== "partial") return;
+  expect(result.bosses).toEqual(Array.from({ length: 12 }, (_, i) => ({ row: i + 1, name: null, difficulty: "하드" })));
+  expect(result.issues).toHaveLength(12);
+  for (const issue of result.issues) {
+    expect(issue.field).toBe("bossName");
+    expect(["ambiguous", "unreadable"]).toContain(issue.reason);
+  }
+});
+
+// Opt in with MAPLE_RECOGNITION_STRESS=1. This compares 1,500 rows without private fixtures.
+it.skipIf(process.env.MAPLE_RECOGNITION_STRESS !== "1")("stress-tests every portrait and badge pair at every row position", () => {
+  let seed = 20261201;
+  const randomInt = (limit: number) => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return Math.floor(seed / 2 ** 32 * limit);
+  };
+  let correct = 0;
+  let flagged = 0;
+  let cleared = 0;
+  let cursors = 0;
+  const wrong: string[] = [];
+  for (const name of catalogPortraitNames) {
+    for (const difficulty of badges.keys()) {
+      const image = rowCanvas([210, 212, 214]);
+      for (let i = 0; i < 12; i++) {
+        syntheticRow(image, i, name, difficulty);
+        const y = Math.round(290 + i * 53.45);
+        if (randomInt(2) === 0) {
+          dimRowAndDrawCheck(image, y);
+          cleared++;
+        }
+        if (randomInt(3) === 0) {
+          const center = randomInt(2) === 0 ? 1014 : 1089;
+          drawCursor(image, center - 10 + randomInt(16), y - 10 + randomInt(11));
+          cursors++;
+        }
+      }
+      const result = recognizeSchedulerPixels(image, refs);
+      expect(result.status, `${name} ${difficulty}`).not.toBe("error");
+      if (result.status === "error") continue;
+      expect(result.bosses, `${name} ${difficulty}`).toHaveLength(12);
+      for (const boss of result.bosses) {
+        if ((boss.name !== null && boss.name !== name) || (boss.difficulty !== null && boss.difficulty !== difficulty)) {
+          wrong.push(`${name} ${difficulty}, row ${boss.row}: ${boss.name} ${boss.difficulty}`);
+        } else if (boss.name === null || boss.difficulty === null) {
+          flagged++;
+        } else {
+          correct++;
+        }
+      }
+    }
+  }
+  console.info("Scheduler stress", { correct, flagged, wrong: wrong.length, cleared, cursors });
+  expect(wrong).toEqual([]);
+  expect(correct + flagged).toBe(catalogPortraitNames.size * badges.size * 12);
+}, 360_000);
