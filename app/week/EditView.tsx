@@ -125,7 +125,7 @@ function Editor({ e, max, price, imageUrl, move, onChange, onToggleDelete, onSwa
 }
 
 // Boss picker: the boss images, then each difficulty as the framed image with its crystal price.
-function Picker({ catalog, icons, ctx, onPick, onClose }: { catalog: CatalogRow[]; icons: Map<string, string>; ctx: PickCtx; onPick: (r: CatalogRow) => void; onClose: () => void }) {
+function Picker({ catalog, icons, ctx, onPick }: { catalog: CatalogRow[]; icons: Map<string, string>; ctx: PickCtx; onPick: (r: CatalogRow) => void }) {
   const groups = useMemo(() => groupCatalog(catalog), [catalog]);
   const [boss, setBoss] = useState<string | null>(null);
   const picked = groups.find((g) => g.boss === boss);
@@ -144,7 +144,6 @@ function Picker({ catalog, icons, ctx, onPick, onClose }: { catalog: CatalogRow[
             </div>
           );
         })}
-        <div className="pd-wtile"><Ib icon="close" label="닫기" onClick={onClose} /></div>
       </div>
       {picked && (
         <div className="pd-wrow">
@@ -207,6 +206,12 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
 
   const editing = open !== null || picker !== null;
   const closeAll = () => { setPicker(null); setOpen(null); };
+  // The dimming layer swallows the click; if a registered cell lies under it, switch to that cell in one click.
+  const scrimClick = (ev: React.MouseEvent) => {
+    const cell = document.elementsFromPoint(ev.clientX, ev.clientY).find((el) => el instanceof HTMLElement && el.dataset.eid) as HTMLElement | undefined;
+    const id = cell?.dataset.eid;
+    if (id && (id !== open || picker)) { setPicker(null); setOpen(id); } else closeAll();
+  };
   useEffect(() => {
     if (!editing) return;
     const esc = (ev: KeyboardEvent) => { if (ev.key === "Escape") { if (picker) setPicker(null); else setOpen(null); } };
@@ -274,13 +279,13 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     const mark = e.deleted ? "del" : e.isNew ? "new" : e.edited ? "edit" : undefined;
     const err = failed[e.id];
     return (
-      <div className="pd-wtile" key={e.id} data-deleted={e.deleted ? "1" : undefined} data-open={open === e.id ? "1" : undefined}>
+      <div className="pd-wtile" key={e.id} data-deleted={e.deleted ? "1" : undefined} data-open={open === e.id ? "1" : undefined} data-eid={e.id}>
         <BossCell
           title={f.title} label={[ownerName, f.title, f.minutes ? `${f.minutes}분` : "", f.partySize > 1 ? `${f.partySize}인` : "", e.deleted ? "삭제 예정" : "", err ?? ""].filter(Boolean).join(", ")}
           kind={f.kind} monthly={monthly} done={false} minutes={f.minutes} times={counter ? f.targetCount : undefined}
           reward={f.kind === "boss" ? { meso: f.rewardMeso, gold: row?.gold ?? 0, silver: row?.silver ?? 0, bronze: row?.bronze ?? 0 } : null}
           imageUrl={f.kind === "boss" ? bossImageUrl(iconMap, f.title) : null} pizza={counter ? { target: f.targetCount, floor: 0, units: 0 } : undefined} memo={f.memo}
-          mark={err ? "del" : mark} expanded={open === e.id} onClick={() => setOpen(open === e.id ? null : e.id)}
+          mark={err ? "del" : mark} expanded={open === e.id} onClick={() => { if (picker) { setPicker(null); setOpen(e.id); } else setOpen(open === e.id ? null : e.id); }}
         />
         {e.deleted && <span className="pd-del">삭제 예정</span>}
       </div>
@@ -329,11 +334,11 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
                 {bosses.map((e) => cell(e, o.name))}
                 <button type="button" className="pd-addcell" aria-label="보스 추가" title="보스 추가" onClick={() => setPicker({ owner: o.id, swap: null })}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>
               </div></div>
+              {picker?.owner === o.id && <Picker catalog={catalog} icons={iconMap} ctx={pickCtx(entries, picker.swap)} onPick={pick} />}
               <div className="pd-wrowbox"><div className="pd-wrow">
                 {missions.map((e) => cell(e, o.name))}
                 <button type="button" className="pd-addcell" aria-label="미션 추가" title="미션 추가" onClick={() => addEntry(o.id, missionFields(missions.length + 1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>
               </div></div>
-              {picker?.owner === o.id && <Picker catalog={catalog} icons={iconMap} ctx={pickCtx(entries, picker.swap)} onPick={pick} onClose={() => setPicker(null)} />}
               {openEntry && !picker && (
                 <FloatingEditor
                   e={openEntry} imageUrl={openEntry.fields.kind === "boss" ? bossImageUrl(iconMap, openEntry.fields.title) : null} max={openEntry.fields.kind === "boss" ? findCatalogRow(catalog, openEntry.fields.title)?.maxParty ?? null : null}
@@ -354,7 +359,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
 
   return (
     <>
-      {open !== null && <div className="pd-scrim" onClick={closeAll} aria-hidden="true" />}
+      {editing && <div className="pd-scrim" onClick={scrimClick} aria-hidden="true" />}
       {owners.map(card)}
       <form className="pd-newchar" onSubmit={(e) => { e.preventDefault(); addChar(); }}>
         <input aria-label="직업명" placeholder="직업명" maxLength={30} value={newName} aria-invalid={newErr ? true : undefined} onChange={(e) => { setNewName(e.target.value); setNewErr(null); }} />

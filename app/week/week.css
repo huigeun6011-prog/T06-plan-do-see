@@ -199,9 +199,9 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-memo[data-open="1"] .pd-memotip, .pd-memo:focus-within .pd-memotip { display: block; }
 @media (hover: hover) { .pd-memo:hover .pd-memotip { display: block; } }
 
-.pd-picker { display: grid; gap: 14px; padding: 12px; border-radius: var(--r-sm); background: var(--tile); border: 1px solid var(--line); }
+.pd-picker { display: grid; gap: var(--pick-gap); padding: 12px; border-radius: var(--r-sm); background: var(--tile); border: 1px solid var(--line); }
 .pd-pickboss { width: 56px; height: 56px; border-radius: 4px; border: 2px dashed var(--dim); display: grid; place-items: center; background: var(--card); }
-.pd-pickboss[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 2px; }
+.pd-pickboss[aria-pressed="true"] { border-style: solid; }
 .pd-pickboss img { width: 50px; height: 50px; image-rendering: pixelated; }
 @media (max-width: 559px) { .pd-applybar { gap: 8px; padding: 8px 10px; } .pd-applyhint { display: none; } }
 
@@ -225,13 +225,13 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-char[data-failed="1"] { border-color: var(--err); }
 
 /* ===== add character box (as in the register sample) ===== */
-.pd-newchar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 14px 16px; border: 2px dashed var(--gray); border-radius: var(--r-card); }
-.pd-newchar input { flex: 1 1 160px; width: auto; min-height: 44px; background: var(--card); }
+.pd-newchar { justify-self: start; width: fit-content; max-width: 100%; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 14px 16px; border: 2px dashed var(--gray); border-radius: var(--r-card); }
+.pd-newchar input { flex: none; width: var(--newchar-w); min-height: 44px; background: var(--card); }
 .pd .pd-newchar .pd-primary { min-height: 44px; padding: 0 16px; border-radius: var(--r-sm); border: 1px solid var(--fg); }
 .pd-newchar .pd-err { flex-basis: 100%; }
 
 /* ===== editor slide on open (same duration and easing as the chart bars; tune --pd-ease) ===== */
-.pd { --bar-h: 14px; --bar-slide: .3s; --pd-ease: .7s cubic-bezier(.22,.8,.3,1); }
+.pd { --pick-gap: 24px; --newchar-w: 160px; --bar-h: 14px; --bar-slide: .3s; --pd-ease: .7s cubic-bezier(.22,.8,.3,1); }
 @keyframes pd-slide { from { opacity: 0; transform: translateY(var(--slide, 12px)); } to { opacity: 1; transform: none; } }
 .pd-editor { animation: pd-slide var(--pd-ease) both; }
 .pd-editor[data-flip="1"] { --slide: -12px; } /* flipped above: slides down; changing the var does not replay the animation */
