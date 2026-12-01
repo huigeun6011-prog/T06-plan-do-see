@@ -3,7 +3,7 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { setTodo, type Baseline, type Draft } from "../../lib/ui/draft";
 import { cycleCount, unitsToSend } from "../../lib/ui/pizza";
-import { formatMinutes, hasAnyTodos } from "../../lib/ui/week-ui";
+import { formatMinutes, hasAnyTodos, orderBySaved } from "../../lib/ui/week-ui";
 import { isLockedDone } from "../../lib/ui/week-draft";
 import { BossCell } from "../components/BossCell";
 import { IconTile } from "../components/IconTile";
@@ -13,7 +13,7 @@ import type { WeekData, WeekGroup, WeekTodo } from "./types";
 
 export type Edits = { base: Baseline; setDraft: (f: (d: Draft) => Draft) => void; failed: Record<string, string> };
 type Item = { t: WeekTodo; monthly: boolean };
-type Ctx = Edits & { today: string; cut: Set<string> };
+type Ctx = Edits & { today: string; cut: Set<string>; rank: ReadonlyMap<string, number> };
 
 function WeekTile({ todo, monthly, owner, ctx }: { todo: WeekTodo; monthly: boolean; owner: string; ctx: Ctx }) {
   const target = todo.target_count;
@@ -70,17 +70,18 @@ function mergeCards(data: WeekData): Card[] {
   return [...cards.values()];
 }
 
-const pair = (c: Card, pick: (g: WeekGroup) => WeekTodo[]): Item[] => [
+// Weekly and monthly entries in the order the character saved them (the monthly boss where it was put).
+const pair = (c: Card, pick: (g: WeekGroup) => WeekTodo[], rank: ReadonlyMap<string, number>): Item[] => orderBySaved([
   ...(c.weekly ? pick(c.weekly).map((t) => ({ t, monthly: false })) : []),
   ...(c.monthly ? pick(c.monthly).map((t) => ({ t, monthly: true })) : []),
-];
+], (i) => i.t.entry_id, rank);
 
 function CharacterCardView({ card, color, ctx }: { card: Card; color?: string; ctx: Ctx }) {
   const groups = [card.weekly, card.monthly].filter((g): g is WeekGroup => !!g);
   const done = groups.reduce((n, g) => n + g.totals.done_todos, 0);
   const total = groups.reduce((n, g) => n + g.totals.total_todos, 0);
   const remaining = groups.reduce((n, g) => n + g.totals.remaining_minutes, 0);
-  const rows = [pair(card, (g) => g.bosses), pair(card, (g) => g.missions), pair(card, (g) => g.others)];
+  const rows = [pair(card, (g) => g.bosses, ctx.rank), pair(card, (g) => g.missions, ctx.rank), pair(card, (g) => g.others, ctx.rank)];
   return (
     <article className="pd-char" aria-label={card.name} style={color ? ({ "--cc": color } as CSSProperties) : undefined}>
       <div className="pd-portrait">
@@ -96,7 +97,7 @@ function CharacterCardView({ card, color, ctx }: { card: Card; color?: string; c
 }
 
 // `data` already has the draft applied (checks, counters, minutes, recomputed summary).
-export function WeekView({ data, edits, colors }: { data: WeekData; edits: Edits; colors: Map<string, string> }) {
+export function WeekView({ data, edits, colors, rank }: { data: WeekData; edits: Edits; colors: Map<string, string>; rank: ReadonlyMap<string, number> }) {
   if (!hasAnyTodos([data.weekly, data.monthly])) {
     return (
       <Section no="01" title="주간">
@@ -107,7 +108,7 @@ export function WeekView({ data, edits, colors }: { data: WeekData; edits: Edits
       </Section>
     );
   }
-  const ctx: Ctx = { ...edits, today: data.today, cut: new Set([...data.summary.weekly.cutEntryIds, ...data.summary.monthly.cutEntryIds]) };
+  const ctx: Ctx = { ...edits, rank, today: data.today, cut: new Set([...data.summary.weekly.cutEntryIds, ...data.summary.monthly.cutEntryIds]) };
   return (
     <>
       <SummaryPanel summary={data.summary} colors={colors} />

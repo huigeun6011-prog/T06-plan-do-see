@@ -241,7 +241,7 @@ function removeChar(d: Draft, id: string): Draft {
   };
 }
 
-export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg: RegistrationData; base: Baseline; draft: Draft; setDraft: SetDraft; catalog: CatalogRow[]; icons: Record<string, string>; failed: Record<string, string> }) {
+export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader }: { reader: { begin: () => number; isCurrent: (t: number) => boolean; end: () => void }; reg: RegistrationData; base: Baseline; draft: Draft; setDraft: SetDraft; catalog: CatalogRow[]; icons: Record<string, string>; failed: Record<string, string> }) {
   const iconMap = useMemo(() => new Map(Object.entries(icons)), [icons]);
   const owners = ownersOf(reg, draft);
   const draftRef = useRef(draft);
@@ -261,16 +261,18 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     if (!file || busyOwner) return;
     const say = (n: ImportNotice) => setImpNote({ owner: owner.id, text: noticeText(n) });
     if (!file.type.startsWith("image/")) { say({ kind: "error", reason: "not-an-image" }); return; }
+    const token = reader.begin(); // the whole screen is locked until this ends
     setBusyOwner(owner.id);
     let result: Awaited<ReturnType<typeof recognizeScheduler>>;
-    try { result = await recognizeScheduler(file); } catch { result = { kind: "scheduler", status: "error", reason: "invalid-image" }; }
-    setBusyOwner(null);
+    try { result = await recognizeScheduler(file); } catch { result = { kind: "scheduler", status: "error", reason: "invalid-image" }; } finally { reader.end(); setBusyOwner(null); }
+    if (!reader.isCurrent(token)) return; // the draft was reset or the screen was left meanwhile: drop the result
     const plan = planSchedulerImport(result, entriesOf(reg, draftRef.current, owner.id), catalog);
     say(plan.notice);
     if (!plan.order.length) return; // nothing recognized (an error notice): no change
     setDraft((d) => {
       let n = d;
       for (const id of plan.remove) n = deleteEntry(n, id, true);
+      for (const id of plan.restore) n = deleteEntry(n, id, false); // a boss deleted earlier in the draft comes back
       const newIds: string[] = [];
       for (const fields of plan.add) {
         const id = tempId();
@@ -280,7 +282,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
       // The bosses take the screenshot's row order, inside the slots the boss group occupies (missions keep their places).
       const desired = plan.order.map((x) => (typeof x === "number" ? newIds[x] : x));
       const all = entryOrder(reg, n, owner.id);
-      const next = fillGroupSlots(all, [...plan.keep, ...newIds], desired);
+      const next = fillGroupSlots(all, [...plan.keep, ...plan.restore, ...newIds], desired);
       return next === all ? n : { ...n, entries: { ...n.entries, order: { ...n.entries.order, [owner.id]: next } } };
     });
   }
@@ -441,7 +443,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
           {!o.hidden && (
             <>
               {row(o, bosses, "boss", <>{hasPickableBoss(catalog, pickCtx(entries, null)) && <button type="button" className="pd-addcell" aria-label="보스 추가" title="보스 추가" onClick={() => setPicker({ owner: o.id, swap: null })}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>}
-                  <input ref={(el) => { fileInputs.current[o.id] = el; }} type="file" accept="image/*" hidden onChange={(ev) => { void importImage(o, ev.target.files?.[0]); ev.target.value = ""; }} />
+                  <input ref={(el) => { fileInputs.current[o.id] = el; }} type="file" accept="image/png" hidden onChange={(ev) => { void importImage(o, ev.target.files?.[0]); ev.target.value = ""; }} />
                   <button type="button" className="pd-addcell" aria-label="스케줄러 이미지로 보스 채우기" title="스케줄러 이미지로 보스 채우기" disabled={busyOwner !== null} onClick={() => fileInputs.current[o.id]?.click()}>{busyOwner === o.id ? <Spinner /> : <svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.image} /></svg>}</button></>)}
               {impNote?.owner === o.id && <p className="pd-impnote" role="status" onClick={() => setImpNote(null)}>{impNote.text}</p>}
               {picker?.owner === o.id && <Picker catalog={catalog} icons={iconMap} ctx={pickCtx(entries, picker.swap)} onPick={pick} />}

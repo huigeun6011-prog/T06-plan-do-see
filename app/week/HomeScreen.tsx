@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { CatalogRow } from "../../lib/catalog";
 import { applyChanges } from "../../lib/ui/apply-client";
 import { afterApply, changeCount, dropStaleTodos, emptyDraft, normalizeDraft, toChanges, type Draft, type Keyed } from "../../lib/ui/draft";
+import { createRequestTokens } from "../../lib/ui/request-token";
 import { canApply, leaveAfter, nextFocusIndex, shouldAskLeave, type LeaveChoice } from "../../lib/ui/leave";
 import { describeFailure, type Failure } from "../../lib/ui/apply-result";
 import { koMessage } from "../../lib/ui/messages";
@@ -25,10 +26,23 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
   const { draft, setDraft, restored } = useDraft();
   const base = useMemo(() => baselineOf(week, reg), [week, reg]);
   const view = useMemo(() => applyDraftToWeek(week, draft), [week, draft]);
+  const rank = useMemo(() => new Map(reg.characters.flatMap((g) => g.entries).map((e, i) => [e.root_id, i] as const)), [reg]); // saved entry order
   const colors = useMemo(() => allCharacterColors(reg.characters.map((g) => g.character)), [reg]);
   const count = changeCount(draft, base);
   const problem = draftProblem(draft, reg, catalog);
   const [busy, setBusy] = useState(false);
+  const [reading, setReading] = useState(false); // a screenshot is being read: locked like during `반영`
+  const tokens = useRef(createRequestTokens()).current;
+  const locked = busy || reading;
+  const reader = useMemo(() => ({ begin: () => { setReading(true); return tokens.begin(); }, isCurrent: tokens.isCurrent, end: () => setReading(false) }), [tokens]);
+  useEffect(() => () => tokens.cancel(), [tokens]); // unmounted: a late result is discarded
+  useEffect(() => { tokens.cancel(); }, [edit, tokens]); // the mode changed: so is the draft's context
+  useEffect(() => { // no navigation while reading
+    if (!reading) return;
+    const stop = (ev: MouseEvent) => { if ((ev.target as Element).closest?.(".pd-modesw a")) { ev.preventDefault(); ev.stopPropagation(); } };
+    document.addEventListener("click", stop, true);
+    return () => document.removeEventListener("click", stop, true);
+  }, [reading]);
   const [toast, setToast] = useState<string | null>(null);
   const [failed, setFailed] = useState<Record<string, string>>({});
   const [failures, setFailures] = useState<Failure[]>([]);
@@ -53,7 +67,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
 
   async function apply(): Promise<boolean> {
     const keyed = toChanges(draft, base);
-    if (!keyed.length || busy || problem) return false; // the same check as the bottom button
+    if (!keyed.length || busy || reading || problem) return false; // the same check as the bottom button
     setBusy(true);
     setToast(null);
     const r = await applyChanges(keyed.map((k) => k.change));
@@ -122,7 +136,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
     return () => document.removeEventListener("click", click, true);
   }, [edit, count]);
   async function choose(c: LeaveChoice) {
-    if (c === "apply" && !canApply(busy, count, problem)) return; // the reason is shown in the dialog
+    if (c === "apply" && !canApply(locked, count, problem)) return; // the reason is shown in the dialog
     setAsking(false);
     const ok = c === "apply" ? await apply() : undefined;
     if (c === "discard") revert();
@@ -132,7 +146,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
   const barOn = count > 0 || busy;
   const lastCount = useRef(0); // keep the last number on screen while the bar fades out
   if (count > 0) lastCount.current = count;
-  const revert = () => { setDraft(emptyDraft()); setFailed({}); setToast(null); };
+  const revert = () => { tokens.cancel(); setDraft(emptyDraft()); setFailed({}); setToast(null); };
   const setD = (f: (d: Draft) => Draft) => setDraft((d) => normalizeDraft(f(d), base));
   const [staleNote, setStaleNote] = useState(0);
   useEffect(() => { // a restored draft: earlier days' checks are dropped (and said so), the rest is normalized
@@ -146,20 +160,20 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
       {staleNote > 0 && (
         <p className="pd-banner" role="status">지난 날짜의 체크 {staleNote}개는 버렸습니다. <button type="button" className="pd-link2" onClick={() => setStaleNote(0)}>확인</button></p>
       )}
-      <div className="pd-busyw" inert={busy}>{/* nothing can be edited while a request is in flight */}
+      <div className="pd-busyw" inert={locked}>{/* nothing can be edited while a request is in flight */}
         {edit ? (
-          <EditView reg={reg} base={base} draft={draft} setDraft={setD} catalog={catalog} icons={icons} failed={failed} />
+          <EditView reg={reg} base={base} draft={draft} setDraft={setD} catalog={catalog} icons={icons} failed={failed} reader={reader} />
         ) : (
-          <WeekView data={view} edits={{ base, setDraft: setD, failed }} colors={colors} />
+          <WeekView data={view} edits={{ base, setDraft: setD, failed }} colors={colors} rank={rank} />
         )}
       </div>
       {asking && (
         <div className="pd-modalbg" onClick={() => setAsking(false)}>
           <div className="pd-modal" ref={modal} role="dialog" aria-modal="true" aria-label="반영 안 된 변경" onClick={(e) => e.stopPropagation()}>
             <p>반영 안 된 변경 {count}개</p>
-            <button type="button" className="pd-primary" autoFocus disabled={!canApply(busy, count, problem)} onClick={() => choose("apply")}>반영하고 나가기</button>
+            <button type="button" className="pd-primary" autoFocus disabled={!canApply(locked, count, problem)} onClick={() => choose("apply")}>반영하고 나가기</button>
             {problem && <p className="pd-err" role="status">{problem}</p>}
-            <button type="button" disabled={busy} onClick={() => choose("discard")}>버리고 나가기</button>
+            <button type="button" disabled={locked} onClick={() => choose("discard")}>버리고 나가기</button>
             <button type="button" onClick={() => choose("stay")}>계속 수정</button>
           </div>
         </div>
@@ -175,10 +189,10 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
         <div className="pd-applybar" role="region" aria-label="변경 사항" data-on={barOn ? "1" : "0"} aria-hidden={!barOn} inert={!barOn}>
           <span className="pd-applycount">변경 {count || lastCount.current}개</span>
           <span className="pd-applyhint">{problem ?? "이 브라우저에 임시 저장됨"}</span>
-          <button type="button" className="pd-ab" aria-label="되돌리기" title="되돌리기" onClick={revert} disabled={busy}>
+          <button type="button" className="pd-ab" aria-label="되돌리기" title="되돌리기" onClick={revert} disabled={locked}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5L4 8l3 3M4 8h8a4 4 0 010 8H9" /></svg>
           </button>
-          <button type="button" className="pd-ab pd-primary" aria-label={busy ? "반영 중" : "반영"} title={busy ? "반영 중" : "반영"} aria-busy={busy || undefined} onClick={apply} disabled={!canApply(busy, count, problem)}>
+          <button type="button" className="pd-ab pd-primary" aria-label={busy ? "반영 중" : "반영"} title={busy ? "반영 중" : "반영"} aria-busy={busy || undefined} onClick={apply} disabled={!canApply(locked, count, problem)}>
             {busy ? <Spinner /> : <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" /></svg>}
           </button>
         </div>
