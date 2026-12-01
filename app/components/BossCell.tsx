@@ -74,6 +74,6 @@ export function BossCell({ title, label, kind, monthly, done, count, times, minu
       </span>
     </button>
   );
-  const note = memo?.trim() ? memo : "";
+  const note = memo?.trim() && !done ? memo : ""; // a done cell shows the check badge in the same corner
   return note ? <span className="pd-cellwrap">{cell}<MemoMark memo={note} /></span> : cell;
 }

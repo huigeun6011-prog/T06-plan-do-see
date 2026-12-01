@@ -8,7 +8,7 @@ import { difficultyKey } from "../../lib/ui/boss-cell";
 import { CHARACTER_COLOR_NAMES } from "../../lib/ui/character-color-names";
 import { deleteEntry, editEntry, moveInList, type Baseline, type Draft } from "../../lib/ui/draft";
 import { newCharProblem, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
-import { canPickBoss, weeklyBossCount } from "../../lib/ui/week-draft";
+import { canPickBoss, weeklyBossCount, type PickCtx } from "../../lib/ui/week-draft";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { EDITOR_GAP, EDITOR_WIDTH, placeEditor, type Place } from "../../lib/ui/editor-place";
 import type { RegistrationData } from "../register/types";
@@ -125,36 +125,40 @@ function Editor({ e, max, price, imageUrl, move, onChange, onToggleDelete, onSwa
 }
 
 // Boss picker: the boss images, then each difficulty as the framed image with its crystal price.
-function Picker({ catalog, icons, weeklyCount, replacing, onPick, onClose }: { catalog: CatalogRow[]; icons: Map<string, string>; weeklyCount: number; replacing: { cycle: "weekly" | "monthly" } | null; onPick: (r: CatalogRow) => void; onClose: () => void }) {
+function Picker({ catalog, icons, ctx, onPick, onClose }: { catalog: CatalogRow[]; icons: Map<string, string>; ctx: PickCtx; onPick: (r: CatalogRow) => void; onClose: () => void }) {
   const groups = useMemo(() => groupCatalog(catalog), [catalog]);
   const [boss, setBoss] = useState<string | null>(null);
   const picked = groups.find((g) => g.boss === boss);
-  const ok = (r: CatalogRow) => canPickBoss(r, weeklyCount, replacing);
-  const full = !catalog.some((r) => r.cycle === "weekly" && ok(r));
+  const ok = (r: CatalogRow) => canPickBoss(r, ctx);
   return (
     <div className="pd-picker" role="group" aria-label="보스 고르기">
-      <div className="pd-pickgrid">
-        {full && <span className="pd-pickfull">주간 보스 12마리 가득</span>}
+      <div className="pd-wrow">
         {groups.map((g) => {
           const url = bossImageUrl(icons, g.boss);
+          const off = !g.rows.some(ok);
           return (
-            <button type="button" key={g.boss} className="pd-pickboss" aria-pressed={boss === g.boss} aria-label={g.boss} title={g.boss} onClick={() => setBoss(g.boss)}>
-              {url ? <img src={url} alt="" width={50} height={50} /> : <span aria-hidden="true">{g.boss[0]}</span>}
-            </button>
+            <div className="pd-wtile" key={g.boss}>
+              <button type="button" className="pd-pickboss" aria-pressed={boss === g.boss} aria-label={g.boss} title={g.boss} disabled={off} aria-disabled={off} onClick={() => setBoss(g.boss)}>
+                {url ? <img src={url} alt="" width={50} height={50} /> : <span aria-hidden="true">{g.boss[0]}</span>}
+              </button>
+            </div>
           );
         })}
-        <Ib icon="close" label="닫기" onClick={onClose} />
+        <div className="pd-wtile"><Ib icon="close" label="닫기" onClick={onClose} /></div>
       </div>
       {picked && (
-        <div className="pd-pickdiff">
+        <div className="pd-wrow">
           {picked.rows.map((r) => {
             const title = catalogTitle(r);
             const url = bossImageUrl(icons, r.boss);
+            const off = !ok(r);
             return (
-              <button type="button" key={title} className="pd-cell" aria-label={title} title={title} disabled={!ok(r)} onClick={() => onPick(r)}>
+              <div className="pd-wtile" key={title}>
+              <button type="button" className="pd-cell" aria-label={title} title={title} disabled={off} aria-disabled={off} onClick={() => onPick(r)}>
                 <span className="pd-ico" data-d={difficultyKey(title) ?? undefined}>{url ? <img src={url} alt="" width={50} height={50} /> : <span aria-hidden="true">{r.boss[0]}</span>}</span>
                 <span className="pd-info" aria-hidden="true"><span className="pd-pr"><img src={`/maple/item-icons/crystal_4001928_weekly.png`} alt="" />{formatMesoOk(r.price)}</span></span>
               </button>
+              </div>
             );
           })}
         </div>
@@ -288,6 +292,16 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     const bosses = entries.filter((e) => e.fields.kind === "boss");
     const missions = entries.filter((e) => e.fields.kind === "mission");
     const weeklyCount = weeklyBossCount(liveFields(entries));
+    const bossOf = (e: EEntry) => (e.fields.kind === "boss" ? findCatalogRow(catalog, e.fields.title) : undefined);
+    const pickCtx = (list: EEntry[], swapId: string | null): PickCtx => {
+      const own = swapId ? list.find((e) => e.id === swapId) : undefined;
+      const ownRow = own && bossOf(own);
+      return {
+        weeklyCount,
+        taken: new Set(list.filter((e) => !e.deleted).flatMap((e) => bossOf(e)?.boss ?? [])),
+        replacing: ownRow ? { boss: ownRow.boss, cycle: own.fields.cycle } : null,
+      };
+    };
     const problem = ownerProblem(entries, catalog);
     const openEntry = entries.find((e) => e.id === open);
     return (
@@ -319,7 +333,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
                 {missions.map((e) => cell(e, o.name))}
                 <button type="button" className="pd-addcell" aria-label="미션 추가" title="미션 추가" onClick={() => addEntry(o.id, missionFields(missions.length + 1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>
               </div></div>
-              {picker?.owner === o.id && <Picker catalog={catalog} icons={iconMap} weeklyCount={weeklyCount} replacing={picker.swap ? entries.find((e) => e.id === picker.swap)?.fields ?? null : null} onPick={pick} onClose={() => setPicker(null)} />}
+              {picker?.owner === o.id && <Picker catalog={catalog} icons={iconMap} ctx={pickCtx(entries, picker.swap)} onPick={pick} onClose={() => setPicker(null)} />}
               {openEntry && !picker && (
                 <FloatingEditor
                   e={openEntry} imageUrl={openEntry.fields.kind === "boss" ? bossImageUrl(iconMap, openEntry.fields.title) : null} max={openEntry.fields.kind === "boss" ? findCatalogRow(catalog, openEntry.fields.title)?.maxParty ?? null : null}
