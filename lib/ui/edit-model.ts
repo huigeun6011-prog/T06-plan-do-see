@@ -6,31 +6,27 @@ import type { Draft } from "./draft";
 import { bossLimitReached, entryFields, validateFields } from "./week-draft";
 
 // The edit screen's view of "registered data + draft". Pure, so it is testable without React.
-export type EOwner = { id: string; name: string; color: string | null; isNew: boolean; hidden: boolean; account: boolean };
+export type EOwner = { id: string; name: string; color: string | null; isNew: boolean; hidden: boolean };
 export type EEntry = { id: string; ownerId: string; fields: EntryFields; isNew: boolean; deleted: boolean; edited: boolean };
-
-export const ACCOUNT_ID = "account";
 
 export function ownersOf(reg: RegistrationData, d: Draft): EOwner[] {
   const real = reg.characters.map((g) => g.character);
   const all = [...real.map((c) => c.id), ...d.chars.added.map((c) => c.tempId)];
   const order = d.chars.order ? [...d.chars.order.filter((id) => all.includes(id)), ...all.filter((id) => !d.chars.order!.includes(id))] : all;
   const hidden = new Set(d.chars.hidden);
-  const out: EOwner[] = order.map((id) => {
+  return order.map((id) => {
     const c = real.find((x) => x.id === id);
     const n = d.chars.added.find((x) => x.tempId === id);
     return {
-      id, isNew: !c, hidden: hidden.has(id), account: false,
+      id, isNew: !c, hidden: hidden.has(id),
       name: d.chars.rename[id] ?? c?.name ?? n!.name,
       color: id in d.chars.color ? d.chars.color[id] : (c ? c.color : n!.color),
     };
   });
-  if (reg.account.entries.length) out.push({ id: ACCOUNT_ID, name: "계정", color: null, isNew: false, hidden: false, account: true });
-  return out;
 }
 
 export function entriesOf(reg: RegistrationData, d: Draft, ownerId: string): EEntry[] {
-  const group = ownerId === ACCOUNT_ID ? reg.account : reg.characters.find((g) => g.character.id === ownerId);
+  const group = reg.characters.find((g) => g.character.id === ownerId);
   const base = (group?.entries ?? []).map((e) => ({ id: e.root_id, fields: entryFields(e) }));
   const added = d.entries.added.filter((e) => e.ownerId === ownerId).map((e) => ({ id: e.tempId, fields: e.fields }));
   const all = [...base, ...added];

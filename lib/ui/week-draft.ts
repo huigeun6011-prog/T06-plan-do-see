@@ -19,8 +19,9 @@ export function baselineOf(week: WeekData, reg: RegistrationData): Baseline {
       }
     }
   }
-  const entries: BaseEntry[] = [...reg.characters.flatMap((g) => g.entries.map((e) => ({ e, owner: g.character.id as string | null }))), ...reg.account.entries.map((e) => ({ e, owner: null }))]
-    .map(({ e, owner }) => ({ rootId: e.root_id, version: e.version_id, ownerId: owner, fields: entryFields(e) }));
+  const entries: BaseEntry[] = reg.characters.flatMap(({ character, entries }) =>
+    entries.map((e) => ({ rootId: e.root_id, version: e.version_id, ownerId: character.id, fields: entryFields(e) })),
+  );
   return { today: week.today, chars: reg.characters.map((g) => ({ id: g.character.id, name: g.character.name, color: g.character.color })), entries, todos };
 }
 

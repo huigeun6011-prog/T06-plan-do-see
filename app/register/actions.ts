@@ -5,17 +5,13 @@ import { createCharacter, renameCharacter } from "../../db/characters";
 import { connectDatabase } from "../../db/client";
 import { bossSlotRequests, checkBossSlots } from "../../db/entry-limits";
 import { createEntry, deleteEntry, editEntry } from "../../db/entries";
-import { commitEntryLines, loadRegistration, reorderCharacters, reorderEntries } from "../../db/register";
+import { commitEntryLines, reorderCharacters, reorderEntries } from "../../db/register";
 import { parseEntryLines } from "../../lib/entry-lines";
 import { ValidationError } from "../../lib/validate";
 import { entryEditActionResult, withRegistrationResult } from "./action-result";
 import type {
-  Character, Entry, EntryInput, EntryLineDefaults, EntryLinePreview, RegistrationActionResult, RegistrationData,
+  Character, Entry, EntryInput, EntryLineDefaults, EntryLinePreview, RegistrationActionResult,
 } from "./types";
-
-export async function loadRegistrationAction(): Promise<RegistrationActionResult<{ data: RegistrationData }>> {
-  return withRegistrationResult(async () => ({ ok: true, data: await loadRegistration(connectDatabase()) }));
-}
 
 export async function addCharacterAction(name: string): Promise<RegistrationActionResult<{ character: Character }>> {
   return withRegistrationResult(async () => {

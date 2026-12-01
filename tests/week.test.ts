@@ -62,7 +62,7 @@ describe("week data", () => {
     await expect(hideCharacter(sql, character.id)).resolves.toBe(true);
     await expect(getCharacter(sql, character.id)).resolves.toBeNull();
     await expect(listEntries(sql)).resolves.toEqual([]);
-    await expect(loadRegistration(sql)).resolves.toMatchObject({ characters: [], account: { entries: [] } });
+    await expect(loadRegistration(sql)).resolves.toEqual({ characters: [] });
     await expect(loadWeek(sql, now)).resolves.toMatchObject({
       weekly: { groups: [] }, summary: { weekly: { characters: [], totals: { items: 0 } } },
     });

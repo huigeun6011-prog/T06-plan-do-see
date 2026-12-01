@@ -19,7 +19,7 @@ export const emptyDraft = (): Draft => ({
 
 // What the server last told us; the draft is compared against it.
 export type BaseTodo = { is_done: boolean; target_count: number; today_units: number; minutes: number | null };
-export type BaseEntry = { rootId: string; version: string; ownerId: string | null; fields: EntryFields };
+export type BaseEntry = { rootId: string; version: string; ownerId: string; fields: EntryFields };
 export type Baseline = {
   today: string;
   chars: { id: string; name: string; color: string | null }[]; // in server order

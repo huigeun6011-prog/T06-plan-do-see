@@ -35,11 +35,11 @@ export function cubeSections(c: Cubes): { key: keyof Cubes; width: string; divid
   });
 }
 
-// Character color by id: its own color, else a pastel by position among the weekly characters. The account row has none.
+// Character color by id: its own color, else a pastel by position among the weekly characters.
 export function characterColors(s: WeekSummary): Map<string, string> {
   const out = new Map<string, string>();
-  s.weekly.characters.filter((c) => c.kind === "char" && c.characterId).forEach((c, i) => out.set(c.characterId!, c.color ?? defaultCharacterColor(i)));
+  s.weekly.characters.forEach((c, i) => out.set(c.characterId, c.color ?? defaultCharacterColor(i)));
   return out;
 }
 
-export const rowColor = (colors: Map<string, string>, c: PeriodSummary["characters"][number]): string | undefined => (c.characterId ? colors.get(c.characterId) : undefined);
+export const rowColor = (colors: Map<string, string>, c: PeriodSummary["characters"][number]): string | undefined => colors.get(c.characterId);

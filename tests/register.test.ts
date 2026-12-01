@@ -39,7 +39,6 @@ describe("registration services", () => {
       ] },
       { character: { id: third.id }, entries: [{ ...thirdEntry, version_id: thirdEntry.id }] },
     ]);
-    expect(loaded.account).toEqual({ character: null, entries: [] });
   });
 
   it("reorders entries and characters in a single statement each without adding versions", async () => {

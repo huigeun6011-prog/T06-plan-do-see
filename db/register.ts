@@ -10,7 +10,6 @@ export type RegistrationEntry = Entry & { version_id: string };
 export type RegistrationCharacterGroup = { character: Character; entries: RegistrationEntry[] };
 export type RegistrationData = {
   characters: RegistrationCharacterGroup[];
-  account: { character: null; entries: RegistrationEntry[] };
 };
 export type CommitEntryLinesResult = { entries: Entry[]; conflictingLines: number[] };
 
@@ -25,8 +24,6 @@ export async function loadRegistration(sql: SqlClient): Promise<RegistrationData
   }
   return {
     characters: characters.map((character) => ({ character, entries: grouped.get(character.id) ?? [] })),
-    // The legacy /register screen still expects this empty slot until edit mode replaces it.
-    account: { character: null, entries: [] },
   };
 }
 
