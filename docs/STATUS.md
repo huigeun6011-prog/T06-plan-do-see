@@ -3,7 +3,7 @@
 > The first thing a new agent reads after `AGENTS.md`. Keep it short and true. Owned by the Orchestrator.
 
 - **Phase:** Active
-- **Last updated:** 2026-12-01 by Claude (Orchestrator, design role)
+- **Last updated:** 2026-12-01 by Codex (Orchestrator)
 - **Branch in use:** `main` (edit-mode round merged, production schema applied and pushed on 2026-11-30; live)
 
 ## Summary
@@ -87,6 +87,7 @@ Details: `docs/history/decision-log-2026-11.md`.
 
 ## Decision log
 
+- 2026-12-01: document the screenshot recognition experiments and the proposed per-cell detection approach for later FHD/QHD work. Per-cell detection is intended to handle changes in screen layout without a fixed pixel pitch.
 - 2026-12-01: drag and drop uses `@dnd-kit/core` + `@dnd-kit/sortable`, same character and same row group only, `<` `>` stay (ADR 0008 accepted: the human tried it and liked it).
 - 2026-12-01: a boss may be registered once per character, all difficulties closed in the picker; at 12 weekly bosses only the monthly Black Mage can be added; no explanatory text for disabled candidates (human dislikes such notes).
 - 2026-12-01: counter missions: `minutes` is per unit, total = minutes x count, the cell shows the per-unit minutes; the rings and the sticky bar use `progress` so each click moves them.
@@ -144,6 +145,7 @@ Short form (what + why). Full original entries with the checks that were run: `d
 
 ## Parked / undecided
 
+- MapleStory screenshot recognition: [handoff and verification plan](plans/0002-maple-screenshot-recognition.md). FHD experiments used fixed coordinates and are outside the app. Future work can start with FHD samples; real QHD captures of the scheduler and sequence screens are still needed for final resolution checks.
 - Design redesign, waiting for the human (2026-11-30): a final look at sample v9 (`docs/design/mockups/week-ab.html` v9: thin completion bars plus stacked income bars in character colors, fixed totals in the card head, no boxes around bosses, a `피드백` button to click and tag what to change), then "반영해" to delegate: Implementer (totals, 90 limit, image lookup by name) and UI (restyle), in separate worktrees. The 10 icon-only bosses (발록 and others) are monthly or season bosses the human never clears: not added to the catalog (resolved).
 - Human, 2026-11-30: in the crystal income (bar and ring) the EARNED amounts are packed one after another from the start, grouped per character, not placed inside a reserved section per character; the outermost ring (week or month completion) is thin (4 px) in both ring variants; the difficulty frame stays 3 px (a thinner try was reverted); the font chooser and the difficulty test legend are removed from the sample (Tmoney Round Wind is final).
 - Card layout (human, 2026-11-30): the card has the character photo on the left with the name below, and the items laid out horizontally on the right; the card no longer shows income (it is in the ring legend). Character photos do not exist yet; the sample shows a square with the initial.
