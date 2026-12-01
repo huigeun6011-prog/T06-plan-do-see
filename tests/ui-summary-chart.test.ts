@@ -45,9 +45,9 @@ it("character colors: own color else pastel by position", () => {
     { ...t, characterId: "c", name: "계정", kind: "char" as const, color: null }],
     totals: t, scales: { mesoOk: 5, cubes: 50, minutes: 30 }, overLimit: false, cutEntryIds: [] };
   const m = characterColors({ weekly: per, monthly: per } as WeekSummary);
-  expect(m.get("a")).toBe("#b5e0c8");
+  expect(m.get("a")).toBe("#f0c0bc");
   expect(m.get("b")).toBe("#123456");
-  expect(m.get("c")).toBe("#bcd6f4");
+  expect(m.get("c")).toBe("#c5cbea");
 });
 
 import { defaultCharacterColor } from "../lib/ui/boss-cell";
