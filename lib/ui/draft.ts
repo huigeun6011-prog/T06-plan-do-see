@@ -75,7 +75,7 @@ export function toChanges(draft: Draft, base: Baseline): Keyed[] {
 
   for (const [todoId, t] of Object.entries(draft.todos)) {
     const b = base.todos[todoId];
-    if (!b) continue;
+    if (!b || isStaleTodo(draft, todoId, base.today)) continue;
     const runDate = draft.todoDate?.[todoId] ?? base.today;
     if (t.done !== undefined && t.done !== b.is_done) push(`todo.done:${todoId}`, { op: "todo.done", todoId, done: t.done, runDate });
     if (t.units !== undefined && t.units !== b.today_units) push(`todo.units:${todoId}`, { op: "todo.units", todoId, units: t.units, runDate });
@@ -85,6 +85,22 @@ export function toChanges(draft: Draft, base: Baseline): Keyed[] {
 }
 
 export const changeCount = (draft: Draft, base: Baseline): number => toChanges(draft, base).length;
+
+// A todo change made on an earlier Seoul day cannot be recorded today (00:00 KST lock): it is not counted and not sent.
+export const isStaleTodo = (draft: Draft, todoId: string, today: string): boolean => {
+  const day = draft.todoDate?.[todoId];
+  return day !== undefined && day !== today;
+};
+
+// The draft without its stale todo changes, and how many there were. Entry and character changes are kept.
+export function dropStaleTodos(draft: Draft, today: string): { draft: Draft; dropped: number } {
+  const stale = Object.keys(draft.todos).filter((id) => isStaleTodo(draft, id, today));
+  if (!stale.length) return { draft, dropped: 0 };
+  const d: Draft = JSON.parse(JSON.stringify(draft));
+  for (const id of stale) { delete d.todos[id]; delete d.todoDate?.[id]; }
+  pruneStamps(d);
+  return { draft: d, dropped: stale.length };
+}
 
 // Drop the stamps of changes that are gone.
 function pruneStamps(d: Draft): void {
@@ -100,7 +116,7 @@ function pruneStamps(d: Draft): void {
 
 // Remove what the server accepted, but only where the draft STILL holds the value that was sent: anything edited while
 // the request was in flight stays as a pending change. Temp ids are swapped for real ones everywhere that is left.
-export function afterApply(draft: Draft, applied: Keyed[], ids: Record<string, string>): Draft {
+export function afterApply(draft: Draft, applied: Keyed[], ids: Record<string, string>, base?: Baseline): Draft {
   const d: Draft = JSON.parse(JSON.stringify(draft));
   const hidden = new Set(draft.chars.hidden);
   const gone = new Set(draft.entries.deleted);
@@ -150,13 +166,24 @@ export function afterApply(draft: Draft, applied: Keyed[], ids: Record<string, s
   pruneStamps(d);
   let json = JSON.stringify(d);
   for (const [temp, real] of Object.entries(ids)) json = json.replaceAll(`"${temp}"`, `"${real}"`);
-  return JSON.parse(json);
+  const out: Draft = JSON.parse(json);
+  // An order that was not sent because it was the default (saved order, then the new entries) must not stay behind.
+  if (base) {
+    for (const [owner, order] of Object.entries(out.entries.order)) {
+      const saved = base.entries.filter((e) => e.ownerId === owner).map((e) => e.rootId);
+      const okAdds = applied.flatMap(({ change: c }) => (c.op === "entry.add" && (ids[c.characterId] ?? c.characterId) === owner ? [ids[c.tempId] ?? c.tempId] : []));
+      const pending = out.entries.added.filter((e) => e.ownerId === owner).map((e) => e.tempId);
+      if (same(order, [...saved, ...okAdds, ...pending])) delete out.entries.order[owner];
+    }
+  }
+  return out;
 }
 
 // A value equal to the baseline removes its key, so the draft stays minimal.
 export function setTodo(draft: Draft, base: Baseline, todoId: string, patch: TodoDraft): Draft {
   const b = base.todos[todoId];
-  const t: TodoDraft = { ...draft.todos[todoId], ...patch };
+  const stale = isStaleTodo(draft, todoId, base.today); // an earlier day's check is replaced by today's click
+  const t: TodoDraft = { ...(stale ? {} : draft.todos[todoId]), ...patch };
   if (b) {
     if (t.done === b.is_done) delete t.done;
     if (t.units === b.today_units) delete t.units;
@@ -165,13 +192,18 @@ export function setTodo(draft: Draft, base: Baseline, todoId: string, patch: Tod
   const todos = { ...draft.todos };
   if (Object.keys(t).length) todos[todoId] = t;
   else delete todos[todoId];
+  if (stale && draft.todoDate) {
+    const { [todoId]: _old, ...rest } = draft.todoDate;
+    void _old;
+    return { ...draft, todos, todoDate: rest };
+  }
   return { ...draft, todos };
 }
 
 // The draft without any trace of no-ops: a value equal to what is saved, an order equal to the saved order, and
 // references to things that no longer exist (an added then deleted entry or character) are removed.
 export function normalizeDraft(draft: Draft, base: Baseline): Draft {
-  const d: Draft = JSON.parse(JSON.stringify(draft));
+  const d: Draft = JSON.parse(JSON.stringify(dropStaleTodos(draft, base.today).draft));
   const baseChar = new Map(base.chars.map((c) => [c.id, c]));
   const baseEntry = new Map(base.entries.map((e) => [e.rootId, e]));
 
@@ -204,7 +236,9 @@ export function normalizeDraft(draft: Draft, base: Baseline): Draft {
   for (const [owner, order] of Object.entries(d.entries.order)) {
     const known = new Set([...base.entries.filter((e) => e.ownerId === owner).map((e) => e.rootId), ...d.entries.added.filter((e) => e.ownerId === owner).map((e) => e.tempId)]);
     const ids = order.filter((id) => known.has(id));
-    if (!knownChars.has(owner) || same(ids, base.entries.filter((e) => e.ownerId === owner).map((e) => e.rootId))) delete d.entries.order[owner];
+    const saved = base.entries.filter((e) => e.ownerId === owner).map((e) => e.rootId);
+    const appended = [...saved, ...d.entries.added.filter((e) => e.ownerId === owner).map((e) => e.tempId)]; // the default: new ones at the end
+    if (!knownChars.has(owner) || same(ids, saved) || same(ids, appended)) delete d.entries.order[owner];
     else d.entries.order[owner] = ids;
   }
   // Remember what the surviving changes were made against (first change wins).

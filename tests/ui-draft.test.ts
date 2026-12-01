@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { EntryFields } from "../lib/changes";
-import { afterApply, deleteEntry, editEntry, emptyDraft, moveInList, parseDraft, setTodo, toChanges, type Baseline } from "../lib/ui/draft";
+import { afterApply, deleteEntry, dropStaleTodos, editEntry, emptyDraft, moveInList, parseDraft, setTodo, toChanges, type Baseline } from "../lib/ui/draft";
 
 const f = (o: Partial<EntryFields> = {}): EntryFields => ({ kind: "boss", title: "하드 스우", minutes: 10, partySize: 1, rewardMeso: 100, doping: "base", memo: "", targetCount: 1, cycle: "weekly", ...o });
 const base: Baseline = {
@@ -136,10 +136,9 @@ describe("afterApply is value-aware", () => {
 });
 
 describe("a change remembers what it was made against", () => {
-  it("a draft made on day D and applied on D+1 sends runDate D; the stamp goes with the change", () => {
+  it("a todo change keeps its date; on the next day it is not sent (see the stale tests)", () => {
     const d = normalizeDraft(setTodo(emptyDraft(), base, "t1", { done: true }), base);
-    const tomorrow = { ...base, today: "2026-12-02" };
-    expect(toChanges(d, tomorrow)[0].change).toMatchObject({ op: "todo.done", runDate: "2026-12-01" });
+    expect(toChanges(d, base)[0].change).toMatchObject({ op: "todo.done", runDate: "2026-12-01" });
     expect(normalizeDraft(setTodo(d, base, "t1", { done: false }), base).todoDate).toBeUndefined();
   });
   it("an entry edited against version 5 sends 5 although the base is now 6", () => {
@@ -191,5 +190,43 @@ describe("parseDraft checks the shape", () => {
     const d = JSON.parse(JSON.stringify(good));
     mutate(d);
     expect(parseDraft(JSON.stringify(d))).toBeNull();
+  });
+});
+
+describe("a draft from an earlier day", () => {
+  const tomorrow = { ...base, today: "2026-12-02" };
+  const made = () => normalizeDraft(editEntry(setTodo(emptyDraft(), base, "t1", { done: true }), "e1", { minutes: 12 }), base);
+  it("drops the todo changes, keeps the entry edit", () => {
+    const { draft, dropped } = dropStaleTodos(made(), tomorrow.today);
+    expect(dropped).toBe(1);
+    expect(draft.todos).toEqual({});
+    expect(draft.todoDate).toBeUndefined();
+    expect(draft.entries.edit).toEqual({ e1: { minutes: 12 } });
+    expect(ops2(made(), tomorrow)).toEqual(["entry.edit"]); // and toChanges never sends the stale check
+  });
+  it("a fresh click on the new day is stamped with the new day", () => {
+    const d = normalizeDraft(setTodo(dropStaleTodos(made(), tomorrow.today).draft, tomorrow, "t1", { done: true }), tomorrow);
+    expect(toChanges(d, tomorrow).find((k) => k.change.op === "todo.done")?.change).toMatchObject({ runDate: "2026-12-02" });
+  });
+  it("a click over a stale entry replaces it instead of keeping the old date", () => {
+    const d = normalizeDraft(setTodo(made(), tomorrow, "t1", { done: true }), tomorrow);
+    expect(d.todoDate).toEqual({ t1: "2026-12-02" });
+  });
+});
+const ops2 = (d: ReturnType<typeof emptyDraft>, b: Baseline) => toChanges(d, b).map((k) => k.change.op);
+
+describe("a skipped default order does not linger", () => {
+  it("normalize drops saved+appended; a real reorder stays", () => {
+    const added = { tempId: "tmp1", ownerId: "c1", fields: f({ title: "n" }) };
+    const d = { ...emptyDraft(), entries: { ...emptyDraft().entries, added: [added], order: { c1: ["e1", "e2", "tmp1"] } } };
+    expect(normalizeDraft(d, base).entries.order).toEqual({});
+    expect(normalizeDraft({ ...d, entries: { ...d.entries, order: { c1: ["e2", "e1", "tmp1"] } } }, base).entries.order).toEqual({ c1: ["e2", "e1", "tmp1"] });
+  });
+  it("after apply nothing is left behind (the order was not sent)", () => {
+    const added = { tempId: "tmp1", ownerId: "c1", fields: f({ title: "n" }) };
+    const d = { ...emptyDraft(), entries: { ...emptyDraft().entries, added: [added], order: { c1: ["e1", "e2", "tmp1"] } } };
+    const sent = toChanges(d, base);
+    expect(sent.map((k) => k.change.op)).toEqual(["entry.add"]);
+    expect(afterApply(d, sent, { tmp1: "e9" }, base)).toEqual(emptyDraft());
   });
 });

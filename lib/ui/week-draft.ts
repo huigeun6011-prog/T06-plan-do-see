@@ -3,7 +3,7 @@ import { entryKind, MAX_WEEKLY_BOSSES_PER_CHARACTER } from "../limits";
 import { buildWeekSummary, type WeekSummaryItem } from "../week-summary";
 import type { WeekData, WeekGroup, WeekPeriod, WeekTodo } from "../../db/week";
 import type { RegistrationData, RegistrationEntry } from "../../db/register";
-import type { Baseline, BaseEntry, Draft } from "./draft";
+import { isStaleTodo, type Baseline, type BaseEntry, type Draft } from "./draft";
 
 export const entryFields = (e: RegistrationEntry): EntryFields => ({
   kind: entryKind(e.tags), title: e.title, minutes: e.clear_minutes, partySize: e.party_size, rewardMeso: Number(e.reward_meso),
@@ -45,7 +45,7 @@ export function applyDraftToWeek(data: WeekData, draft: Draft): WeekData {
   const period = (p: WeekPeriod, key: "w" | "m"): WeekPeriod => ({
     ...p,
     groups: p.groups.map((g): WeekGroup => {
-      const map = (list: WeekTodo[]) => list.map((t) => withDraft(t, draft.todos[t.id], data.today));
+      const map = (list: WeekTodo[]) => list.map((t) => withDraft(t, isStaleTodo(draft, t.id, data.today) ? undefined : draft.todos[t.id], data.today));
       const next = { ...g, bosses: map(g.bosses), missions: map(g.missions), others: map(g.others) };
       for (const t of [...next.bosses, ...next.missions, ...next.others]) {
         items.push({ ...t, period: key, characterId: g.character?.id ?? null, characterName: g.character?.name ?? null, characterColor: g.character?.color ?? null });
