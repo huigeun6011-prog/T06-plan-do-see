@@ -7,7 +7,7 @@ import { catalogTitle, findCatalogRow, groupCatalog, rewardFor, type CatalogRow 
 import type { EntryFields } from "../../lib/changes";
 import { CHARACTER_COLORS } from "../../lib/character-colors";
 import { bossImageUrl } from "../../lib/boss-icons";
-import { difficultyKey } from "../../lib/ui/boss-cell";
+import { cellLetters, difficultyKey } from "../../lib/ui/boss-cell";
 import { CHARACTER_COLOR_NAMES } from "../../lib/ui/character-color-names";
 import { deleteEntry, editEntry, moveInList, type Baseline, type Draft } from "../../lib/ui/draft";
 import { fillGroupSlots, moveWithinGroup, newCharProblem, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
@@ -120,18 +120,18 @@ function Editor({ e, max, price, imageUrl, move, onChange, onToggleDelete, onSwa
   const timer = f.minutes !== null;
   const lastMin = useRef(10); // restored when the clock is switched back on
   if (f.minutes !== null) lastMin.current = f.minutes;
-  const letter = [...f.title.trim()][0] ?? "";
+  const letter = cellLetters(f.title);
   const style = place ? ({ width: place.width, left: place.left, top: place.top, bottom: place.bottom, "--tail": `${place.tailX}px` } as CSSProperties) : ({ width: EDITOR_WIDTH, visibility: "hidden" } as CSSProperties);
   return (
     <div className="pd-editor" ref={panelRef} role="group" aria-label={`${f.title} 수정`} data-flip={place?.flip ? "1" : undefined} style={style}>
       <div className="pd-ehead">
         {isBoss ? (
           <button type="button" className="pd-swapimg" aria-label="다른 보스나 난이도로 바꾸기" title="다른 보스나 난이도로 바꾸기" onClick={onSwap}>
-            <span className="pd-ico" data-d={difficultyKey(f.title) ?? undefined}>{imageUrl ? <img src={imageUrl} alt="" width={50} height={50} /> : <span aria-hidden="true">{letter}</span>}</span>
+            <span className="pd-ico" data-n={letter.length > 1 ? 2 : 1} data-d={difficultyKey(f.title) ?? undefined}>{imageUrl ? <img src={imageUrl} alt="" width={50} height={50} /> : <span aria-hidden="true">{letter}</span>}</span>
             <span className="pd-swapbadge" aria-hidden="true"><svg viewBox="0 0 20 20"><path d={PATHS.swap} /></svg></span>
           </button>
         ) : (
-          <span className="pd-swapimg"><span className="pd-ico" aria-hidden="true">{letter}</span></span>
+          <span className="pd-swapimg"><span className="pd-ico" data-n={letter.length > 1 ? 2 : 1} data-p={f.cycle === "monthly" ? "m" : "w"} aria-hidden="true">{letter}</span></span>
         )}
         {isBoss ? <span className="pd-bossname" title={f.title}>{f.title}</span> : <input aria-label="이름" placeholder="이름" value={f.title} maxLength={100} onChange={(ev) => onChange({ title: ev.target.value })} aria-invalid={!f.title.trim()} />}
       </div>
@@ -370,7 +370,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
           title={f.title} label={[ownerName, f.title, f.minutes ? `${f.minutes}분` : "", f.partySize > 1 ? `${f.partySize}인` : "", e.deleted ? "삭제 예정" : "", err ?? ""].filter(Boolean).join(", ")}
           kind={f.kind} monthly={monthly} done={false} minutes={f.minutes} times={counter ? f.targetCount : undefined}
           reward={f.kind === "boss" ? { meso: f.rewardMeso, gold: row?.gold ?? 0, silver: row?.silver ?? 0, bronze: row?.bronze ?? 0 } : null}
-          imageUrl={f.kind === "boss" ? bossImageUrl(iconMap, f.title) : null} pizza={counter ? { target: f.targetCount, floor: 0, units: 0 } : undefined} memo={f.memo}
+          imageUrl={f.kind === "boss" ? bossImageUrl(iconMap, f.title) : null} pizza={counter ? { target: f.targetCount, floor: 0, units: 0 } : undefined} memo={f.memo} party={f.kind === "boss" ? f.partySize : undefined}
           mark={err ? "del" : mark} expanded={open === e.id} onClick={() => { if (picker) { setPicker(null); setOpen(e.id); } else setOpen(open === e.id ? null : e.id); }}
         />
         {e.deleted && <span className="pd-del">삭제 예정</span>}

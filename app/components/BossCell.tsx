@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { difficultyKey } from "../../lib/ui/boss-cell";
+import { cellLetters, difficultyKey } from "../../lib/ui/boss-cell";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { wedgePoints, wedgeStates } from "../../lib/ui/pizza";
 
@@ -14,7 +14,7 @@ function Pizza({ letter, target, floor, units }: { letter: string; target: numbe
   return (
     <svg className="pd-pizza" viewBox="0 0 50 50" width="50" height="50" aria-hidden="true">
       {states.map((s, i) => <polygon key={i} points={wedgePoints(i, target, 50)} data-s={s} />)}
-      <text x="25" y="25" textAnchor="middle" dominantBaseline="central">{letter}</text>
+      <text x="25" y="25" textAnchor="middle" dominantBaseline="central" data-n={letter.length > 1 ? 2 : 1}>{letter}</text>
     </svg>
   );
 }
@@ -40,12 +40,12 @@ function MemoMark({ memo }: { memo: string }) {
 }
 
 // Boss or mission cell: no box. Framed image (letter placeholder without one), reward text under it, check badge when done.
-export function BossCell({ title, label, kind, monthly, done, count, times, minutes, reward, imageUrl, cut, busy, locked, mark, expanded, pressed, pizza, memo, onClick }: {
+export function BossCell({ title, label, kind, monthly, done, count, times, minutes, reward, imageUrl, cut, busy, locked, mark, expanded, pressed, pizza, memo, party, onClick }: {
   title: string; label: string; kind: "boss" | "mission" | "other"; monthly: boolean; done: boolean; count?: string; times?: number; minutes?: number | null;
   reward: CellReward | null; imageUrl: string | null; cut?: boolean; busy?: boolean; locked?: boolean; mark?: CellMark;
-  expanded?: boolean; pressed?: boolean; pizza?: { target: number; floor: number; units: number }; memo?: string; onClick: () => void;
+  expanded?: boolean; pressed?: boolean; pizza?: { target: number; floor: number; units: number }; memo?: string; party?: number; onClick: () => void;
 }) {
-  const letter = [...title.trim()][0] ?? "";
+  const letter = cellLetters(title);
   const crystal = monthly ? "crystal_4001929_monthly.png" : "crystal_4001928_weekly.png";
   const cell = (
     <button
@@ -55,9 +55,10 @@ export function BossCell({ title, label, kind, monthly, done, count, times, minu
       <span className="pd-tm" aria-hidden="true">
         {minutes ? <><svg viewBox="0 0 12 12"><circle cx="6" cy="7" r="4" /><path d="M6 7V4.8M4.5 1.2h3" /></svg>{minutes}분</> : null}
       </span>
-      <span className="pd-ico" data-d={kind === "boss" ? difficultyKey(title) ?? undefined : undefined}>
+      <span className="pd-ico" data-n={letter.length > 1 ? 2 : 1} data-d={kind === "boss" ? difficultyKey(title) ?? undefined : undefined} data-p={kind === "mission" ? (monthly ? "m" : "w") : undefined}>
         {pizza ? <Pizza letter={letter} {...pizza} /> : imageUrl ? <img src={imageUrl} alt="" width={50} height={50} /> : <span aria-hidden="true">{letter}</span>}
       </span>
+      {party !== undefined && party >= 2 && <span className="pd-party" aria-hidden="true">{party}</span>}
       {done && <span className="pd-chk" aria-hidden="true">✓</span>}
       {mark && <span className="pd-mark2" data-m={mark} aria-hidden="true">{mark === "new" ? "+" : mark === "del" ? "×" : "•"}</span>}
       <span className="pd-info" aria-hidden="true">

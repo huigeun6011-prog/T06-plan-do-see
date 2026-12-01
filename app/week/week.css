@@ -265,3 +265,14 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-char[data-over="1"] { outline: 2px dashed var(--cc, var(--dim)); outline-offset: -6px; }
 .pd-char[aria-busy="true"] { opacity: .6; pointer-events: none; }
 .pd-impnote { margin: 0; font-size: .85rem; color: var(--dim); cursor: pointer; }
+
+/* two-letter tiles */
+.pd-ico[data-n="2"] { font-size: .95rem; letter-spacing: -.02em; }
+.pd-pizza text[data-n="2"] { font-size: 14px; }
+/* mission frames follow the period color; the boss difficulty frames are untouched */
+.pd-ico[data-p="w"] { --dc: var(--done); }
+.pd-ico[data-p="m"] { --dc: var(--doneM); }
+/* party size badge: bottom-right corner of the 56px image (the memo and check badges use the top-right, marks the bottom-left) */
+.pd { --party: #9cc4f0; --partyfg: #12263d; }
+.pd[data-theme="dark"] { --party: #8fb8ea; }
+.pd-party { position: absolute; top: 68px; right: -1px; min-width: 17px; height: 17px; padding: 0 3px; box-sizing: border-box; border-radius: 9px; display: grid; place-items: center; background: var(--party); color: var(--partyfg); font-size: .68rem; font-weight: 800; line-height: 1; box-shadow: 0 0 0 2px var(--card); }
