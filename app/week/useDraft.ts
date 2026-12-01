@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { DRAFT_KEY, emptyDraft, parseDraft, type Draft } from "../../lib/ui/draft";
 
-// The draft lives in state and in localStorage; `restored` is the draft found at load (for the notice).
+// The draft lives in state and in localStorage; `restored` is the draft found at load.
 export function useDraft() {
   const [draft, setDraftState] = useState<Draft>(emptyDraft);
   const [restored, setRestored] = useState<Draft | null>(null);
@@ -32,5 +32,5 @@ export function useDraft() {
       return n;
     });
   }, []);
-  return { draft, setDraft, restored, dismissRestored: () => setRestored(null) };
+  return { draft, setDraft, restored };
 }
