@@ -182,7 +182,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp }: { week
         {edit ? (
           <EditView reg={reg} base={base} draft={draft} setDraft={setD} catalog={catalog} icons={icons} failed={failed} reader={reader} />
         ) : (
-          <WeekView data={view} edits={{ base, setDraft: setD, failed }} colors={colors} rank={rank} />
+          <WeekView data={view} edits={{ base, setDraft: setD, failed }} colors={colors} rank={rank} onEdit={() => goMode("edit")} />
         )}
       </div>
       {asking && (

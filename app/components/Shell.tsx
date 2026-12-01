@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
-import type { Mode } from "../../lib/ui/mode";
+import { isPlainClick, type Mode } from "../../lib/ui/mode";
 import { THEME_KEY, THEME_SCRIPT, otherTheme, resolveTheme, type Theme } from "../../lib/ui/theme";
 
 export function Shell({ children, wide, notice, mode = "view", onMode }: { children: ReactNode; wide?: boolean; notice?: string; mode?: Mode; onMode?: (m: Mode) => void }) {
@@ -38,7 +38,7 @@ export function Shell({ children, wide, notice, mode = "view", onMode }: { child
 
   // With `onMode` the switch changes the mode on the client; without it (other pages) it is a plain link.
   const pick = (m: Mode) => (e: MouseEvent<HTMLAnchorElement>) => {
-    if (!onMode || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    if (!onMode || !isPlainClick(e)) return;
     e.preventDefault();
     onMode(m);
   };

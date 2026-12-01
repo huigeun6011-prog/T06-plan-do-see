@@ -19,3 +19,12 @@ it("popstate follows the address on / only", () => {
   expect(modeOnPop("/", "", "edit")).toBe("view");
   expect(modeOnPop("/export", "", "edit")).toBe("edit");
 });
+
+import { isPlainClick } from "../lib/ui/mode";
+it("only a plain left click is handled on the client", () => {
+  const k = { button: 0, metaKey: false, ctrlKey: false, shiftKey: false, altKey: false };
+  expect(isPlainClick(k)).toBe(true);
+  expect(isPlainClick({ ...k, ctrlKey: true })).toBe(false);
+  expect(isPlainClick({ ...k, altKey: true })).toBe(false);
+  expect(isPlainClick({ ...k, button: 1 })).toBe(false);
+});

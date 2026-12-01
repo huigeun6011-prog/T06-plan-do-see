@@ -13,3 +13,7 @@ export const switchTo = (current: Mode, next: Mode): string | null => (current =
 export function modeOnPop(pathname: string, search: string, current: Mode): Mode {
   return pathname === "/" ? modeOfSearch(search) : current;
 }
+
+// A plain left click may be handled on the client; ctrl/cmd/shift/alt or other buttons keep the browser's link behaviour.
+export const isPlainClick = (e: { button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }): boolean =>
+  e.button === 0 && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey;
