@@ -15,7 +15,8 @@ import type { WeekData } from "./week/types";
 
 export const dynamic = "force-dynamic";
 
-const read = (p: string) => readFileSync(join(process.cwd(), p), "utf8");
+// The two files it reads are shipped by `outputFileTracingIncludes` in next.config.mjs, so the tracer must not follow this dynamic path.
+const read = (p: string) => readFileSync(join(/*turbopackIgnore: true*/ process.cwd(), p), "utf8");
 
 export default async function Home({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
   const edit = (await searchParams).edit === "1";
