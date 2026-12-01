@@ -11,7 +11,7 @@ import { cellLetters, difficultyKey } from "../../lib/ui/boss-cell";
 import { CHARACTER_COLOR_NAMES } from "../../lib/ui/character-color-names";
 import { deleteEntry, editEntry, moveInList, type Baseline, type Draft } from "../../lib/ui/draft";
 import { fillGroupSlots, moveWithinGroup, newCharProblem, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
-import { canPickBoss, weeklyBossCount, type PickCtx } from "../../lib/ui/week-draft";
+import { canPickBoss, hasPickableBoss, weeklyBossCount, type PickCtx } from "../../lib/ui/week-draft";
 import { allCharacterColors } from "../../lib/ui/summary-chart";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { EDITOR_GAP, EDITOR_WIDTH, placeEditor, type Place } from "../../lib/ui/editor-place";
@@ -20,6 +20,7 @@ import { recognizeScheduler } from "../../lib/recognition/scheduler";
 import type { RegistrationData } from "../register/types";
 import { BossCell } from "../components/BossCell";
 import { IconTile } from "../components/IconTile";
+import { Spinner } from "../components/Spinner";
 
 
 const IMPORT_NOTICE_MS = 5000;
@@ -439,9 +440,9 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
         <div className="pd-right">
           {!o.hidden && (
             <>
-              {row(o, bosses, "boss", <><button type="button" className="pd-addcell" aria-label="보스 추가" title="보스 추가" onClick={() => setPicker({ owner: o.id, swap: null })}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>
+              {row(o, bosses, "boss", <>{hasPickableBoss(catalog, pickCtx(entries, null)) && <button type="button" className="pd-addcell" aria-label="보스 추가" title="보스 추가" onClick={() => setPicker({ owner: o.id, swap: null })}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>}
                   <input ref={(el) => { fileInputs.current[o.id] = el; }} type="file" accept="image/*" hidden onChange={(ev) => { void importImage(o, ev.target.files?.[0]); ev.target.value = ""; }} />
-                  <button type="button" className="pd-addcell" aria-label="스케줄러 이미지로 보스 채우기" title="스케줄러 이미지로 보스 채우기" disabled={busyOwner !== null} onClick={() => fileInputs.current[o.id]?.click()}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.image} /></svg></button></>)}
+                  <button type="button" className="pd-addcell" aria-label="스케줄러 이미지로 보스 채우기" title="스케줄러 이미지로 보스 채우기" disabled={busyOwner !== null} onClick={() => fileInputs.current[o.id]?.click()}>{busyOwner === o.id ? <Spinner /> : <svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.image} /></svg>}</button></>)}
               {impNote?.owner === o.id && <p className="pd-impnote" role="status" onClick={() => setImpNote(null)}>{impNote.text}</p>}
               {picker?.owner === o.id && <Picker catalog={catalog} icons={iconMap} ctx={pickCtx(entries, picker.swap)} onPick={pick} />}
               {row(o, missions, "mission", <button type="button" className="pd-addcell" aria-label="미션 추가" title="미션 추가" onClick={() => addEntry(o.id, missionFields(missions.length + 1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>)}

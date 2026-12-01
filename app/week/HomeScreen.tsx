@@ -11,6 +11,7 @@ import { applyDraftToWeek, baselineOf } from "../../lib/ui/week-draft";
 import type { RegistrationData } from "../register/types";
 import { allCharacterColors } from "../../lib/ui/summary-chart";
 import { draftProblem, entriesOf, ownersOf } from "../../lib/ui/edit-model";
+import { Spinner } from "../components/Spinner";
 import { EditView } from "./EditView";
 import { useDraft } from "./useDraft";
 import { WeekView } from "./WeekView";
@@ -177,8 +178,8 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
           <button type="button" className="pd-ab" aria-label="되돌리기" title="되돌리기" onClick={revert} disabled={busy}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5L4 8l3 3M4 8h8a4 4 0 010 8H9" /></svg>
           </button>
-          <button type="button" className="pd-ab pd-primary" aria-label={busy ? "반영 중" : "반영"} title={busy ? "반영 중" : "반영"} onClick={apply} disabled={!canApply(busy, count, problem)}>
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" /></svg>
+          <button type="button" className="pd-ab pd-primary" aria-label={busy ? "반영 중" : "반영"} title={busy ? "반영 중" : "반영"} aria-busy={busy || undefined} onClick={apply} disabled={!canApply(busy, count, problem)}>
+            {busy ? <Spinner /> : <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" /></svg>}
           </button>
         </div>
     </>

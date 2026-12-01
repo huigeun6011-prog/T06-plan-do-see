@@ -69,7 +69,7 @@
 .pd-cn { display: flex; align-items: center; gap: 8px; font-size: .9rem; min-width: 0; } .pd-cn span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pd-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; background: var(--cc, var(--gray)); }
 .pd-trk { position: relative; height: var(--bar-h); border-radius: calc(var(--bar-h) / 2); background: var(--tile); overflow: hidden; }
-.pd-rbase, .pd-tbar, .pd-cubar, .pd-fill, .pd-td, .pd-cs2 i { transition: width .7s cubic-bezier(.22,.8,.3,1), min-width .7s cubic-bezier(.22,.8,.3,1); }
+.pd-rbase, .pd-tbar, .pd-cubar, .pd-fill, .pd-td, .pd-cs2 i { transition: width .7s cubic-bezier(.22,.8,.3,1); }
 .pd-rbase { position: absolute; left: 0; top: 0; height: 100%; border-radius: 7px; background: var(--gray); overflow: hidden; }
 .pd-fill { position: absolute; left: 0; top: 0; height: 100%; border-radius: 7px; background: var(--cc, var(--gray)); }
 .pd-tbar { position: absolute; right: 0; top: 0; height: 100%; }
@@ -276,3 +276,8 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd { --party: #9cc4f0; --partyfg: #12263d; }
 .pd[data-theme="dark"] { --party: #8fb8ea; }
 .pd-party { position: absolute; top: 68px; right: -1px; min-width: 17px; height: 17px; padding: 0 3px; box-sizing: border-box; border-radius: 9px; display: grid; place-items: center; background: var(--party); color: var(--partyfg); font-size: .68rem; font-weight: 800; line-height: 1; box-shadow: 0 0 0 2px var(--card); }
+
+/* ===== spinner (apply button, image import button) ===== */
+.pd .pd-spin { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; animation: pd-turn .8s linear infinite; }
+@keyframes pd-turn { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .pd .pd-spin { animation: none; } }
