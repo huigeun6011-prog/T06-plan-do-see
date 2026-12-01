@@ -18,6 +18,13 @@ export const dynamic = "force-dynamic";
 // The two files it reads are shipped by `outputFileTracingIncludes` in next.config.mjs, so the tracer must not follow this dynamic path.
 const read = (p: string) => readFileSync(join(/*turbopackIgnore: true*/ process.cwd(), p), "utf8");
 
+// Parsed once per server instance; a failed read stays null and is retried on the next request.
+let catalogCache: CatalogRow[] | null = null;
+let iconsCache: Record<string, string> | null = null;
+function tryRead<T>(f: () => T): T | null {
+  try { return f(); } catch { return null; }
+}
+
 export default async function Home({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
   const edit = (await searchParams).edit === "1";
   let week: WeekData | null = null;
@@ -27,19 +34,16 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
     [week, reg] = await Promise.all([loadWeek(sql, new Date()), loadRegistration(sql)]);
   } catch {}
   // Without these files the edit mode only loses the boss picker and the images.
-  let catalog: CatalogRow[] = [];
-  let icons: Record<string, string> = {};
-  try { catalog = parseCatalog(read("data/boss-catalog.csv")); } catch {}
-  try { icons = Object.fromEntries(parseBossIconIndex(read("public/maple/boss-icons/index.csv"))); } catch {}
+  catalogCache ??= tryRead(() => parseCatalog(read("data/boss-catalog.csv")));
+  iconsCache ??= tryRead(() => Object.fromEntries(parseBossIconIndex(read("public/maple/boss-icons/index.csv"))));
+  const catalog = catalogCache ?? [];
+  const icons = iconsCache ?? {};
+  if (week && reg) return <HomeScreen week={week} reg={reg} catalog={catalog} icons={icons} edit={edit} />;
   return (
     <Shell wide notice={NOTICE} mode={edit ? "edit" : "view"}>
-      {week && reg ? (
-        <HomeScreen week={week} reg={reg} catalog={catalog} icons={icons} edit={edit} />
-      ) : (
-        <Section no="01" title="오류">
-          <p role="alert">불러오지 못했습니다. 새로고침하세요.</p>
-        </Section>
-      )}
+      <Section no="01" title="오류">
+        <p role="alert">불러오지 못했습니다. 새로고침하세요.</p>
+      </Section>
     </Shell>
   );
 }

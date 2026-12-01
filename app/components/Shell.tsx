@@ -1,9 +1,10 @@
 "use client";
 import Link from "next/link";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from "react";
+import type { Mode } from "../../lib/ui/mode";
 import { THEME_KEY, THEME_SCRIPT, otherTheme, resolveTheme, type Theme } from "../../lib/ui/theme";
 
-export function Shell({ children, wide, notice, mode = "view" }: { children: ReactNode; wide?: boolean; notice?: string; mode?: "view" | "edit" }) {
+export function Shell({ children, wide, notice, mode = "view", onMode }: { children: ReactNode; wide?: boolean; notice?: string; mode?: Mode; onMode?: (m: Mode) => void }) {
   const root = useRef<HTMLDivElement>(null);
   const [theme, setTheme] = useState<Theme | null>(null);
 
@@ -35,16 +36,23 @@ export function Shell({ children, wide, notice, mode = "view" }: { children: Rea
     setTheme(next);
   }
 
+  // With `onMode` the switch changes the mode on the client; without it (other pages) it is a plain link.
+  const pick = (m: Mode) => (e: MouseEvent<HTMLAnchorElement>) => {
+    if (!onMode || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+    e.preventDefault();
+    onMode(m);
+  };
+
   return (
     <div ref={root} className="pd" lang="ko" data-wide={wide ? "true" : undefined} suppressHydrationWarning>
       <script>{THEME_SCRIPT}</script>
       {notice && <p className="pd-notice">{notice}</p>}
       <header className="pd-bar">
         <div className="pd-modesw" role="group" aria-label="모드">
-          <Link href="/" className="pd-mi" aria-current={mode === "view" ? "true" : undefined} aria-label="보기" title="보기">
+          <Link href="/" onClick={pick("view")} className="pd-mi" aria-current={mode === "view" ? "true" : undefined} aria-label="보기" title="보기">
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="3" /><path d="M7 10l2.2 2.2L13.5 8" /></svg>
           </Link>
-          <Link href="/?edit=1" className="pd-mi" aria-current={mode === "edit" ? "true" : undefined} aria-label="수정" title="수정">
+          <Link href="/?edit=1" onClick={pick("edit")} className="pd-mi" aria-current={mode === "edit" ? "true" : undefined} aria-label="수정" title="수정">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13.5 3.5l3 3L7 16H4v-3z" /><path d="M12 5l3 3" /></svg>
           </Link>
         </div>
