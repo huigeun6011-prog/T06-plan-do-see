@@ -41,30 +41,35 @@
 
 /* ===== top summary panel ===== */
 .pd-sum2 { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); padding: 20px; display: flex; flex-wrap: wrap; gap: 20px 32px; }
-/* the two ring tiles never wrap: on a narrow screen both shrink together and the chart goes below */
-.pd-rings { display: flex; gap: 10px; flex: 0 1 auto; min-width: 0; flex-wrap: nowrap; }
-.pd .pd-rtile { flex: 0 1 216px; min-width: 0; container-type: inline-size; padding: 16px 10px 14px; border-radius: var(--r-card); display: grid; justify-items: center; align-content: start; gap: 10px; text-align: center; background: none; border: 0; }
+.pd-rings { display: flex; gap: 10px; flex: none; flex-wrap: nowrap; }
+.pd .pd-rtile { width: 216px; padding: 16px 10px 14px; border-radius: var(--r-card); display: grid; justify-items: center; gap: 10px; text-align: center; background: none; border: 0; }
 .pd-rtile[aria-pressed="true"] { background: var(--tile); }
 .pd-rtile:active { filter: brightness(.95); }
-.pd-ringbox { position: relative; width: 100%; max-width: 184px; aspect-ratio: 1; container-type: inline-size; }
+.pd-ringbox { position: relative; width: 184px; height: 184px; }
 .pd-ringbox svg { width: 100%; height: 100%; display: block; }
 .pd-trk0 { fill: none; stroke: var(--gray); stroke-width: 14; opacity: .55; }
 .pd-prg { fill: none; stroke-width: 14; stroke-linecap: round; transition: stroke-dashoffset .8s cubic-bezier(.22,.8,.3,1); }
 .pd-rtile[data-k="w"] .pd-prg { stroke: var(--done); } .pd-rtile[data-k="m"] .pd-prg { stroke: var(--doneM); }
 .pd-rc { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 2px; }
-.pd-rl { font-size: clamp(.68rem, 7cqw, .8rem); color: var(--dim); } .pd-rbig { font-size: clamp(1.3rem, 18cqw, 2.1rem); font-weight: 800; letter-spacing: -.02em; line-height: 1.1; } .pd-rsub { font-size: clamp(.7rem, 7.5cqw, .85rem); color: var(--dim); transition: font-size .7s cubic-bezier(.22,.8,.3,1), color .7s; }
+.pd-rl { font-size: .8rem; color: var(--dim); } .pd-rbig { font-size: 2.1rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; } .pd-rsub { font-size: .85rem; color: var(--dim); transition: font-size .7s cubic-bezier(.22,.8,.3,1), color .7s; }
 /* everything done: only "100% 완료" stays, and it grows */
-.pd-rsub[data-done="1"] { font-size: clamp(1.1rem, 13cqw, 1.7rem); font-weight: 800; color: var(--fg); }
-.pd-inc { font-size: clamp(1.1rem, 11cqw, 1.7rem); font-weight: 800; letter-spacing: -.01em; white-space: nowrap; }
-.pd-scubes { display: flex; gap: clamp(4px, 3cqw, 14px); justify-content: center; font-size: clamp(.72rem, 5cqw, .9rem); white-space: nowrap; }
-.pd-scubes span { display: inline-flex; align-items: center; gap: 3px; } .pd-scubes img { height: clamp(14px, 8cqw, 20px); width: auto; display: block; }
+.pd-rsub[data-done="1"] { font-size: 1.7rem; font-weight: 800; color: var(--fg); }
+.pd-inc { font-size: 1.7rem; font-weight: 800; letter-spacing: -.01em; }
+.pd-scubes { display: flex; gap: 14px; justify-content: center; font-size: .9rem; }
+.pd-scubes span { display: inline-flex; align-items: center; gap: 4px; } .pd-scubes img { height: 20px; width: auto; display: block; }
 
 .pd-chart { flex: 1 1 340px; min-width: min(300px, 100%); display: grid; align-content: start; gap: 6px; }
 .pd-chead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 40px; }
+/* phone: the two ring tiles stay on one line and shrink together, the chart goes below */
 @media (max-width: 559px) {
   .pd-sum2 { padding: 14px; gap: 14px; }
   .pd-rings { gap: 6px; flex: 1 1 100%; }
-  .pd .pd-rtile { padding: 12px 6px 10px; flex: 1 1 0; }
+  .pd .pd-rtile { width: auto; flex: 1 1 0; min-width: 0; padding: 12px 6px 10px; gap: 8px; }
+  .pd-ringbox { width: 100%; max-width: 184px; height: auto; aspect-ratio: 1; }
+  .pd-rl { font-size: .68rem; } .pd-rbig { font-size: clamp(1.3rem, 6.5vw, 2.1rem); } .pd-rsub { font-size: .7rem; }
+  .pd-rsub[data-done="1"] { font-size: clamp(1.1rem, 5.5vw, 1.7rem); }
+  .pd-inc { font-size: clamp(1.1rem, 5vw, 1.7rem); white-space: nowrap; }
+  .pd-scubes { gap: 6px; font-size: .75rem; white-space: nowrap; } .pd-scubes img { height: 14px; }
   .pd-seg2 button { padding: 0 10px; }
 }
 .pd-chead h3 { margin: 0; font-size: 1rem; font-weight: 800; }
