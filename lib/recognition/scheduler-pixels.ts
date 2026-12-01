@@ -29,8 +29,8 @@ const REFERENCE_BACKGROUND: RGB = [195, 200, 204];
 const ROW_BACKGROUND: RGB = [210, 212, 214];
 const CLEARED_BACKGROUND: RGB = [123, 129, 139];
 const CLEARED_CONTRAST = 0.5;
+// Cleared pixels are restored to the regular color scale before applying this limit.
 const MAX_DISTANCE = 34;
-const CLEARED_PORTRAIT_MAX_DISTANCE = 52;
 const MIN_MARGIN = 7;
 
 // Catalog names that have portraits. The fixture-free catalog test checks this list against both CSV sources.
@@ -229,13 +229,17 @@ function colorDifference(a: RGB, b: RGB) {
   return Math.max(...a.map((channel, i) => Math.abs(channel - b[i])));
 }
 
-function rowBackground(screen: RGBA, y: number) {
-  // Sample the left gutter between the row frame and the portrait.
-  const colors = [readRGB(screen, 985, y - 8), readRGB(screen, 985, y), readRGB(screen, 985, y + 8)];
+function gutterBackground(screen: RGBA, x: number, y: number) {
+  const colors = [readRGB(screen, x, y - 8), readRGB(screen, x, y), readRGB(screen, x, y + 8)];
   const background = colors[1];
   if (colors.some((color) => colorDifference(color, background) > 10)) return;
   if (colorDifference(background, CLEARED_BACKGROUND) <= 12) return { background, cleared: true };
   if (colorDifference(background, ROW_BACKGROUND) <= 18) return { background, cleared: false };
+}
+
+function rowBackground(screen: RGBA, y: number) {
+  // The cursor can cover one gutter. The strip between the portrait and badge is also row fill.
+  return gutterBackground(screen, 985, y) ?? gutterBackground(screen, 1038, y);
 }
 
 function hasRowFrame(screen: RGBA, y: number) {
@@ -286,12 +290,12 @@ export function recognizeSchedulerPixels(screen: RGBA, refs: References): Schedu
     const row = bosses.length + 1;
     bosses.push({
       row,
-      name: resolve(name, "bossName", fill.cleared ? CLEARED_PORTRAIT_MAX_DISTANCE : MAX_DISTANCE),
-      difficulty: resolve(difficulty, "difficulty", MAX_DISTANCE),
+      name: resolve(name, "bossName"),
+      difficulty: resolve(difficulty, "difficulty"),
     });
 
-    function resolve<T extends string>(match: Match<T> | undefined, field: RecognitionIssue["field"], limit: number): T | null {
-      if (!match || match.distance > limit) {
+    function resolve<T extends string>(match: Match<T> | undefined, field: RecognitionIssue["field"]): T | null {
+      if (!match || match.distance > MAX_DISTANCE) {
         issues.push({ row, field, reason: "unreadable" });
         return null;
       }
