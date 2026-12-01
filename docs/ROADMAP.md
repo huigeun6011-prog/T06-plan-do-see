@@ -4,17 +4,19 @@ Priorities, not tasks. Detailed work lives in `docs/plans/`. Chunk numbers refer
 
 ## Now
 
-Nothing is in flight. The human picks the next item from "Next".
+Nothing is in flight (2026-12-02). The human picks the next item from "Next".
 
 ## Next (in this order, the human may reorder)
 
-Screens are wired to the real data one at a time: the UI profile builds the screen, the Implementer adds the server code, Reviewer-Codex reviews UI diffs.
+Screens are wired to the real data one at a time: the UI profile builds the screen, the Implementer adds the server code, a Reviewer of the other provider reviews big screen diffs.
 
-- [ ] W1d follow-ups: minutes after a catalog chip tap (default value or unknown), boss images (files from the human; repository or external address), check on Vercel that `data/boss-catalog.csv` is read
-- [ ] W3 minutes input beyond the chip, miss reason (200 characters) on a todo
-- [ ] W4 retro screen: numbers with drill-down, history, per-character and per-tag view, improvement line, note for ended plans without a retro on the home page (server side exists: `db/retro.ts`, `db/improvement.ts`)
+- [ ] Apply the 24-color CHECK to `production` (the human's OK and a fresh `/export` first; needs a production `.env.local` in the main folder)
+- [ ] W3 minutes input, miss reason (200 characters) on a todo (task card 3: C23-C26)
+- [ ] W4 retro screen: numbers with drill-down, history, per-character and per-tag view, improvement line, note for ended plans without a retro on the home page (server side exists: `db/retro.ts`, `db/improvement.ts`; cards 4: C28-C33, C83)
+- [ ] Search, filter and sort of todos with the sort rule shown (C18-C20); plan view and edit with history (C04-C08)
+- [ ] Month calendar of completions (agreed, waiting for the go; one query per month, additive index on `run_record(run_date)`)
 - [ ] W5 event plans: create, missions, own retro
-- [ ] Doping catalog screen (the human gives name, duration, meso price, coin cost), then net meso, "today" suggestion and the monthly coin forecast
+- [ ] Doping catalog (on hold; the human gives rules and the item table), then net meso, "today" suggestion and the monthly coin forecast
 - [ ] Chunk 11 AI recap (ADR 0005): needs the API key in the server environment; built with a fake model first
 
 ## Finish
@@ -27,7 +29,6 @@ Screens are wired to the real data one at a time: the UI profile builds the scre
 
 ## Later
 
-- [ ] Screenshot import of the in-game scheduler (not with AI for now; the human gives sample screenshots first)
 - [ ] Automatic clear-time measurement from a browser screen share (about one week; samples first, then a spike, then a full build; OCR choice gets an ADR)
 - [ ] Optional: apply a registration edit to this week's todos too (today an edit affects only todos generated afterwards)
 
@@ -42,3 +43,4 @@ Screens are wired to the real data one at a time: the UI profile builds the scre
 - [x] Schema applied to `production` (empty)
 - [x] W1 registrations screen on real data (`/register`), W1c limits (12 weekly bosses per character, account level missions only), W1d boss catalog picker
 - [x] W2 this-week screen on real data as the home page, with the no-login notice
+- [x] Scheduler screenshot import (QHD only), edit mode, client-side mode switch, 24 character colors, cheap week load, crawler hints (2026-12-01)
