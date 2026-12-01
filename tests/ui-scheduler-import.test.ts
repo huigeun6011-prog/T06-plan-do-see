@@ -69,3 +69,31 @@ describe("planSchedulerImport", () => {
     }
   });
 });
+
+describe("final order follows the screenshot rows", () => {
+  it("kept entries move to the recognized positions, new ones land at theirs", () => {
+    const p = planSchedulerImport(ok([["윌", "하드"], ["스우", "하드"], ["보스0", "하드"]]), [e("a", "하드 스우"), e("b", "하드 보스0")], catalog);
+    expect(p.order).toEqual([0, "a", "b"]); // 윌 is new (add[0]), then the kept 스우 and 보스0
+    expect(p.add.map((x) => x.title)).toEqual(["하드 윌"]);
+  });
+  it("a kept monthly boss that is not in the list stays at the end; removed ones are not in the order", () => {
+    const p = planSchedulerImport(ok([["윌", "하드"], ["스우", "하드"]]), [e("mb", "하드 검은 마법사", { cycle: "monthly" }), e("a", "하드 스우"), e("x", "하드 보스1")], catalog);
+    expect(p.order).toEqual([0, "a", "mb"]);
+    expect(p.remove).toEqual(["x"]);
+  });
+  it("skipped rows leave no hole", () => {
+    expect(planSchedulerImport(ok([[null, null], ["스우", "하드"]]), [], catalog).order).toEqual([0]);
+  });
+});
+
+import { fillGroupSlots } from "../lib/ui/edit-model";
+describe("fillGroupSlots", () => {
+  const all = ["b1", "m1", "b2", "m2", "b3"];
+  it("bosses take the new order inside their slots, missions stay", () => {
+    expect(fillGroupSlots(all, ["b1", "b2", "b3"], ["b3", "b1", "b2"])).toEqual(["b3", "m1", "b1", "m2", "b2"]);
+  });
+  it("the same order gives the same array; a non-permutation changes nothing", () => {
+    expect(fillGroupSlots(all, ["b1", "b2", "b3"], ["b1", "b2", "b3"])).toEqual(all);
+    expect(fillGroupSlots(all, ["b1", "b2"], ["b1", "zz"])).toBe(all);
+  });
+});

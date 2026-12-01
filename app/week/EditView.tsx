@@ -9,7 +9,7 @@ import { bossImageUrl } from "../../lib/boss-icons";
 import { difficultyKey } from "../../lib/ui/boss-cell";
 import { CHARACTER_COLOR_NAMES } from "../../lib/ui/character-color-names";
 import { deleteEntry, editEntry, moveInList, type Baseline, type Draft } from "../../lib/ui/draft";
-import { moveWithinGroup, newCharProblem, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
+import { fillGroupSlots, moveWithinGroup, newCharProblem, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
 import { canPickBoss, weeklyBossCount, type PickCtx } from "../../lib/ui/week-draft";
 import { allCharacterColors } from "../../lib/ui/summary-chart";
 import { formatMesoOk } from "../../lib/ui/meso";
@@ -265,15 +265,21 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     setBusyOwner(null);
     const plan = planSchedulerImport(result, entriesOf(reg, draftRef.current, owner.id), catalog);
     say(plan.notice);
-    if (!plan.remove.length && !plan.add.length) return;
+    if (!plan.order.length) return; // nothing recognized (an error notice): no change
     setDraft((d) => {
       let n = d;
       for (const id of plan.remove) n = deleteEntry(n, id, true);
+      const newIds: string[] = [];
       for (const fields of plan.add) {
         const id = tempId();
+        newIds.push(id);
         n = { ...n, entries: { ...n.entries, added: [...n.entries.added, { tempId: id, ownerId: owner.id, fields }], order: { ...n.entries.order, [owner.id]: [...entryOrder(reg, n, owner.id), id] } } };
       }
-      return n;
+      // The bosses take the screenshot's row order, inside the slots the boss group occupies (missions keep their places).
+      const desired = plan.order.map((x) => (typeof x === "number" ? newIds[x] : x));
+      const all = entryOrder(reg, n, owner.id);
+      const next = fillGroupSlots(all, [...plan.keep, ...newIds], desired);
+      return next === all ? n : { ...n, entries: { ...n.entries, order: { ...n.entries.order, [owner.id]: next } } };
     });
   }
   // Same table as the home: saved order decides the fallback pastel (a color picked in the draft wins), new ones come last.

@@ -230,3 +230,8 @@ describe("a skipped default order does not linger", () => {
     expect(afterApply(d, sent, { tmp1: "e9" }, base)).toEqual(emptyDraft());
   });
 });
+
+it("an import order equal to the saved order records nothing", () => {
+  const d = { ...emptyDraft(), entries: { ...emptyDraft().entries, order: { c1: ["e1", "e2"] } } };
+  expect(normalizeDraft(d, base).entries.order).toEqual({});
+});

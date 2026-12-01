@@ -9,11 +9,12 @@ export type ImportNotice =
   | { kind: "ok"; filled: number; skipped: number }
   | { kind: "error"; reason: "invalid-image" | "unsupported-layout" | "panel-not-found" | "not-an-image" };
 
-export type ImportPlan = { keep: string[]; remove: string[]; add: EntryFields[]; skipped: number; notice: ImportNotice };
+// order = the final boss order: an entry id (kept) or a number (index into `add`), in the screenshot's row order.
+export type ImportPlan = { keep: string[]; remove: string[]; add: EntryFields[]; order: (string | number)[]; skipped: number; notice: ImportNotice };
 
 type OwnerEntry = { id: string; deleted: boolean; fields: EntryFields };
 
-const nothing = (notice: ImportNotice): ImportPlan => ({ keep: [], remove: [], add: [], skipped: 0, notice });
+const nothing = (notice: ImportNotice): ImportPlan => ({ keep: [], remove: [], add: [], order: [], skipped: 0, notice });
 
 // The recognized list becomes the character's boss list (missions are never touched). Pure: the caller applies it to the draft.
 export function planSchedulerImport(result: SchedulerResult, entries: OwnerEntry[], catalog: CatalogRow[]): ImportPlan {
@@ -34,23 +35,35 @@ export function planSchedulerImport(result: SchedulerResult, entries: OwnerEntry
   const keep: string[] = [];
   const remove: string[] = [];
   const present = new Set<string>();
+  const keptId = new Map<string, string>(); // title -> kept entry id
   for (const e of live) {
     const same = wanted.has(e.fields.title);
     if (same || (e.fields.cycle === "monthly" && !monthlyRecognized)) {
       keep.push(e.id);
-      if (same) present.add(e.fields.title);
+      if (same) { present.add(e.fields.title); if (!keptId.has(e.fields.title)) keptId.set(e.fields.title, e.id); }
     } else remove.push(e.id);
   }
 
   let weekly = live.filter((e) => keep.includes(e.id) && e.fields.cycle === "weekly").length;
   const add: EntryFields[] = [];
+  const added = new Map<string, number>(); // title -> index in add
   for (const [title, r] of wanted) {
     if (present.has(title)) continue;
     if (r.cycle === "weekly" && weekly >= MAX_WEEKLY_BOSSES_PER_CHARACTER) { skipped++; continue; } // over the limit: extra ones are skipped
     if (r.cycle === "weekly") weekly++;
+    added.set(title, add.length);
     add.push({ kind: "boss", title, minutes: IMPORT_MINUTES, partySize: 1, rewardMeso: rewardFor(r.price, 1), doping: "base", memo: "", targetCount: 1, cycle: r.cycle });
   }
-  return { keep, remove, add, skipped, notice: { kind: "ok", filled: present.size + add.length, skipped } };
+  // Screenshot rows first (row 1 first); kept bosses that are not in the list (the monthly one) follow in their old order.
+  const order: (string | number)[] = [];
+  for (const title of wanted.keys()) {
+    const id = keptId.get(title);
+    const idx = added.get(title);
+    if (id !== undefined) order.push(id);
+    else if (idx !== undefined) order.push(idx);
+  }
+  for (const id of keep) if (!order.includes(id)) order.push(id);
+  return { keep, remove, add, order, skipped, notice: { kind: "ok", filled: present.size + add.length, skipped } };
 }
 
 export function noticeText(n: ImportNotice): string {

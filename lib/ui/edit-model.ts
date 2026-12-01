@@ -92,3 +92,11 @@ export function moveWithinGroup(all: string[], group: string[], active: string, 
   let k = 0;
   return all.map((id) => (slots.has(id) ? next[k++] : id));
 }
+
+// Put `desired` (a permutation of `group`) into the slots the group members occupy in `all`; everything else keeps its slot.
+export function fillGroupSlots(all: string[], group: string[], desired: string[]): string[] {
+  if (desired.length !== group.length || !desired.every((id) => group.includes(id))) return all;
+  const slots = new Set(group);
+  let k = 0;
+  return all.map((id) => (slots.has(id) ? desired[k++] : id));
+}
