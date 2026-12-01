@@ -66,7 +66,7 @@ Open question for the human: edits to a registration change only todos generated
 
 ## In flight
 
-**2026-12-01 (second PC, `C:\Users\mastema\...`):** Implementer `9e648841-8bcc-455b-b61c-45e9bb7f93db` (codex, workspace `wks_933411b5888c32ac`, worktree `C:\Users\mastema\.paseo\worktrees\10qvpvc8\recognizer-qhd`, branch `feat/recognizer-qhd` from `main`): the scheduler recognizer must work on real 2560x1440 captures (panel and rows found from the image, not fixed coordinates) plus a soft game-order check (flag `ambiguous`, never override). Launched with the `paseo` CLI (`paseo run ...`, `paseo wait|logs|send <id>`). Human, same day: the FHD samples were practice shots from a game video; real use is QHD only, so FHD support is optional and may be dropped (worker told). Not returned yet. The two QHD captures live in `T06-dev/tests/private-fixtures/maple/` (git-ignored). The boss picker follows the game order since `ebab35a` on `dev/local` (CSV rows reordered), not merged.
+**2026-12-01 (second PC, `C:\Users\mastema\...`):** Implementer `9e648841-8bcc-455b-b61c-45e9bb7f93db` (codex, workspace `wks_933411b5888c32ac`, worktree `C:\Users\mastema\.paseo\worktrees\10qvpvc8\recognizer-qhd`, branch `feat/recognizer-qhd` from `main`): the scheduler recognizer must work on real 2560x1440 captures (panel and rows found from the image, not fixed coordinates) plus a soft game-order check (flag `ambiguous`, never override). Launched with the `paseo` CLI (`paseo run ...`, `paseo wait|logs|send <id>`). Human, same day: the FHD samples were practice shots from a game video; real use is QHD only, so FHD support is optional and may be dropped (worker told). All three workers returned and are merged into `dev/local` (see the decision log). The two QHD captures live in `T06-dev/tests/private-fixtures/maple/` (git-ignored). The boss picker follows the game order since `ebab35a` on `dev/local` (CSV rows reordered), not merged.
 
 **Also launched 2026-12-01 (speed of `/?edit=1`, human: "do all of it"; both branch off `dev/local`):**
 
@@ -103,6 +103,8 @@ Next in order: B character color column (Implementer, after A, `dev` only), C1 s
 Details: `docs/history/decision-log-2026-11.md`.
 
 ## Decision log
+
+- 2026-12-01: speed and QHD round, all merged into `dev/local` (not `main`; full `npm test` 47 files / 462 tests green on the merge, on the `test` branch). (a) the mode switch is client state with `pushState` + `popstate` (so each switch is a history entry like the old links); (b) `ensureCurrentPlans` does one read first and writes nothing when plans and todos exist (round trips 4 -> 2, requests 7 -> 2, measured with a mock client, not on Vercel); (c) the catalog and icon index are cached per server instance; (d) the recognizer reads QHD only (panel found from the image, FHD dropped because the FHD samples were practice shots), plus a soft game-order check. Not seen in a browser: the mode switch flows, the screenshot import with real QHD files in the app, phone layout. Run `npm run build` on the merge before pushing (workers built their branches, not the merge).
 
 - 2026-12-01: chart legend words `번 것` / `확정` became `완료` / `전체` (same word as the time chart and the rings). When every item of a period is done and 0 minutes remain, the ring shows only `100% 완료` and the text grows (CSS transition). Phone: the two ring tiles never wrap (they shrink together, text scales with `cqw`), the chart goes below and stays inside the box. On `dev/local`, not merged, not run or seen.
 
