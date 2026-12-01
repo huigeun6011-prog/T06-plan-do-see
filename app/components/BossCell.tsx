@@ -20,7 +20,7 @@ function Pizza({ letter, target, floor, units }: { letter: string; target: numbe
 }
 
 // Memo marker: a real button beside the cell button (never inside it). Hover/focus shows the text; a tap toggles it, a tap elsewhere closes it.
-function MemoMark({ memo }: { memo: string }) {
+function MemoMark({ memo, left }: { memo: string; left: boolean }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -30,7 +30,7 @@ function MemoMark({ memo }: { memo: string }) {
     return () => document.removeEventListener("pointerdown", away);
   }, [open]);
   return (
-    <span className="pd-memo" ref={box} data-open={open ? "1" : undefined}>
+    <span className="pd-memo" ref={box} data-open={open ? "1" : undefined} data-left={left ? "1" : undefined}>
       <button type="button" className="pd-memobtn" aria-label="메모" aria-expanded={open} onClick={(e) => { e.stopPropagation(); setOpen(!open); }}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" /><path d="M8 4.5v4.2M8 11.2v.1" /></svg>
       </button>
@@ -76,5 +76,5 @@ export function BossCell({ title, label, kind, monthly, done, count, times, minu
     </button>
   );
   const note = memo?.trim() && !done ? memo : ""; // a done cell shows the check badge in the same corner
-  return note ? <span className="pd-cellwrap">{cell}<MemoMark memo={note} /></span> : cell;
+  return note ? <span className="pd-cellwrap">{cell}<MemoMark memo={note} left={!!mark} /></span> : cell;
 }
