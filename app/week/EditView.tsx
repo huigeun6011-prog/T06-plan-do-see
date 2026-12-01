@@ -14,11 +14,14 @@ import { canPickBoss, weeklyBossCount, type PickCtx } from "../../lib/ui/week-dr
 import { allCharacterColors } from "../../lib/ui/summary-chart";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { EDITOR_GAP, EDITOR_WIDTH, placeEditor, type Place } from "../../lib/ui/editor-place";
+import { noticeText, planSchedulerImport, type ImportNotice } from "../../lib/ui/scheduler-import";
+import { recognizeScheduler } from "../../lib/recognition/scheduler";
 import type { RegistrationData } from "../register/types";
 import { BossCell } from "../components/BossCell";
 import { IconTile } from "../components/IconTile";
 
 
+const IMPORT_NOTICE_MS = 5000;
 const DRAG_DISTANCE = 6; // px of mouse movement before a press becomes a drag (below it, it is a click)
 const TOUCH_DELAY = 200; // ms of press before a touch drag starts, so scrolling still works
 const DRAG_MS = 200;
@@ -60,6 +63,7 @@ const tempId = () => `tmp-${Math.random().toString(36).slice(2, 9)}`;
 const PATHS = {
   up: "M5 12l5-5 5 5", down: "M5 8l5 5 5-5", left: "M12 5l-5 5 5 5", right: "M8 5l5 5-5 5", plus: "M10 4v12M4 10h12",
   trash: "M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10", swap: "M4 7h11l-3-3M16 13H5l3 3", undo: "M7 5L4 8l3 3M4 8h8a4 4 0 010 8H9", close: "M5 5l10 10M15 5L5 15",
+  image: "M3.5 4.5h13v11h-13zM3.5 13l4-4 3 3 2-2 4 4M13 7.2h.01",
 } as const;
 function Ib({ icon, label, onClick, disabled, danger }: { icon: keyof typeof PATHS; label: string; onClick: () => void; disabled?: boolean; danger?: boolean }) {
   return (
@@ -238,6 +242,40 @@ function removeChar(d: Draft, id: string): Draft {
 export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg: RegistrationData; base: Baseline; draft: Draft; setDraft: SetDraft; catalog: CatalogRow[]; icons: Record<string, string>; failed: Record<string, string> }) {
   const iconMap = useMemo(() => new Map(Object.entries(icons)), [icons]);
   const owners = ownersOf(reg, draft);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
+  const [busyOwner, setBusyOwner] = useState<string | null>(null); // a screenshot is being read
+  const [dragOver, setDragOver] = useState<string | null>(null);
+  const [impNote, setImpNote] = useState<{ owner: string; text: string } | null>(null);
+  useEffect(() => { // the notice goes away by itself
+    if (!impNote) return;
+    const t = setTimeout(() => setImpNote(null), IMPORT_NOTICE_MS);
+    return () => clearTimeout(t);
+  }, [impNote]);
+
+  // A scheduler screenshot replaces the character's bosses in the DRAFT (nothing is saved before `반영`).
+  async function importImage(owner: EOwner, file: File | undefined) {
+    if (!file || busyOwner) return;
+    const say = (n: ImportNotice) => setImpNote({ owner: owner.id, text: noticeText(n) });
+    if (!file.type.startsWith("image/")) { say({ kind: "error", reason: "not-an-image" }); return; }
+    setBusyOwner(owner.id);
+    let result: Awaited<ReturnType<typeof recognizeScheduler>>;
+    try { result = await recognizeScheduler(file); } catch { result = { kind: "scheduler", status: "error", reason: "invalid-image" }; }
+    setBusyOwner(null);
+    const plan = planSchedulerImport(result, entriesOf(reg, draftRef.current, owner.id), catalog);
+    say(plan.notice);
+    if (!plan.remove.length && !plan.add.length) return;
+    setDraft((d) => {
+      let n = d;
+      for (const id of plan.remove) n = deleteEntry(n, id, true);
+      for (const fields of plan.add) {
+        const id = tempId();
+        n = { ...n, entries: { ...n.entries, added: [...n.entries.added, { tempId: id, ownerId: owner.id, fields }], order: { ...n.entries.order, [owner.id]: [...entryOrder(reg, n, owner.id), id] } } };
+      }
+      return n;
+    });
+  }
   // Same table as the home: saved order decides the fallback pastel (a color picked in the draft wins), new ones come last.
   const byId = new Map(owners.map((o) => [o.id, o]));
   const colors = allCharacterColors([...reg.characters.flatMap((g) => byId.get(g.character.id) ?? []), ...owners.filter((o) => o.isNew)]);
@@ -370,7 +408,11 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     const problem = ownerProblem(entries, catalog);
     const openEntry = entries.find((e) => e.id === open);
     return (
-      <article className="pd-char" data-hidden={o.hidden ? "1" : undefined} data-new={o.isNew ? "1" : undefined} data-failed={failed[o.id] ? "1" : undefined} key={o.id} aria-label={o.name} style={colors.get(o.id) ? ({ "--cc": colors.get(o.id) } as CSSProperties) : undefined}>
+      <article className="pd-char" data-hidden={o.hidden ? "1" : undefined} data-new={o.isNew ? "1" : undefined} data-failed={failed[o.id] ? "1" : undefined} data-over={dragOver === o.id ? "1" : undefined} aria-busy={busyOwner === o.id || undefined}
+        onDragOver={o.hidden ? undefined : (ev) => { if (ev.dataTransfer.types.includes("Files")) { ev.preventDefault(); setDragOver(o.id); } }}
+        onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) setDragOver(null); }}
+        onDrop={o.hidden ? undefined : (ev) => { ev.preventDefault(); setDragOver(null); void importImage(o, ev.dataTransfer.files[0]); }}
+        key={o.id} aria-label={o.name} style={colors.get(o.id) ? ({ "--cc": colors.get(o.id) } as CSSProperties) : undefined}>
         <div className="pd-portrait">
           <IconTile label={o.name || "?"} size={72} />
           <span className="pd-nameline">
@@ -390,7 +432,10 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
         <div className="pd-right">
           {!o.hidden && (
             <>
-              {row(o, bosses, "boss", <button type="button" className="pd-addcell" aria-label="보스 추가" title="보스 추가" onClick={() => setPicker({ owner: o.id, swap: null })}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>)}
+              {row(o, bosses, "boss", <><button type="button" className="pd-addcell" aria-label="보스 추가" title="보스 추가" onClick={() => setPicker({ owner: o.id, swap: null })}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>
+                  <input ref={(el) => { fileInputs.current[o.id] = el; }} type="file" accept="image/*" hidden onChange={(ev) => { void importImage(o, ev.target.files?.[0]); ev.target.value = ""; }} />
+                  <button type="button" className="pd-addcell" aria-label="스케줄러 이미지로 보스 채우기" title="스케줄러 이미지로 보스 채우기" disabled={busyOwner !== null} onClick={() => fileInputs.current[o.id]?.click()}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.image} /></svg></button></>)}
+              {impNote?.owner === o.id && <p className="pd-impnote" role="status" onClick={() => setImpNote(null)}>{impNote.text}</p>}
               {picker?.owner === o.id && <Picker catalog={catalog} icons={iconMap} ctx={pickCtx(entries, picker.swap)} onPick={pick} />}
               {row(o, missions, "mission", <button type="button" className="pd-addcell" aria-label="미션 추가" title="미션 추가" onClick={() => addEntry(o.id, missionFields(missions.length + 1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>)}
               {openEntry && !picker && (

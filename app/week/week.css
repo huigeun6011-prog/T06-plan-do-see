@@ -260,3 +260,8 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 @media (prefers-reduced-motion: reduce) { .pd-pickboss { transition: none; } }
 
 .pd-busyw { display: contents; }
+
+/* ===== scheduler screenshot import ===== */
+.pd-char[data-over="1"] { outline: 2px dashed var(--cc, var(--dim)); outline-offset: -6px; }
+.pd-char[aria-busy="true"] { opacity: .6; pointer-events: none; }
+.pd-impnote { margin: 0; font-size: .85rem; color: var(--dim); cursor: pointer; }
