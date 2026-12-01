@@ -22,3 +22,7 @@ The redesigned week screen (docs/design/week-redesign-brief.md) lets the owner g
 
 - One additive schema change; `contracts/pds-schema-v2.json` and the export must learn the new column.
 - The images are Nexon game assets: their terms for a public page and for earning money have not been read (see STATUS "License check"). Revisit before the site is made public beyond the owner.
+
+## Amendment 2026-12-01: 24 tones
+
+The human asked for more colors in hue order. The allowed set grows from ten to 24 (the ten old values stay valid, a gray is the last one; the list and Korean names are in `lib/character-colors.ts` and `lib/ui/character-color-names.ts`). The CHECK `game_character_color_check` is dropped and added again with the 24 values (`DROP CONSTRAINT IF EXISTS` then `ADD CONSTRAINT`, idempotent, no data change). The default color of a character without a saved one is `palette[(position * 7) % 24]` so neighbours differ in hue. Applied to `dev` and `test` first; `production` only with the human's OK and a fresh `/export` (production has no characters yet, so no value there can violate the new check).

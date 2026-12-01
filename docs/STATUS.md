@@ -77,6 +77,8 @@ Open question for the human: edits to a registration change only todos generated
 
 A background watcher (`%LOCALAPPDATA%\Temp\pw.js`, run through the Monitor tool, 30 minute windows, re-arm when it expires) auto-allows routine worker permission requests, flags risky ones (push, deploy, production, delete, `.env`, secrets, merge) for the Orchestrator and reports status changes of the three workers, so the human can keep talking to the Orchestrator while they run.
 
+**Also launched 2026-12-01 (24 character colors in hue order, human request; both branch off `dev/local`):** Implementer `c8ab2c0e-fa0d-469a-bf56-9c145c443c31` (`feat/colors-24-data`, worktree `colors-24-data`: palette, names, default stride, CHECK, contract, applied to `dev` and `test` only) and UI `c431599e-2c5e-4c8f-8323-d96c47ea3ddb` (`feat/colors-24-ui`, worktree `colors-24-ui`: 6x4 swatch grid, popover fit, contrast test). ADR 0007 has an amendment. The `production` schema step (CHECK) waits for the human's OK and a fresh `/export`.
+
 Older rows below (launched 2026-11-30, nothing merged yet; most of it is merged now, see git):
 
 | Chunk | Agent | Worktree and branch | State |
