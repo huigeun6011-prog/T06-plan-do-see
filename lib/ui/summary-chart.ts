@@ -35,11 +35,12 @@ export function cubeSections(c: Cubes): { key: keyof Cubes; width: string; divid
   });
 }
 
-// Character color by id: its own color, else a pastel by position among the weekly characters.
-export function characterColors(s: WeekSummary): Map<string, string> {
-  const out = new Map<string, string>();
-  s.weekly.characters.forEach((c, i) => out.set(c.characterId, c.color ?? defaultCharacterColor(i)));
-  return out;
+// Character color by id: its own color, else a pastel by position in the given list (home and edit use the same rule).
+export function colorsByPosition(list: { id: string; color: string | null }[]): Map<string, string> {
+  return new Map(list.map((c, i) => [c.id, c.color ?? defaultCharacterColor(i)]));
 }
+
+// Home: the characters of the weekly summary, in card order.
+export const characterColors = (s: WeekSummary): Map<string, string> => colorsByPosition(s.weekly.characters.map((c) => ({ id: c.characterId, color: c.color })));
 
 export const rowColor = (colors: Map<string, string>, c: PeriodSummary["characters"][number]): string | undefined => colors.get(c.characterId);

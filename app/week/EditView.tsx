@@ -11,6 +11,7 @@ import { CHARACTER_COLOR_NAMES } from "../../lib/ui/character-color-names";
 import { deleteEntry, editEntry, moveInList, type Baseline, type Draft } from "../../lib/ui/draft";
 import { moveWithinGroup, newCharProblem, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
 import { canPickBoss, weeklyBossCount, type PickCtx } from "../../lib/ui/week-draft";
+import { colorsByPosition } from "../../lib/ui/summary-chart";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { EDITOR_GAP, EDITOR_WIDTH, placeEditor, type Place } from "../../lib/ui/editor-place";
 import type { RegistrationData } from "../register/types";
@@ -169,7 +170,7 @@ function Picker({ catalog, icons, ctx, onPick }: { catalog: CatalogRow[]; icons:
   const ok = (r: CatalogRow) => canPickBoss(r, ctx);
   return (
     <div className="pd-picker" role="group" aria-label="보스 고르기">
-      <div className="pd-wrow">
+      <div className="pd-wrow" data-sel={boss ? "1" : undefined}>
         {groups.map((g) => {
           const url = bossImageUrl(icons, g.boss);
           const off = !g.rows.some(ok);
@@ -237,6 +238,7 @@ function removeChar(d: Draft, id: string): Draft {
 export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg: RegistrationData; base: Baseline; draft: Draft; setDraft: SetDraft; catalog: CatalogRow[]; icons: Record<string, string>; failed: Record<string, string> }) {
   const iconMap = useMemo(() => new Map(Object.entries(icons)), [icons]);
   const owners = ownersOf(reg, draft);
+  const colors = colorsByPosition(owners.filter((o) => !o.hidden)); // same fallback palette as the home cards
   const [open, setOpen] = useState<string | null>(null);
   const [picker, setPicker] = useState<{ owner: string; swap: string | null } | null>(null);
   const [pop, setPop] = useState<string | null>(null);
@@ -366,7 +368,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     const problem = ownerProblem(entries, catalog);
     const openEntry = entries.find((e) => e.id === open);
     return (
-      <article className="pd-char" data-hidden={o.hidden ? "1" : undefined} data-new={o.isNew ? "1" : undefined} data-failed={failed[o.id] ? "1" : undefined} key={o.id} aria-label={o.name} style={o.color ? ({ "--cc": o.color } as CSSProperties) : undefined}>
+      <article className="pd-char" data-hidden={o.hidden ? "1" : undefined} data-new={o.isNew ? "1" : undefined} data-failed={failed[o.id] ? "1" : undefined} key={o.id} aria-label={o.name} style={colors.get(o.id) ? ({ "--cc": colors.get(o.id) } as CSSProperties) : undefined}>
         <div className="pd-portrait">
           <IconTile label={o.name || "?"} size={72} />
           <span className="pd-nameline">

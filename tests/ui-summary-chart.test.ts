@@ -48,3 +48,12 @@ it("character colors: own color else pastel by position", () => {
   expect(m.get("b")).toBe("#123456");
   expect(m.get("c")).toBe("#bcd6f4");
 });
+
+import { defaultCharacterColor } from "../lib/ui/boss-cell";
+import { colorsByPosition } from "../lib/ui/summary-chart";
+it("colorsByPosition: own color wins, else the pastel of the position", () => {
+  const m = colorsByPosition([{ id: "a", color: null }, { id: "b", color: "#123456" }, { id: "c", color: null }]);
+  expect(m.get("a")).toBe(defaultCharacterColor(0));
+  expect(m.get("b")).toBe("#123456");
+  expect(m.get("c")).toBe(defaultCharacterColor(2));
+});
