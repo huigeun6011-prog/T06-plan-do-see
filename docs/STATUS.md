@@ -93,6 +93,10 @@ Details: `docs/history/decision-log-2026-11.md`.
 
 ## Decision log
 
+- 2026-12-01: chart legend words `번 것` / `확정` became `완료` / `전체` (same word as the time chart and the rings). When every item of a period is done and 0 minutes remain, the ring shows only `100% 완료` and the text grows (CSS transition). Phone: the two ring tiles never wrap (they shrink together, text scales with `cqw`), the chart goes below and stays inside the box. On `dev/local`, not merged, not run or seen.
+
+- 2026-12-01: animations always run, `prefers-reduced-motion` is no longer honored (rings, bars, apply bar, editor, drag, spinner). Why: the human has Windows animation effects off but wants to see the animations; the only real user is the owner. Change is on branch `dev/local` (worktree `T06-dev`), not merged; the human checks it by eye.
+
 - 2026-12-01: doping stays as it is (free text, default `base`); the doping-set / `오늘 N분` design is parked, not started.
 
 - 2026-12-01: scheduler import: any unreadable row refuses the whole import; the list replaces the character's bosses (same title kept); highest difficulty wins for one boss; default boss minutes 20 (manual add and import); no minimum bar lengths in charts; party badge number only, blue, inside the image's bottom-right; mission frames use the period color; screens are locked while a request or a recognition runs.
@@ -155,7 +159,7 @@ Short form (what + why). Full original entries with the checks that were run: `d
 
 ## Parked / undecided
 
-- Game order of bosses in the scheduler (human, 2026-12-01): the in-game scheduler lists bosses in a fixed order (4 samples agree; cleared rows stay in place); the screen order is right and the catalog order differs only in `벨로나` / `찬란한 흉성` (screen: 흉성 then 벨로나). The human will find the full order later. Planned uses: a soft order check in the recognizer (flag `ambiguous`, never override) and sorting the app's boss list in game order. Until the full order arrives use the catalog order with that one swap.
+- Game order of bosses in the scheduler (human, 2026-12-01): the in-game scheduler lists bosses in a fixed order (4 samples agree; cleared rows stay in place). **The full order arrived on 2026-12-01 and is stored in `data/boss-scheduler-order.csv`** (24 weekly bosses, boss names without difficulty; all match `data/boss-catalog.csv`; the monthly 검은 마법사 is not in the list). Not used by any code yet. Planned uses: a soft order check in the recognizer (flag `ambiguous`, never override) and sorting the app's boss list in game order.
 
 - MapleStory screenshot recognition: [handoff and verification plan](plans/0002-maple-screenshot-recognition.md) and [runnable FHD prototype](../scripts/maple-recognition/README.md). The prototype uses fixed coordinates and runs separately from the app. Real QHD captures of the scheduler and sequence screens are still needed for final resolution checks.
 - Design redesign, waiting for the human (2026-11-30): a final look at sample v9 (`docs/design/mockups/week-ab.html` v9: thin completion bars plus stacked income bars in character colors, fixed totals in the card head, no boxes around bosses, a `피드백` button to click and tag what to change), then "반영해" to delegate: Implementer (totals, 90 limit, image lookup by name) and UI (restyle), in separate worktrees. The 10 icon-only bosses (발록 and others) are monthly or season bosses the human never clears: not added to the catalog (resolved).
