@@ -2,23 +2,28 @@
 import { DndContext, DragOverlay, MouseSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
 import { SortableContext, rectSortingStrategy, useSortable } from "@dnd-kit/sortable";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { DEFAULT_BOSS_MINUTES } from "../../lib/limits";
 import { catalogTitle, findCatalogRow, groupCatalog, rewardFor, type CatalogRow } from "../../lib/catalog";
 import type { EntryFields } from "../../lib/changes";
 import { CHARACTER_COLORS } from "../../lib/character-colors";
 import { bossImageUrl } from "../../lib/boss-icons";
-import { difficultyKey } from "../../lib/ui/boss-cell";
+import { cellLetters, difficultyKey } from "../../lib/ui/boss-cell";
 import { CHARACTER_COLOR_NAMES } from "../../lib/ui/character-color-names";
 import { deleteEntry, editEntry, moveInList, type Baseline, type Draft } from "../../lib/ui/draft";
-import { moveWithinGroup, newCharProblem, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
-import { canPickBoss, weeklyBossCount, type PickCtx } from "../../lib/ui/week-draft";
+import { fillGroupSlots, moveWithinGroup, newCharProblem, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
+import { canPickBoss, hasPickableBoss, weeklyBossCount, type PickCtx } from "../../lib/ui/week-draft";
 import { allCharacterColors } from "../../lib/ui/summary-chart";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { EDITOR_GAP, EDITOR_WIDTH, placeEditor, type Place } from "../../lib/ui/editor-place";
+import { noticeText, planSchedulerImport, type ImportNotice } from "../../lib/ui/scheduler-import";
+import { recognizeScheduler } from "../../lib/recognition/scheduler";
 import type { RegistrationData } from "../register/types";
 import { BossCell } from "../components/BossCell";
 import { IconTile } from "../components/IconTile";
+import { Spinner } from "../components/Spinner";
 
 
+const IMPORT_NOTICE_MS = 5000;
 const DRAG_DISTANCE = 6; // px of mouse movement before a press becomes a drag (below it, it is a click)
 const TOUCH_DELAY = 200; // ms of press before a touch drag starts, so scrolling still works
 const DRAG_MS = 200;
@@ -60,6 +65,7 @@ const tempId = () => `tmp-${Math.random().toString(36).slice(2, 9)}`;
 const PATHS = {
   up: "M5 12l5-5 5 5", down: "M5 8l5 5 5-5", left: "M12 5l-5 5 5 5", right: "M8 5l5 5-5 5", plus: "M10 4v12M4 10h12",
   trash: "M4 6h12M8 6V4h4v2M6 6l1 10h6l1-10", swap: "M4 7h11l-3-3M16 13H5l3 3", undo: "M7 5L4 8l3 3M4 8h8a4 4 0 010 8H9", close: "M5 5l10 10M15 5L5 15",
+  image: "M3.5 4.5h13v11h-13zM3.5 13l4-4 3 3 2-2 4 4M13 7.2h.01",
 } as const;
 function Ib({ icon, label, onClick, disabled, danger }: { icon: keyof typeof PATHS; label: string; onClick: () => void; disabled?: boolean; danger?: boolean }) {
   return (
@@ -115,18 +121,18 @@ function Editor({ e, max, price, imageUrl, move, onChange, onToggleDelete, onSwa
   const timer = f.minutes !== null;
   const lastMin = useRef(10); // restored when the clock is switched back on
   if (f.minutes !== null) lastMin.current = f.minutes;
-  const letter = [...f.title.trim()][0] ?? "";
+  const letter = cellLetters(f.title);
   const style = place ? ({ width: place.width, left: place.left, top: place.top, bottom: place.bottom, "--tail": `${place.tailX}px` } as CSSProperties) : ({ width: EDITOR_WIDTH, visibility: "hidden" } as CSSProperties);
   return (
     <div className="pd-editor" ref={panelRef} role="group" aria-label={`${f.title} 수정`} data-flip={place?.flip ? "1" : undefined} style={style}>
       <div className="pd-ehead">
         {isBoss ? (
           <button type="button" className="pd-swapimg" aria-label="다른 보스나 난이도로 바꾸기" title="다른 보스나 난이도로 바꾸기" onClick={onSwap}>
-            <span className="pd-ico" data-d={difficultyKey(f.title) ?? undefined}>{imageUrl ? <img src={imageUrl} alt="" width={50} height={50} /> : <span aria-hidden="true">{letter}</span>}</span>
+            <span className="pd-ico" data-n={letter.length > 1 ? 2 : 1} data-d={difficultyKey(f.title) ?? undefined}>{imageUrl ? <img src={imageUrl} alt="" width={50} height={50} /> : <span aria-hidden="true">{letter}</span>}</span>
             <span className="pd-swapbadge" aria-hidden="true"><svg viewBox="0 0 20 20"><path d={PATHS.swap} /></svg></span>
           </button>
         ) : (
-          <span className="pd-swapimg"><span className="pd-ico" aria-hidden="true">{letter}</span></span>
+          <span className="pd-swapimg"><span className="pd-ico" data-n={letter.length > 1 ? 2 : 1} data-p={f.cycle === "monthly" ? "m" : "w"} aria-hidden="true">{letter}</span></span>
         )}
         {isBoss ? <span className="pd-bossname" title={f.title}>{f.title}</span> : <input aria-label="이름" placeholder="이름" value={f.title} maxLength={100} onChange={(ev) => onChange({ title: ev.target.value })} aria-invalid={!f.title.trim()} />}
       </div>
@@ -235,9 +241,51 @@ function removeChar(d: Draft, id: string): Draft {
   };
 }
 
-export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg: RegistrationData; base: Baseline; draft: Draft; setDraft: SetDraft; catalog: CatalogRow[]; icons: Record<string, string>; failed: Record<string, string> }) {
+export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader }: { reader: { begin: () => number; isCurrent: (t: number) => boolean; end: () => void }; reg: RegistrationData; base: Baseline; draft: Draft; setDraft: SetDraft; catalog: CatalogRow[]; icons: Record<string, string>; failed: Record<string, string> }) {
   const iconMap = useMemo(() => new Map(Object.entries(icons)), [icons]);
   const owners = ownersOf(reg, draft);
+  const draftRef = useRef(draft);
+  draftRef.current = draft;
+  const fileInputs = useRef<Record<string, HTMLInputElement | null>>({});
+  const [busyOwner, setBusyOwner] = useState<string | null>(null); // a screenshot is being read
+  const [dragOver, setDragOver] = useState<string | null>(null);
+  const [impNote, setImpNote] = useState<{ owner: string; text: string } | null>(null);
+  useEffect(() => { // the notice goes away by itself
+    if (!impNote) return;
+    const t = setTimeout(() => setImpNote(null), IMPORT_NOTICE_MS);
+    return () => clearTimeout(t);
+  }, [impNote]);
+
+  // A scheduler screenshot replaces the character's bosses in the DRAFT (nothing is saved before `반영`).
+  async function importImage(owner: EOwner, file: File | undefined) {
+    if (!file || busyOwner) return;
+    const say = (n: ImportNotice) => setImpNote({ owner: owner.id, text: noticeText(n) });
+    if (!file.type.startsWith("image/")) { say({ kind: "error", reason: "not-an-image" }); return; }
+    const token = reader.begin(); // the whole screen is locked until this ends
+    setBusyOwner(owner.id);
+    let result: Awaited<ReturnType<typeof recognizeScheduler>>;
+    try { result = await recognizeScheduler(file); } catch { result = { kind: "scheduler", status: "error", reason: "invalid-image" }; } finally { reader.end(); setBusyOwner(null); }
+    if (!reader.isCurrent(token)) return; // the draft was reset or the screen was left meanwhile: drop the result
+    const plan = planSchedulerImport(result, entriesOf(reg, draftRef.current, owner.id), catalog);
+    say(plan.notice);
+    if (!plan.order.length) return; // nothing recognized (an error notice): no change
+    setDraft((d) => {
+      let n = d;
+      for (const id of plan.remove) n = deleteEntry(n, id, true);
+      for (const id of plan.restore) n = deleteEntry(n, id, false); // a boss deleted earlier in the draft comes back
+      const newIds: string[] = [];
+      for (const fields of plan.add) {
+        const id = tempId();
+        newIds.push(id);
+        n = { ...n, entries: { ...n.entries, added: [...n.entries.added, { tempId: id, ownerId: owner.id, fields }], order: { ...n.entries.order, [owner.id]: [...entryOrder(reg, n, owner.id), id] } } };
+      }
+      // The bosses take the screenshot's row order, inside the slots the boss group occupies (missions keep their places).
+      const desired = plan.order.map((x) => (typeof x === "number" ? newIds[x] : x));
+      const all = entryOrder(reg, n, owner.id);
+      const next = fillGroupSlots(all, [...plan.keep, ...plan.restore, ...newIds], desired);
+      return next === all ? n : { ...n, entries: { ...n.entries, order: { ...n.entries.order, [owner.id]: next } } };
+    });
+  }
   // Same table as the home: saved order decides the fallback pastel (a color picked in the draft wins), new ones come last.
   const byId = new Map(owners.map((o) => [o.id, o]));
   const colors = allCharacterColors([...reg.characters.flatMap((g) => byId.get(g.character.id) ?? []), ...owners.filter((o) => o.isNew)]);
@@ -288,7 +336,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     setDraft((d) => ({ ...d, entries: { ...d.entries, added: [...d.entries.added, { tempId: id, ownerId, fields }], order: { ...d.entries.order, [ownerId]: [...entryOrder(reg, d, ownerId), id] } } }));
     setOpen(id);
   };
-  const bossFields = (r: CatalogRow): EntryFields => ({ kind: "boss", title: catalogTitle(r), minutes: 10, partySize: 1, rewardMeso: rewardFor(r.price, 1), doping: "base", memo: "", targetCount: 1, cycle: r.cycle });
+  const bossFields = (r: CatalogRow): EntryFields => ({ kind: "boss", title: catalogTitle(r), minutes: DEFAULT_BOSS_MINUTES, partySize: 1, rewardMeso: rewardFor(r.price, 1), doping: "base", memo: "", targetCount: 1, cycle: r.cycle });
   const missionFields = (n: number): EntryFields => ({ kind: "mission", title: `미션 ${n}`, minutes: 5, partySize: 1, rewardMeso: 0, doping: "", memo: "", targetCount: 1, cycle: "weekly" });
 
   function pick(r: CatalogRow) {
@@ -325,7 +373,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
           title={f.title} label={[ownerName, f.title, f.minutes ? `${f.minutes}분` : "", f.partySize > 1 ? `${f.partySize}인` : "", e.deleted ? "삭제 예정" : "", err ?? ""].filter(Boolean).join(", ")}
           kind={f.kind} monthly={monthly} done={false} minutes={f.minutes} times={counter ? f.targetCount : undefined}
           reward={f.kind === "boss" ? { meso: f.rewardMeso, gold: row?.gold ?? 0, silver: row?.silver ?? 0, bronze: row?.bronze ?? 0 } : null}
-          imageUrl={f.kind === "boss" ? bossImageUrl(iconMap, f.title) : null} pizza={counter ? { target: f.targetCount, floor: 0, units: 0 } : undefined} memo={f.memo}
+          imageUrl={f.kind === "boss" ? bossImageUrl(iconMap, f.title) : null} pizza={counter ? { target: f.targetCount, floor: 0, units: 0 } : undefined} memo={f.memo} party={f.kind === "boss" ? f.partySize : undefined}
           mark={err ? "del" : mark} expanded={open === e.id} onClick={() => { if (picker) { setPicker(null); setOpen(e.id); } else setOpen(open === e.id ? null : e.id); }}
         />
         {e.deleted && <span className="pd-del">삭제 예정</span>}
@@ -370,7 +418,11 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     const problem = ownerProblem(entries, catalog);
     const openEntry = entries.find((e) => e.id === open);
     return (
-      <article className="pd-char" data-hidden={o.hidden ? "1" : undefined} data-new={o.isNew ? "1" : undefined} data-failed={failed[o.id] ? "1" : undefined} key={o.id} aria-label={o.name} style={colors.get(o.id) ? ({ "--cc": colors.get(o.id) } as CSSProperties) : undefined}>
+      <article className="pd-char" data-hidden={o.hidden ? "1" : undefined} data-new={o.isNew ? "1" : undefined} data-failed={failed[o.id] ? "1" : undefined} data-over={dragOver === o.id ? "1" : undefined} aria-busy={busyOwner === o.id || undefined}
+        onDragOver={o.hidden ? undefined : (ev) => { if (ev.dataTransfer.types.includes("Files")) { ev.preventDefault(); setDragOver(o.id); } }}
+        onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) setDragOver(null); }}
+        onDrop={o.hidden ? undefined : (ev) => { ev.preventDefault(); setDragOver(null); void importImage(o, ev.dataTransfer.files[0]); }}
+        key={o.id} aria-label={o.name} style={colors.get(o.id) ? ({ "--cc": colors.get(o.id) } as CSSProperties) : undefined}>
         <div className="pd-portrait">
           <IconTile label={o.name || "?"} size={72} />
           <span className="pd-nameline">
@@ -390,7 +442,10 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
         <div className="pd-right">
           {!o.hidden && (
             <>
-              {row(o, bosses, "boss", <button type="button" className="pd-addcell" aria-label="보스 추가" title="보스 추가" onClick={() => setPicker({ owner: o.id, swap: null })}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>)}
+              {row(o, bosses, "boss", <>{hasPickableBoss(catalog, pickCtx(entries, null)) && <button type="button" className="pd-addcell" aria-label="보스 추가" title="보스 추가" onClick={() => setPicker({ owner: o.id, swap: null })}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>}
+                  <input ref={(el) => { fileInputs.current[o.id] = el; }} type="file" accept="image/png" hidden onChange={(ev) => { void importImage(o, ev.target.files?.[0]); ev.target.value = ""; }} />
+                  <button type="button" className="pd-addcell" aria-label="스케줄러 이미지로 보스 채우기" title="스케줄러 이미지로 보스 채우기" disabled={busyOwner !== null} onClick={() => fileInputs.current[o.id]?.click()}>{busyOwner === o.id ? <Spinner /> : <svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.image} /></svg>}</button></>)}
+              {impNote?.owner === o.id && <p className="pd-impnote" role="status" onClick={() => setImpNote(null)}>{impNote.text}</p>}
               {picker?.owner === o.id && <Picker catalog={catalog} icons={iconMap} ctx={pickCtx(entries, picker.swap)} onPick={pick} />}
               {row(o, missions, "mission", <button type="button" className="pd-addcell" aria-label="미션 추가" title="미션 추가" onClick={() => addEntry(o.id, missionFields(missions.length + 1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>)}
               {openEntry && !picker && (

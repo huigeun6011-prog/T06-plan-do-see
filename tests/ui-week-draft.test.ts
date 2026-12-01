@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { EntryFields } from "../lib/changes";
 import { emptyDraft, setTodo } from "../lib/ui/draft";
 import { applyDraftToWeek, baselineOf, bossLimitReached, isLockedDone, validateFields } from "../lib/ui/week-draft";
+import { hasPickableBoss } from "../lib/ui/week-draft";
 import type { WeekData } from "../db/week";
 import type { RegistrationData } from "../db/register";
 
@@ -93,5 +94,18 @@ describe("counter clicks move the totals one unit at a time", () => {
     expect(s.totals.progress / s.totals.items).toBeCloseTo(n / 6); // the rings move per unit too
     expect(s.totals.totalMinutes - s.totals.doneMinutes).toBe(180 - 30 * n);
     expect(s.characters[0].doneMinutes).toBe(30 * n);
+  });
+});
+
+describe("hasPickableBoss", () => {
+  const cat = [{ boss: "스우", cycle: "weekly" as const }, { boss: "윌", cycle: "weekly" as const }, { boss: "검은 마법사", cycle: "monthly" as const }];
+  const ctx = (weeklyCount: number, taken: string[]) => ({ weeklyCount, taken: new Set(taken) });
+  it("false when 12 weekly are registered and the monthly boss is taken", () => {
+    expect(hasPickableBoss(cat, ctx(12, ["스우", "윌", "검은 마법사"]))).toBe(false);
+    expect(hasPickableBoss(cat, ctx(12, ["스우", "검은 마법사"]))).toBe(false); // the weekly limit closes 윌 too
+  });
+  it("true while the monthly boss is free at 12, or an unregistered boss is left below 12", () => {
+    expect(hasPickableBoss(cat, ctx(12, ["스우", "윌"]))).toBe(true);
+    expect(hasPickableBoss(cat, ctx(2, ["스우"]))).toBe(true);
   });
 });

@@ -3,21 +3,20 @@ import { defaultCharacterColor } from "./boss-cell";
 
 export const RING_R = 82;
 export const RING_C = 2 * Math.PI * RING_R;
-export const MIN_BAR = 14;
 
 export const pct = (done: number, items: number): number => (items > 0 ? Math.min(1, done / items) : 0);
 export const ringOffset = (p: number): number => RING_C * (1 - p);
 export const remainingMinutes = (t: { totalMinutes: number; doneMinutes: number }): number => Math.max(0, Math.round(t.totalMinutes - t.doneMinutes));
 export const minutes = (n: number): string => `${Math.round(n)}분`;
 
-// Width in % of the track for a value on one absolute scale; a non-zero bar keeps MIN_BAR px so its end can be round.
-export function bar(value: number, scale: number): { width: string; minWidth: number } {
-  return { width: `${scale > 0 ? Math.min(100, (value / scale) * 100) : 0}%`, minWidth: value > 0 ? MIN_BAR : 0 };
+// Width in % of the track for a value on one absolute scale: exactly proportional, no minimum length.
+export function bar(value: number, scale: number): { width: string } {
+  return { width: `${scale > 0 ? Math.min(100, (value / scale) * 100) : 0}%` };
 }
 
 // Inner layer relative to its outer bar.
-export function inner(part: number, whole: number): { width: string; minWidth: number } {
-  return { width: `${whole > 0 ? Math.min(100, (part / whole) * 100) : 0}%`, minWidth: part > 0 ? MIN_BAR : 0 };
+export function inner(part: number, whole: number): { width: string } {
+  return { width: `${whole > 0 ? Math.min(100, (part / whole) * 100) : 0}%` };
 }
 
 export const ticks = (scale: number, reverse = false): number[] => (reverse ? [scale, scale / 2, 0] : [0, scale / 2, scale]);

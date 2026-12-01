@@ -87,3 +87,6 @@ export function canPickBoss(cand: { boss: string; cycle: "weekly" | "monthly" },
   if (cand.cycle !== "weekly") return true;
   return c.weeklyCount - (c.replacing?.cycle === "weekly" ? 1 : 0) < MAX_WEEKLY_BOSSES_PER_CHARACTER;
 }
+
+// Is there any catalog boss left to pick for this character? When not, the add cell is hidden.
+export const hasPickableBoss = (catalog: { boss: string; cycle: "weekly" | "monthly" }[], c: PickCtx): boolean => catalog.some((r) => canPickBoss(r, c));

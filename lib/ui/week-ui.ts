@@ -15,3 +15,9 @@ type GroupLike = { bosses: unknown[]; missions: unknown[]; others: unknown[] };
 
 export const hasAnyTodos = (periods: { groups: GroupLike[] }[]): boolean =>
   periods.some((p) => p.groups.some((g) => g.bosses.length + g.missions.length + g.others.length > 0));
+
+// Items in the saved entry order (weekly and monthly entries mixed as the character saved them); unknown ones keep their place at the end.
+export function orderBySaved<T>(items: T[], entryId: (t: T) => string | null, rank: ReadonlyMap<string, number>): T[] {
+  const r = (t: T) => rank.get(entryId(t) ?? "") ?? Number.MAX_SAFE_INTEGER;
+  return items.map((t, i) => [t, i] as const).sort((a, b) => r(a[0]) - r(b[0]) || a[1] - b[1]).map(([t]) => t);
+}
