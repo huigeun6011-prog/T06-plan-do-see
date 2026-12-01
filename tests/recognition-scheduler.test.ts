@@ -114,7 +114,7 @@ it("returns unsupported-layout for a PNG of another size without decoding it", a
   const decode = vi.fn();
   vi.stubGlobal("createImageBitmap", decode);
   try {
-    const file = new File([pngHead(1280, 720)], "scheduler.png", { type: "image/png" });
+    const file = new File([pngHead(1280, 720) as BlobPart], "scheduler.png", { type: "image/png" });
     expect(await recognizeScheduler(file)).toEqual({ kind: "scheduler", status: "error", reason: "unsupported-layout" });
     expect(decode).not.toHaveBeenCalled();
   } finally {
@@ -126,7 +126,7 @@ it("returns invalid-image when browser decoding rejects a PNG-looking 1920x1080 
   const decode = vi.fn().mockRejectedValue(new DOMException("Invalid image", "InvalidStateError"));
   vi.stubGlobal("createImageBitmap", decode);
   try {
-    const file = new File([pngHead(1920, 1080)], "scheduler.png", { type: "image/png" });
+    const file = new File([pngHead(1920, 1080) as BlobPart], "scheduler.png", { type: "image/png" });
     expect(await recognizeScheduler(file)).toEqual({ kind: "scheduler", status: "error", reason: "invalid-image" });
     expect(decode).toHaveBeenCalledTimes(1);
     expect(decode).toHaveBeenCalledWith(file);
