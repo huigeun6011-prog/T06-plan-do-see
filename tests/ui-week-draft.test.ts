@@ -49,3 +49,16 @@ describe("rules", () => {
     expect(validateFields(f({ title: " " }), null)).not.toBeNull();
   });
 });
+
+import { canPickBoss } from "../lib/ui/week-draft";
+describe("canPickBoss", () => {
+  it("weekly stops at 12, monthly never does", () => {
+    expect(canPickBoss({ cycle: "weekly" }, 11)).toBe(true);
+    expect(canPickBoss({ cycle: "weekly" }, 12)).toBe(false);
+    expect(canPickBoss({ cycle: "monthly" }, 12)).toBe(true);
+  });
+  it("a swap from a weekly boss keeps its slot; from a monthly one does not", () => {
+    expect(canPickBoss({ cycle: "weekly" }, 12, { cycle: "weekly" })).toBe(true);
+    expect(canPickBoss({ cycle: "weekly" }, 12, { cycle: "monthly" })).toBe(false);
+  });
+});

@@ -73,3 +73,9 @@ export function validateFields(f: EntryFields, maxParty: number | null, timer = 
   if (f.targetCount < 1) return "횟수는 1 이상";
   return null;
 }
+
+// Can this catalog boss be picked? Only weekly bosses count toward the limit; a swap frees the slot of the boss it replaces.
+export function canPickBoss(cand: { cycle: "weekly" | "monthly" }, weeklyCount: number, replacing: { cycle: "weekly" | "monthly" } | null = null): boolean {
+  if (cand.cycle !== "weekly") return true;
+  return weeklyCount - (replacing?.cycle === "weekly" ? 1 : 0) < MAX_WEEKLY_BOSSES_PER_CHARACTER;
+}
