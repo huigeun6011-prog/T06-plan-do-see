@@ -218,6 +218,16 @@ function NamePop({ o, onName, onColor, onClose }: { o: EOwner; onName: (n: strin
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
   }, [onClose]);
+  // keep the popover inside the viewport (12 px margin): shift it sideways after layout
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.left = "0px";
+    const r = el.getBoundingClientRect();
+    const m = 12;
+    const shift = r.right > window.innerWidth - m ? window.innerWidth - m - r.right : 0;
+    el.style.left = `${Math.max(shift, m - r.left)}px`;
+  }, []);
   return (
     <span className="pd-npop" ref={box} role="group" aria-label="이름과 대표 색">
       <input aria-label="이름" value={o.name} maxLength={30} autoFocus onChange={(e) => onName(e.target.value)} aria-invalid={!o.name.trim()} />
