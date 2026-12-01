@@ -7,7 +7,7 @@ export type FailureCtx = {
   entry: (id: string) => { owner: string; fields: EntryFields } | undefined; // saved id or temp id
 };
 
-// The server collapses most validation errors to this sentence; it says nothing, so we look for the real reason ourselves.
+// Infer a field hint when the server only returns a generic fallback.
 const GENERIC = /입력값을 확인하세요|입력을 확인하세요/;
 export const MAX_NAME = 30;
 
