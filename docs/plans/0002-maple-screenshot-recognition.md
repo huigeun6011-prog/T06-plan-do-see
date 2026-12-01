@@ -111,7 +111,7 @@ Example sequence output, showing an excerpt from the second capture:
 
 ## What the experiments verified
 
-All three source images were original 1920 × 1080 captures. The scratch code and attachments are in Windows temporary folders and may expire. They are optional starting points rather than repository fixtures.
+All three source images were original 1920 × 1080 captures. The [prototype source and run instructions](../../scripts/maple-recognition/README.md) are in the repository. The attachments are local and may expire.
 
 | Input | Result |
 |---|---|
@@ -119,12 +119,12 @@ All three source images were original 1920 × 1080 captures. The scratch code an
 | Sequence, first capture (`94d18…png`) | Slot contrast separated all nine gray icons from empty slots at their known positions. The three gray VIP slots and one gray MVP slot had strong matches. Five gray slots on sequence 1 remained ambiguous. |
 | Sequence, second capture (`02965…png`) | All 15 gray slots were detected. Eleven had strong item candidates and four in sequence 1 remained unresolved. The cursor produced one occupied-slot false positive in sequence 3. Tesseract.js in Edge read `보스`, `노블` and `Cash` correctly; it misread `사냥` and `진심도핑`. |
 
-The scheduler experiment started at fixed coordinates and used a 53.45 px row pitch. The sequence experiment also used fixed coordinates. Neither experiment located the game panels or their cells from the screenshot. Scratch entry points under `%TEMP%/t06-maple-recognition-probe/` were `scheduler.py`, `verify_scheduler.py`, `ocr-second.cjs`, and `compare-second.py`. The source captures were under `%TEMP%/paseo-attachments-SIB6Hv/`.
+The scheduler experiment started at fixed coordinates and used a 53.45 px row pitch. The sequence experiment also used fixed coordinates. Neither experiment located the game panels or their cells from the screenshot. The source captures were under `%TEMP%/paseo-attachments-SIB6Hv/`.
 
 ## Assets
 
 - [Boss portraits and index](../../public/maple/boss-icons/index.csv) and [boss catalog](../../data/boss-catalog.csv). Use the catalog to validate a recognized name/difficulty pair and preserve the catalog spelling.
-- [Difficulty badge PNGs](../../public/maple/difficulty-badges/). At handoff these five supplied files are local and untracked: `easy.png.PNG`, `normal.PNG`, `hard.PNG`, `chaos.PNG`, and `extreme.PNG`. Match the complete badge against these references.
+- [Difficulty badge PNGs](../../public/maple/difficulty-badges/). Match the complete badge against the five supplied references: `easy.png.PNG`, `normal.PNG`, `hard.PNG`, `chaos.PNG`, and `extreme.PNG`.
 - [Buff icon PNGs](../../public/maple/doping-icons/). Derive grayscale comparison images from the color assets. Panel and slot-frame PNGs are optional reference material if detection from the screenshots proves unreliable.
 
 ## Proposed implementation

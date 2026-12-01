@@ -54,6 +54,7 @@ Update this file whenever structure, components or conventions change.
 | One color rule | `colorsByPosition(list)` gives the default pastel by position for characters without a saved color; home and edit cards both use it; a saved or picked color wins | `lib/ui/summary-chart.ts` |
 | Design tokens added | `--bar-h` (chart bar thickness, shared with the sticky bar), `--bar-slide`, `--bar-ease`, `--pick-gap`, `--pick-dim`, `--newchar-w`, `--ink-nudge` (Hangul ink offset .06em measured from the font), `--memo` | `app/week/week.css`, `app/preview/preview.css` |
 | Boss catalog | CSV in the repository, read on the server by `app/register/page.tsx` and parsed by `lib/catalog.ts`; reward of a catalog entry = crystal price / party size; no image field yet | `data/boss-catalog.csv`, `lib/catalog.ts` |
+| Screenshot recognition prototype | replay the fixed-layout FHD scheduler and sequence experiments locally, including badge matching, buff comparisons and browser OCR | [`scripts/maple-recognition/`](../scripts/maple-recognition/README.md) |
 | Connection check (throwaway) | the page and the public `/ping` route are removed; `db/ping.*` and the production `ping` table are still there and go later | `db/ping.*` |
 
 No screen exists yet for the retro, history, overview, improvement or event plans (server side is built, see `docs/ROADMAP.md`).
