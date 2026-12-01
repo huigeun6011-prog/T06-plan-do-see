@@ -22,7 +22,7 @@
 .pd-ico[data-d="C"] { --dc: #17181a; --ring: #f2c230; } .pd-ico[data-d="X"] { --dc: #5a1d1d; --ring: #d6453a; }
 .pd-cell:active .pd-ico { filter: brightness(.92); }
 .pd-cell:disabled { cursor: default; }
-.pd-chk { position: absolute; top: -4px; right: 6px; width: 22px; height: 22px; border-radius: 50%; background: var(--done); color: var(--donefg); display: grid; place-items: center; font-size: .75rem; font-weight: 800; box-shadow: 0 0 0 2px var(--card); }
+.pd-chk { position: absolute; top: 9px; right: -3px; width: 22px; height: 22px; border-radius: 50%; background: var(--done); color: var(--donefg); display: grid; place-items: center; font-size: .75rem; font-weight: 800; box-shadow: 0 0 0 2px var(--card); }
 .pd-cell[data-monthly="1"] .pd-chk { background: var(--doneM); color: var(--donefgM); }
 .pd-cell[data-done="true"] .pd-ico, .pd-cell[data-done="true"] .pd-info { opacity: .45; }
 .pd-info { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .75rem; color: var(--dim); }
@@ -155,21 +155,51 @@
 .pd-addcell svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .pd-addcell:hover { color: var(--fg); }
 .pd-addchar { display: flex; justify-content: center; }
-.pd-editor { display: flex; flex-wrap: wrap; gap: 12px 16px; align-items: flex-end; padding: 12px; border-radius: var(--r-sm); background: var(--tile); border: 1px solid var(--line); }
-.pd-fld { display: grid; gap: 4px; font-size: .8rem; color: var(--dim); min-width: 120px; }
-.pd-fld input { color: var(--fg); }
-.pd-wide { flex: 1 1 200px; }
-.pd-stepper { display: inline-flex; align-items: center; gap: 4px; }
-.pd-stepper button { width: 36px; height: 44px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--card); font-size: 1.1rem; }
-.pd-stepper input { width: 56px; text-align: center; }
-.pd-seg3 { display: inline-flex; padding: 3px; border-radius: var(--r-sm); background: var(--card); border: 1px solid var(--line); }
-.pd-seg3 button { min-height: 36px; padding: 0 12px; border-radius: 6px; color: var(--dim); font-size: .85rem; }
-.pd-seg3 button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
-.pd-boxprev { display: inline-flex; gap: 3px; } .pd-boxprev i { width: 10px; height: 10px; border-radius: 2px; background: var(--gray); }
-.pd-editacts { display: flex; gap: 6px; margin-left: auto; }
+.pd-editor { position: absolute; z-index: 19; box-sizing: border-box; display: flex; flex-wrap: nowrap; gap: 8px; align-items: center; padding: 10px 12px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.18); }
+.pd-editor::before { content: ""; position: absolute; left: var(--tail, 24px); top: -6px; width: 10px; height: 10px; margin-left: -5px; transform: rotate(45deg); background: var(--card); border-left: 1px solid var(--line); border-top: 1px solid var(--line); }
+.pd-editor[data-flip="1"]::before { top: auto; bottom: -6px; transform: rotate(225deg); }
+.pd-editor input[type="text"], .pd-editor input:not([type]) { min-height: 36px; padding: 0 8px; }
+.pd-editor .pd-grow { flex: 1 1 0; min-width: 60px; }
+.pd-bossname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; font-size: .9rem; }
+.pd-editor .pd-sm { flex: 0 1 84px; width: 84px; }
+.pd-fld { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--dim); white-space: nowrap; flex: none; }
+.pd-chkl { display: inline-flex; align-items: center; gap: 4px; color: var(--fg); cursor: pointer; }
+.pd-editor input[type="checkbox"] { width: 18px; min-height: 18px; height: 18px; padding: 0; accent-color: var(--done); }
+.pd-stepper { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.pd-stepper button { width: 28px; height: 36px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--tile); font-size: 1rem; }
+.pd-editor .pd-stepper input { width: 40px; padding: 0; text-align: center; }
+.pd-seg3 { display: inline-flex; flex: none; padding: 2px; gap: 2px; border-radius: var(--r-sm); background: var(--tile); border: 1px solid var(--line); }
+.pd-seg3 button { min-height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid transparent; color: var(--dim); font-size: .85rem; font-weight: 400; }
+.pd-seg3 button[aria-pressed="true"] { color: var(--fg); background: color-mix(in srgb, var(--done) 18%, transparent); border-color: var(--done); }
+.pd-seg3 button[aria-pressed="true"][data-c="monthly"] { background: color-mix(in srgb, var(--doneM) 20%, transparent); border-color: var(--doneM); }
+.pd-editacts { display: inline-flex; flex: none; gap: 4px; align-items: center; }
+.pd-editor .pd-ib { width: 32px; height: 36px; }
+.pd-okbtn { min-height: 36px; padding: 0 12px; border-radius: var(--r-sm); border: 1px solid var(--fg); background: var(--fg); color: var(--bg); font-size: .85rem; }
+.pd-okbtn:active { filter: brightness(.92); }
+.pd-swapimg { position: relative; flex: none; width: 56px; height: 56px; padding: 0; border: 0; background: none; display: block; }
+button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
+.pd-swapbadge { position: absolute; right: -6px; bottom: -6px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--fg); color: var(--bg); box-shadow: 0 0 0 2px var(--card); }
+.pd-swapbadge svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pd-right { position: relative; }
+.pd-scrim { position: fixed; inset: 0; z-index: 18; background: color-mix(in srgb, var(--bg) 65%, transparent); }
+.pd-wtile[data-open="1"] { position: relative; z-index: 19; }
+.pd-wtile[data-open="1"] .pd-ico { outline: 3px solid var(--cc, var(--fg)); outline-offset: 3px; }
+.pd-picker { position: relative; z-index: 19; }
+
+/* ===== memo marker (beside the cell button, never inside it) ===== */
+.pd-cellwrap { position: relative; display: block; width: 72px; }
+.pd-memo { position: absolute; top: 68px; right: 0; }
+.pd-memobtn { width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: var(--card); color: var(--dim); display: grid; place-items: center; }
+.pd-memobtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
+.pd-memobtn:hover { color: var(--fg); }
+.pd-memobtn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.pd-memotip { display: none; position: absolute; z-index: 17; bottom: 22px; right: -8px; width: max-content; max-width: 200px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--fg); color: var(--bg); font-size: .8rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
+.pd-memo[data-open="1"] .pd-memotip, .pd-memo:focus-within .pd-memotip { display: block; }
+@media (hover: hover) { .pd-memo:hover .pd-memotip { display: block; } }
+
 .pd-picker { display: grid; gap: 10px; padding: 12px; border-radius: var(--r-sm); background: var(--tile); border: 1px solid var(--line); }
 .pd-pickgrid, .pd-pickdiff { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
-.pd-pickboss { width: 56px; height: 56px; border-radius: 4px; border: 2px solid transparent; display: grid; place-items: center; background: var(--card); }
-.pd-pickboss[aria-pressed="true"] { border-color: var(--fg); }
+.pd-pickboss { width: 56px; height: 56px; border-radius: 4px; border: 2px dashed var(--dim); display: grid; place-items: center; background: var(--card); }
+.pd-pickboss[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 2px; }
 .pd-pickboss img { width: 50px; height: 50px; image-rendering: pixelated; }
 @media (max-width: 559px) { .pd-applybar { gap: 8px; padding: 8px 10px; } .pd-applyhint { display: none; } }

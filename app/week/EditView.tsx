@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { catalogTitle, findCatalogRow, groupCatalog, rewardFor, type CatalogRow } from "../../lib/catalog";
 import type { EntryFields } from "../../lib/changes";
 import { CHARACTER_COLORS } from "../../lib/character-colors";
@@ -9,6 +9,7 @@ import { CHARACTER_COLOR_NAMES } from "../../lib/ui/character-color-names";
 import { deleteEntry, editEntry, moveInList, type Baseline, type Draft } from "../../lib/ui/draft";
 import { bossLimitReached, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
 import { formatMesoOk } from "../../lib/ui/meso";
+import { EDITOR_GAP, EDITOR_WIDTH, placeEditor, type Place } from "../../lib/ui/editor-place";
 import type { RegistrationData } from "../register/types";
 import { BossCell } from "../components/BossCell";
 import { IconTile } from "../components/IconTile";
@@ -39,50 +40,76 @@ function Stepper({ label, value, min, max, onChange }: { label: string; value: n
   );
 }
 
-function Editor({ e, max, price, move, onChange, onToggleDelete, onSwap, onClose }: {
-  e: EEntry; max: number | null; price: number | null; move: [() => void, () => void, boolean, boolean];
+type Placed = Place & { top?: number; bottom?: number };
+type EditorProps = Omit<Parameters<typeof Editor>[0], "place" | "panelRef">;
+
+// The editor floats below the selected cell's row (above it when there is no room), overlaying the page: the card never grows.
+function FloatingEditor(p: EditorProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<Placed | null>(null);
+  const measure = () => {
+    const el = panelRef.current;
+    const root = el?.offsetParent as HTMLElement | null;
+    const cellEl = root?.querySelector<HTMLElement>('.pd-wtile[data-open="1"]');
+    const rowEl = cellEl?.closest<HTMLElement>(".pd-wrowbox");
+    if (!el || !root || !cellEl || !rowEl) return;
+    const c = cellEl.getBoundingClientRect(), r = rowEl.getBoundingClientRect(), o = root.getBoundingClientRect();
+    const q = placeEditor({ cell: c, row: r, panelH: el.offsetHeight, vw: document.documentElement.clientWidth, vh: window.innerHeight });
+    const next: Placed = { ...q, left: q.left - o.left, ...(q.flip ? { bottom: o.bottom - r.top + EDITOR_GAP } : { top: r.bottom + EDITOR_GAP - o.top }) };
+    setPlace((cur) => (cur && cur.left === next.left && cur.width === next.width && cur.flip === next.flip && cur.tailX === next.tailX && cur.top === next.top && cur.bottom === next.bottom ? cur : next));
+  };
+  useLayoutEffect(measure);
+  useEffect(() => {
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, { passive: true });
+    return () => { window.removeEventListener("resize", measure); window.removeEventListener("scroll", measure); };
+  }, []);
+  return <Editor {...p} place={place} panelRef={panelRef} />;
+}
+
+function Editor({ e, max, price, imageUrl, move, onChange, onToggleDelete, onSwap, onClose, place, panelRef }: {
+  e: EEntry; max: number | null; price: number | null; imageUrl: string | null; move: [() => void, () => void, boolean, boolean];
   onChange: (p: Partial<EntryFields>) => void; onToggleDelete: () => void; onSwap: () => void; onClose: () => void;
+  place: Placed | null; panelRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const f = e.fields;
   const isBoss = f.kind === "boss";
   const timer = f.minutes !== null;
+  const letter = [...f.title.trim()][0] ?? "";
+  const style = place ? ({ width: place.width, left: place.left, top: place.top, bottom: place.bottom, "--tail": `${place.tailX}px` } as CSSProperties) : ({ width: EDITOR_WIDTH, visibility: "hidden" } as CSSProperties);
   return (
-    <div className="pd-editor" role="group" aria-label={`${f.title} 수정`}>
-      {!isBoss && (
-        <label className="pd-fld">이름<input value={f.title} maxLength={100} onChange={(ev) => onChange({ title: ev.target.value })} aria-invalid={!f.title.trim()} /></label>
+    <div className="pd-editor" ref={panelRef} role="group" aria-label={`${f.title} 수정`} data-flip={place?.flip ? "1" : undefined} style={style}>
+      {isBoss ? (
+        <button type="button" className="pd-swapimg" aria-label="다른 보스나 난이도로 바꾸기" title="다른 보스나 난이도로 바꾸기" onClick={onSwap}>
+          <span className="pd-ico" data-d={difficultyKey(f.title) ?? undefined}>{imageUrl ? <img src={imageUrl} alt="" width={50} height={50} /> : <span aria-hidden="true">{letter}</span>}</span>
+          <span className="pd-swapbadge" aria-hidden="true"><svg viewBox="0 0 20 20"><path d={PATHS.swap} /></svg></span>
+        </button>
+      ) : (
+        <span className="pd-swapimg"><span className="pd-ico" aria-hidden="true">{letter}</span></span>
       )}
-      {isBoss && (
-        <label className="pd-fld">파티<Stepper label="파티" value={f.partySize} min={1} max={max ?? 99} onChange={(n) => onChange({ partySize: n, ...(price !== null ? { rewardMeso: rewardFor(price, n) } : {}) })} /></label>
-      )}
-      <div className="pd-fld">시간
-        <span className="pd-seg3" role="group" aria-label="시간">
-          <button type="button" aria-pressed={timer} onClick={() => onChange({ minutes: f.minutes ?? 10 })}>시간 있음</button>
-          <button type="button" aria-pressed={!timer} onClick={() => onChange({ minutes: null })}>시간 없음</button>
-        </span>
+      {!isBoss && <input className="pd-grow" aria-label="이름" placeholder="이름" value={f.title} maxLength={100} onChange={(ev) => onChange({ title: ev.target.value })} aria-invalid={!f.title.trim()} />}
+      {isBoss && <span className="pd-grow pd-bossname" title={f.title}>{f.title}</span>}
+      {isBoss && <span className="pd-fld">파티<Stepper label="파티" value={f.partySize} min={1} max={max ?? 99} onChange={(n) => onChange({ partySize: n, ...(price !== null ? { rewardMeso: rewardFor(price, n) } : {}) })} /></span>}
+      <span className="pd-fld">
+        <label className="pd-chkl"><input type="checkbox" checked={timer} onChange={(ev) => onChange({ minutes: ev.target.checked ? 10 : null })} />시간 재기</label>
         {timer && <Stepper label="분" value={f.minutes ?? 1} min={1} max={10000} onChange={(n) => onChange({ minutes: n })} />}
-      </div>
+      </span>
       {!isBoss && (
         <>
-          <div className="pd-fld">주기
-            <span className="pd-seg3" role="group" aria-label="주기">
-              {(["weekly", "monthly"] as const).map((c) => <button type="button" key={c} aria-pressed={f.cycle === c} onClick={() => onChange({ cycle: c })}>{c === "weekly" ? "주간" : "월간"}</button>)}
-            </span>
-          </div>
-          <div className="pd-fld">횟수
-            <Stepper label="횟수" value={f.targetCount} min={1} max={1000} onChange={(n) => onChange({ targetCount: n })} />
-            {f.targetCount >= 2 && <span className="pd-boxprev" aria-hidden="true">{Array.from({ length: Math.min(f.targetCount, 12) }, (_, i) => <i key={i} />)}</span>}
-          </div>
+          <span className="pd-seg3" role="group" aria-label="주기">
+            {(["weekly", "monthly"] as const).map((c) => <button type="button" key={c} data-c={c} aria-pressed={f.cycle === c} onClick={() => onChange({ cycle: c })}>{c === "weekly" ? "주간" : "월간"}</button>)}
+          </span>
+          <span className="pd-fld">횟수<Stepper label="횟수" value={f.targetCount} min={1} max={1000} onChange={(n) => onChange({ targetCount: n })} /></span>
         </>
       )}
-      {isBoss && <label className="pd-fld">도핑<input value={f.doping} maxLength={100} onChange={(ev) => onChange({ doping: ev.target.value })} /></label>}
-      <label className="pd-fld pd-wide">메모<input value={f.memo} maxLength={500} onChange={(ev) => onChange({ memo: ev.target.value })} /></label>
-      <div className="pd-editacts">
+      {isBoss && <input className="pd-sm" aria-label="도핑" placeholder="도핑" value={f.doping} maxLength={100} onChange={(ev) => onChange({ doping: ev.target.value })} />}
+      <input className="pd-sm" aria-label="메모" placeholder="메모" value={f.memo} maxLength={500} onChange={(ev) => onChange({ memo: ev.target.value })} />
+      <span className="pd-editacts">
         <Ib icon="left" label="왼쪽으로" onClick={move[0]} disabled={move[2]} />
         <Ib icon="right" label="오른쪽으로" onClick={move[1]} disabled={move[3]} />
-        {isBoss && <Ib icon="swap" label="다른 보스나 난이도로 바꾸기" onClick={onSwap} />}
         <Ib icon={e.deleted ? "undo" : "trash"} label={e.deleted ? "삭제 취소" : "삭제"} danger={!e.deleted} onClick={onToggleDelete} />
-        <Ib icon="close" label="닫기" onClick={onClose} />
-      </div>
+        <button type="button" className="pd-okbtn" onClick={onClose}>확인</button>
+      </span>
     </div>
   );
 }
@@ -161,6 +188,15 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
   const [picker, setPicker] = useState<{ owner: string; swap: string | null } | null>(null);
   const [pop, setPop] = useState<string | null>(null);
 
+  const editing = open !== null || picker !== null;
+  const closeAll = () => { setPicker(null); setOpen(null); };
+  useEffect(() => {
+    if (!editing) return;
+    const esc = (ev: KeyboardEvent) => { if (ev.key === "Escape") { if (picker) setPicker(null); else setOpen(null); } };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [editing, picker]);
+
   const setName = (id: string, name: string) => setDraft((d) => {
     const n = d.chars.added.find((c) => c.tempId === id);
     return n ? { ...d, chars: { ...d.chars, added: d.chars.added.map((c) => (c === n ? { ...c, name } : c)) } } : { ...d, chars: { ...d.chars, rename: { ...d.chars.rename, [id]: name } } };
@@ -213,12 +249,12 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     const mark = e.deleted ? "del" : e.isNew ? "new" : e.edited ? "edit" : undefined;
     const err = failed[e.id];
     return (
-      <div className="pd-wtile" key={e.id} data-deleted={e.deleted ? "1" : undefined}>
+      <div className="pd-wtile" key={e.id} data-deleted={e.deleted ? "1" : undefined} data-open={open === e.id ? "1" : undefined}>
         <BossCell
           title={f.title} label={[ownerName, f.title, f.minutes ? `${f.minutes}분` : "", f.partySize > 1 ? `${f.partySize}인` : "", e.deleted ? "삭제 예정" : "", err ?? ""].filter(Boolean).join(", ")}
           kind={f.kind} monthly={monthly} done={false} minutes={f.minutes} times={counter ? f.targetCount : undefined}
           reward={f.kind === "boss" ? { meso: f.rewardMeso, gold: row?.gold ?? 0, silver: row?.silver ?? 0, bronze: row?.bronze ?? 0 } : null}
-          imageUrl={f.kind === "boss" ? bossImageUrl(iconMap, f.title) : null} pizza={counter ? { target: f.targetCount, floor: 0, units: 0 } : undefined}
+          imageUrl={f.kind === "boss" ? bossImageUrl(iconMap, f.title) : null} pizza={counter ? { target: f.targetCount, floor: 0, units: 0 } : undefined} memo={f.memo}
           mark={err ? "del" : mark} expanded={open === e.id} onClick={() => setOpen(open === e.id ? null : e.id)}
         />
         {e.deleted && <span className="pd-del">삭제 예정</span>}
@@ -263,9 +299,9 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
                 <button type="button" className="pd-addcell" aria-label="미션 추가" title="미션 추가" onClick={() => addEntry(o.id, missionFields(missions.length + 1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>
               </div></div>
               {picker?.owner === o.id && <Picker catalog={catalog} icons={iconMap} onPick={pick} onClose={() => setPicker(null)} />}
-              {openEntry && (
-                <Editor
-                  e={openEntry} max={openEntry.fields.kind === "boss" ? findCatalogRow(catalog, openEntry.fields.title)?.maxParty ?? null : null}
+              {openEntry && !picker && (
+                <FloatingEditor
+                  e={openEntry} imageUrl={openEntry.fields.kind === "boss" ? bossImageUrl(iconMap, openEntry.fields.title) : null} max={openEntry.fields.kind === "boss" ? findCatalogRow(catalog, openEntry.fields.title)?.maxParty ?? null : null}
                   price={openEntry.fields.kind === "boss" ? findCatalogRow(catalog, openEntry.fields.title)?.price ?? null : null}
                   move={[() => moveEntry(o.id, openEntry.id, -1), () => moveEntry(o.id, openEntry.id, 1), entries[0]?.id === openEntry.id, entries.at(-1)?.id === openEntry.id]}
                   onChange={(p) => setDraft((d) => editEntry(d, openEntry.id, p))}
@@ -283,6 +319,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
 
   return (
     <>
+      {open !== null && <div className="pd-scrim" onClick={closeAll} aria-hidden="true" />}
       {owners.map(card)}
       <div className="pd-addchar"><button type="button" className="pd-pill" onClick={addChar}>캐릭터 추가</button></div>
     </>
