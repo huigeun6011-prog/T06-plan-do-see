@@ -1,5 +1,6 @@
 import type { Difficulty, RecognitionIssue, RecognizedBoss, SchedulerResult } from "./types";
 import { locateSchedulerRows, SCREEN_HEIGHT, SCREEN_WIDTH, supportsSchedulerSize } from "./scheduler-layout";
+import { bossOrderIssues } from "./scheduler-order";
 
 export type RGBA = { width: number; height: number; data: Uint8ClampedArray };
 
@@ -322,6 +323,7 @@ export function recognizeSchedulerPixels(screen: RGBA, refs: References): Schedu
   const bosses: RecognizedBoss[] = [];
   const issues: RecognitionIssue[] = [];
   let foundMatch = false;
+  let framedRows = 0;
 
   for (const { x, badgeX, y, scale, framed, fill: detectedFill } of rows) {
     const fill = detectedFill ?? rowBackground(screen, y);
@@ -332,6 +334,7 @@ export function recognizeSchedulerPixels(screen: RGBA, refs: References): Schedu
     const badgePresent = hasDetail(screen, badgeX, y, scaled(40), scaled(10), fill.background);
     const hasFrame = framed || hasRowFrame(screen, y);
     if (!portraitPresent && !badgePresent && !hasFrame) continue;
+    if (hasFrame) framedRows++;
 
     const dimmed = fill.cleared ? fill.background : undefined;
     const name = portraitPresent ? rank(screen, x, y, portraitSizes, portraitSizes,
@@ -359,5 +362,6 @@ export function recognizeSchedulerPixels(screen: RGBA, refs: References): Schedu
     }
   }
   if (!foundMatch) return { kind: "scheduler", status: "error", reason: "panel-not-found" };
+  if (detected.length >= 2 || framedRows >= 2) issues.push(...bossOrderIssues(bosses));
   return { kind: "scheduler", status: issues.length ? "partial" : "ok", coverage: "visible-only", bosses, issues };
 }

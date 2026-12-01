@@ -4,6 +4,7 @@ import { expect, it, vi } from "vitest";
 import { parseCatalog } from "../lib/catalog";
 import { badgeFiles, recognizeScheduler, recognizeSchedulerPixels, type RGBA } from "../lib/recognition/scheduler";
 import { catalogPortraitNames } from "../lib/recognition/scheduler-pixels";
+import { schedulerBossOrder } from "../lib/recognition/scheduler-order";
 import type { Difficulty } from "../lib/recognition/types";
 
 const fixture = "tests/private-fixtures/maple/scheduler-fhd.png";
@@ -121,6 +122,23 @@ it("retains an unreadable framed row between readable rows", () => {
       { row: 2, field: "difficulty", reason: "unreadable" },
     ],
   });
+});
+
+it("flags order contradictions in framed rows while preserving their recognized values", () => {
+  const pairs = [expected[1], expected[0], expected[2]];
+  expect(recognizeSchedulerPixels(framedRows(520, 410, 56, pairs), refs)).toEqual({
+    kind: "scheduler", status: "partial", coverage: "visible-only",
+    bosses: pairs.map(([name, difficulty], i) => ({ row: i + 1, name, difficulty })),
+    issues: [
+      { row: 1, field: "bossName", reason: "ambiguous" },
+      { row: 2, field: "bossName", reason: "ambiguous" },
+    ],
+  });
+});
+
+it("keeps the browser boss order in sync with the scheduler CSV", () => {
+  const csv = readFileSync("data/boss-scheduler-order.csv", "utf8").trim().split(/\r?\n/).slice(1);
+  expect(csv).toEqual(schedulerBossOrder.map((name, i) => `${i + 1},${name}`));
 });
 
 function expectPairs(image: RGBA, pairs: readonly (readonly [string, Difficulty])[]) {
