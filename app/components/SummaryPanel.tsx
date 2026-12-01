@@ -24,6 +24,7 @@ function RingTile({ s, selected, grown, onSelect }: { s: PeriodSummary; selected
   const p = pct(s.totals.progress, s.totals.items);
   const left = minutes(remainingMinutes(s.totals));
   const name = s.period === "w" ? "주간" : "월간";
+  const all = s.totals.items > 0 && p >= 1 && remainingMinutes(s.totals) === 0;
   return (
     <button type="button" className="pd-rtile" data-k={s.period} aria-pressed={selected}
       aria-label={`${name}: 남은 ${left}, ${Math.round(p * 100)}% 완료, 수익 ${formatMesoOk(s.totals.confirmedMeso)}`} onClick={onSelect}>
@@ -32,7 +33,11 @@ function RingTile({ s, selected, grown, onSelect }: { s: PeriodSummary; selected
           <circle className="pd-trk0" cx="92" cy="92" r="82" />
           <circle className="pd-prg" cx="92" cy="92" r="82" transform="rotate(-90 92 92)" style={{ strokeDasharray: ringOffset(0), strokeDashoffset: ringOffset(grown ? p : 0) }} />
         </svg>
-        <span className="pd-rc" aria-hidden="true"><span className="pd-rl">남은 시간</span><span className="pd-rbig">{left}</span><span className="pd-rsub">{Math.round(p * 1000) / 10}% 완료</span></span>
+        <span className="pd-rc" aria-hidden="true">
+          {!all && <span className="pd-rl">남은 시간</span>}
+          {!all && <span className="pd-rbig">{left}</span>}
+          <span className="pd-rsub" data-done={all ? "1" : undefined}>{Math.round(p * 1000) / 10}% 완료</span>
+        </span>
       </span>
       <span className="pd-inc" aria-hidden="true">{formatMesoOk(s.totals.confirmedMeso)}</span>
       <CubeCounts cubes={s.totals.confirmedCubes} />
@@ -53,7 +58,7 @@ function Rows({ s, metric, ready, colors }: { s: PeriodSummary; metric: Metric; 
           return (
             <div className="pd-crow" style={style} key={key}>
               <span className="pd-cn"><i className="pd-dot" /><span>{c.name}</span></span>
-              <span className="pd-trk" title={`번 것 ${formatMesoOk(c.earnedMeso)} / 확정 ${formatMesoOk(c.confirmedMeso)}`}>
+              <span className="pd-trk" title={`완료 ${formatMesoOk(c.earnedMeso)} / 전체 ${formatMesoOk(c.confirmedMeso)}`}>
                 <span className="pd-rbase" style={sty(z(base))}><span className="pd-fill" style={sty(inner(c.earnedMeso, c.confirmedMeso))} /></span>
               </span>
               <span className="pd-val">{formatMesoOk(c.confirmedMeso)}</span>
@@ -98,8 +103,8 @@ function Rows({ s, metric, ready, colors }: { s: PeriodSummary; metric: Metric; 
 
 function Legend({ metric }: { metric: Metric }) {
   if (metric === "time") return <><span><i className="pd-lg-done" />완료</span><span><i />남은 시간</span></>;
-  if (metric === "cube") return <>{ORDER.map((k) => <span key={k}><i data-k={k} />{CUBE_NAME[k]}</span>)}<span><i />확정</span></>;
-  return <><span><i className="pd-lg-done" />번 것</span><span><i />확정</span></>;
+  if (metric === "cube") return <>{ORDER.map((k) => <span key={k}><i data-k={k} />{CUBE_NAME[k]}</span>)}<span><i />전체</span></>;
+  return <><span><i className="pd-lg-done" />완료</span><span><i />전체</span></>;
 }
 
 export function SummaryPanel({ summary, colors }: { summary: WeekSummary; colors: Map<string, string> }) {
