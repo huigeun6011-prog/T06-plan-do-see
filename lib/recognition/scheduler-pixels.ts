@@ -1,5 +1,5 @@
 import type { Difficulty, RecognitionIssue, RecognizedBoss, SchedulerResult } from "./types";
-import { locateSchedulerRows, SCREEN_HEIGHT, SCREEN_WIDTH, supportsSchedulerSize } from "./scheduler-layout";
+import { locateSchedulerRows, supportsSchedulerSize } from "./scheduler-layout";
 import { bossOrderIssues } from "./scheduler-order";
 
 export type RGBA = { width: number; height: number; data: Uint8ClampedArray };
@@ -13,23 +13,17 @@ type RGB = readonly [number, number, number];
 type Template<T> = { value: T; rgb: Uint8ClampedArray; weights?: Float32Array; weight: number };
 type Match<T> = { value: T; distance: number; margin: number };
 
-const ROW_COUNT = 12;
-const FIRST_ROW_Y = 290;
-const ROW_PITCH = 53.45;
-const PORTRAIT_X = 1014;
-const BADGE_X = 1089;
 const OFFSETS = [0, -1, 1, -2, 2];
-const PORTRAIT_SIZES = [36, 34, 38, 32];
-const BADGE_WIDTHS = [83, 85, 81];
-const BADGE_HEIGHTS = [23, 25, 21];
+// Crop dimensions as multiples of the measured height of the flat row fill.
+const PORTRAIT_RATIOS = [0.85, 0.802, 0.896, 0.755];
+const BADGE_WIDTH_RATIOS = [1.958, 2.005, 1.91];
+const BADGE_HEIGHT_RATIOS = [0.542, 0.59, 0.495];
 const PORTRAIT_SIZE = 18;
 const BADGE_WIDTH = 60;
 const BADGE_HEIGHT = 18;
 const REFERENCE_BACKGROUND: RGB = [195, 200, 204];
-const ROW_BACKGROUND: RGB = [210, 212, 214];
-const CLEARED_BACKGROUND: RGB = [123, 129, 139];
-const DETECTED_CLEARED_BACKGROUND: RGB = [122, 129, 138];
-const DETECTED_ROW_BACKGROUND: RGB = [209, 212, 214];
+const ROW_BACKGROUND: RGB = [209, 212, 214];
+const CLEARED_BACKGROUND: RGB = [122, 129, 138];
 const CLEARED_CONTRAST = 0.5;
 // Cleared pixels are restored to the regular color scale before applying this limit.
 const MAX_DISTANCE = 34;
@@ -259,31 +253,6 @@ function colorDifference(a: RGB, b: RGB) {
   return Math.max(...a.map((channel, i) => Math.abs(channel - b[i])));
 }
 
-function gutterBackground(screen: RGBA, x: number, y: number) {
-  const colors = [readRGB(screen, x, y - 8), readRGB(screen, x, y), readRGB(screen, x, y + 8)];
-  const background = colors[1];
-  if (colors.some((color) => colorDifference(color, background) > 10)) return;
-  if (colorDifference(background, CLEARED_BACKGROUND) <= 12) return { background, cleared: true };
-  if (colorDifference(background, ROW_BACKGROUND) <= 18) return { background, cleared: false };
-}
-
-function rowBackground(screen: RGBA, y: number) {
-  // The cursor can cover one gutter. The strip between the portrait and badge is also row fill.
-  return gutterBackground(screen, 985, y) ?? gutterBackground(screen, 1038, y);
-}
-
-function hasRowFrame(screen: RGBA, y: number) {
-  // Both horizontal frame highlights remain visible when the portrait and badge are obscured.
-  return [985, 1038].every((x) =>
-    [-1, 1].every((side) =>
-      [23, 24, 25, 26, 27, 28, 29, 30].some((dy) => {
-        const [r, g, b] = readRGB(screen, x, y + side * dy);
-        return Math.min(r, g, b) >= 225;
-      }),
-    ),
-  );
-}
-
 function hasDetail(screen: RGBA, x: number, y: number, halfWidth: number, halfHeight: number, background: RGB) {
   let contrastingPixels = 0;
   for (let row = y - halfHeight; row <= y + halfHeight; row++) {
@@ -298,48 +267,27 @@ export function recognizeSchedulerPixels(screen: RGBA, refs: References): Schedu
   if (!supportsSchedulerSize(screen)) {
     return { kind: "scheduler", status: "error", reason: "unsupported-layout" };
   }
-  const detected = locateSchedulerRows(screen);
-  const legacy = screen.width === SCREEN_WIDTH && screen.height === SCREEN_HEIGHT && detected.every(({ left, y, height }) => {
-    const index = Math.round((y - FIRST_ROW_Y) / ROW_PITCH);
-    return index >= 0 && index < ROW_COUNT && Math.abs(y - Math.round(FIRST_ROW_Y + index * ROW_PITCH)) <= 2 &&
-      Math.abs(left + height * 0.87 - PORTRAIT_X) <= 3;
-  });
-  if (!legacy && detected.length === 0) return { kind: "scheduler", status: "error", reason: "panel-not-found" };
-
-  // Preserve the original sampling grid for the known FHD layout.
-  const rows = legacy ? Array.from({ length: ROW_COUNT }, (_, i) => ({
-    x: PORTRAIT_X, badgeX: BADGE_X, y: Math.round(FIRST_ROW_Y + i * ROW_PITCH), scale: 1,
-    framed: false, fill: undefined,
-  })) : detected.map(({ left, y, height, cleared }) => ({
-    x: left + Math.round(height * 0.87),
-    badgeX: left + Math.round(height * 2.64),
-    y,
-    scale: height / 42.4,
-    framed: true,
-    fill: { background: cleared ? DETECTED_CLEARED_BACKGROUND : DETECTED_ROW_BACKGROUND, cleared },
-  }));
+  const rows = locateSchedulerRows(screen);
+  if (rows.length === 0) return { kind: "scheduler", status: "error", reason: "panel-not-found" };
   const portraits = portraitTemplates(refs.portraits);
   const badges = badgeTemplates(refs.badges);
   const bosses: RecognizedBoss[] = [];
   const issues: RecognitionIssue[] = [];
   let foundMatch = false;
-  let framedRows = 0;
+  for (const { left, y, height, cleared } of rows) {
+    const scaled = (ratio: number) => Math.round(ratio * height);
+    const portraitX = left + scaled(0.87);
+    const badgeX = left + scaled(2.64);
+    const background = cleared ? CLEARED_BACKGROUND : ROW_BACKGROUND;
+    const portraitSizes = PORTRAIT_RATIOS.map(scaled);
+    const portraitRadius = scaled(0.4);
+    const portraitPresent = hasDetail(screen, portraitX, y, portraitRadius, portraitRadius, background);
+    const badgePresent = hasDetail(screen, badgeX, y, scaled(0.943), scaled(0.236), background);
 
-  for (const { x, badgeX, y, scale, framed, fill: detectedFill } of rows) {
-    const fill = detectedFill ?? rowBackground(screen, y);
-    if (!fill) continue;
-    const scaled = (pixels: number) => Math.round(pixels * scale);
-    const portraitSizes = PORTRAIT_SIZES.map(scaled);
-    const portraitPresent = hasDetail(screen, x, y, scaled(17), scaled(17), fill.background);
-    const badgePresent = hasDetail(screen, badgeX, y, scaled(40), scaled(10), fill.background);
-    const hasFrame = framed || hasRowFrame(screen, y);
-    if (!portraitPresent && !badgePresent && !hasFrame) continue;
-    if (hasFrame) framedRows++;
-
-    const dimmed = fill.cleared ? fill.background : undefined;
-    const name = portraitPresent ? rank(screen, x, y, portraitSizes, portraitSizes,
+    const dimmed = cleared ? background : undefined;
+    const name = portraitPresent ? rank(screen, portraitX, y, portraitSizes, portraitSizes,
       PORTRAIT_SIZE, PORTRAIT_SIZE, portraits, dimmed) : undefined;
-    const difficulty = badgePresent ? rank(screen, badgeX, y, BADGE_WIDTHS.map(scaled), BADGE_HEIGHTS.map(scaled),
+    const difficulty = badgePresent ? rank(screen, badgeX, y, BADGE_WIDTH_RATIOS.map(scaled), BADGE_HEIGHT_RATIOS.map(scaled),
       BADGE_WIDTH, BADGE_HEIGHT, badges, dimmed) : undefined;
     const row = bosses.length + 1;
     bosses.push({
@@ -362,6 +310,6 @@ export function recognizeSchedulerPixels(screen: RGBA, refs: References): Schedu
     }
   }
   if (!foundMatch) return { kind: "scheduler", status: "error", reason: "panel-not-found" };
-  if (detected.length >= 2 || framedRows >= 2) issues.push(...bossOrderIssues(bosses));
+  issues.push(...bossOrderIssues(bosses));
   return { kind: "scheduler", status: issues.length ? "partial" : "ok", coverage: "visible-only", bosses, issues };
 }

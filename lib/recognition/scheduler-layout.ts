@@ -1,11 +1,7 @@
 import type { RGBA } from "./scheduler-pixels";
 
-export const SCREEN_WIDTH = 1920;
-export const SCREEN_HEIGHT = 1080;
-
 export function supportsSchedulerSize({ width, height }: { width: number; height: number }) {
-  // Cap the decoded bitmap. The detector itself does not depend on the screen aspect ratio.
-  return width >= 1600 && height >= 900 && width <= 3840 && height <= 2160;
+  return width === 2560 && height === 1440;
 }
 
 type Row = { left: number; y: number; height: number; cleared: boolean; hasPortraitGutter: boolean };

@@ -1,5 +1,5 @@
 // Contract of the screenshot recognition module (docs/plans/0002-maple-screenshot-recognition.md, "Module input and output").
-// Scheduler screen only. Pixels never leave the browser.
+// QHD scheduler screen only. Pixels never leave the browser.
 export type Difficulty = "이지" | "노멀" | "하드" | "카오스" | "익스트림";
 
 export type RecognizedBoss = { row: number; name: string | null; difficulty: Difficulty | null };
