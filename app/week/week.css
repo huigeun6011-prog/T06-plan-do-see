@@ -241,7 +241,7 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-tstep { display: inline-flex; align-items: center; gap: 6px; }
 .pd-tstep[data-off="1"] { opacity: .45; }
 .pd-unit { font-size: .8rem; color: var(--dim); }
-.pd .pd-clock { width: 36px; height: 36px; border-radius: var(--r-sm); border: 1px solid var(--dim); background: none; color: var(--fg); display: grid; place-items: center; }
+.pd .pd-clock { width: 36px; height: 36px; border-radius: var(--r-sm); border: 1.5px solid var(--line); background: transparent; color: var(--dim); display: grid; place-items: center; }
 .pd-clock svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
-.pd .pd-clock[aria-pressed="true"] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.pd .pd-clock[aria-pressed="true"] { background: var(--tile); color: var(--fg); border-color: var(--fg); }
 .pd-clock:active { filter: brightness(.92); }
