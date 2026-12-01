@@ -7,7 +7,8 @@ import { bossImageUrl } from "../../lib/boss-icons";
 import { difficultyKey } from "../../lib/ui/boss-cell";
 import { CHARACTER_COLOR_NAMES } from "../../lib/ui/character-color-names";
 import { deleteEntry, editEntry, moveInList, type Baseline, type Draft } from "../../lib/ui/draft";
-import { bossLimitReached, newCharProblem, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
+import { newCharProblem, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
+import { canPickBoss, weeklyBossCount } from "../../lib/ui/week-draft";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { EDITOR_GAP, EDITOR_WIDTH, placeEditor, type Place } from "../../lib/ui/editor-place";
 import type { RegistrationData } from "../register/types";
@@ -30,12 +31,12 @@ function Ib({ icon, label, onClick, disabled, danger }: { icon: keyof typeof PAT
   );
 }
 
-function Stepper({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (n: number) => void }) {
+function Stepper({ label, value, min, max, onChange, disabled }: { label: string; value: number; min: number; max: number; onChange: (n: number) => void; disabled?: boolean }) {
   return (
     <span className="pd-stepper" role="group" aria-label={label}>
-      <button type="button" aria-label={`${label} 줄이기`} disabled={value <= min} onClick={() => onChange(value - 1)}>−</button>
-      <input aria-label={label} inputMode="numeric" value={value} onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, "")); onChange(Math.min(max, Math.max(min, n || min))); }} />
-      <button type="button" aria-label={`${label} 늘리기`} disabled={value >= max} onClick={() => onChange(value + 1)}>+</button>
+      <button type="button" aria-label={`${label} 줄이기`} disabled={disabled || value <= min} onClick={() => onChange(value - 1)}>−</button>
+      <input aria-label={label} inputMode="numeric" disabled={disabled} value={value} onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, "")); onChange(Math.min(max, Math.max(min, n || min))); }} />
+      <button type="button" aria-label={`${label} 늘리기`} disabled={disabled || value >= max} onClick={() => onChange(value + 1)}>+</button>
     </span>
   );
 }
@@ -74,6 +75,8 @@ function Editor({ e, max, price, imageUrl, move, onChange, onToggleDelete, onSwa
   const f = e.fields;
   const isBoss = f.kind === "boss";
   const timer = f.minutes !== null;
+  const lastMin = useRef(10); // restored when the clock is switched back on
+  if (f.minutes !== null) lastMin.current = f.minutes;
   const letter = [...f.title.trim()][0] ?? "";
   const style = place ? ({ width: place.width, left: place.left, top: place.top, bottom: place.bottom, "--tail": `${place.tailX}px` } as CSSProperties) : ({ width: EDITOR_WIDTH, visibility: "hidden" } as CSSProperties);
   return (
@@ -90,8 +93,16 @@ function Editor({ e, max, price, imageUrl, move, onChange, onToggleDelete, onSwa
         {isBoss ? <span className="pd-bossname" title={f.title}>{f.title}</span> : <input aria-label="이름" placeholder="이름" value={f.title} maxLength={100} onChange={(ev) => onChange({ title: ev.target.value })} aria-invalid={!f.title.trim()} />}
       </div>
       {isBoss && <><span className="pd-lbl">파티</span><Stepper label="파티" value={f.partySize} min={1} max={max ?? 99} onChange={(n) => onChange({ partySize: n, ...(price !== null ? { rewardMeso: rewardFor(price, n) } : {}) })} /></>}
-      <label className="pd-lbl pd-chkl"><input type="checkbox" checked={timer} onChange={(ev) => onChange({ minutes: ev.target.checked ? 10 : null })} />시간 재기</label>
-      <span className="pd-ctl">{timer && <Stepper label="분" value={f.minutes ?? 1} min={1} max={10000} onChange={(n) => onChange({ minutes: n })} />}</span>
+      <span className="pd-lbl">시간</span>
+      <span className="pd-timerow">
+        <span className="pd-tstep" data-off={timer ? undefined : "1"}>
+          <Stepper label="분" value={f.minutes ?? lastMin.current} min={1} max={10000} disabled={!timer} onChange={(n) => onChange({ minutes: n })} />
+          <span className="pd-unit">분</span>
+        </span>
+        <button type="button" className="pd-clock" aria-pressed={timer} aria-label="시간 재기" title="시간 재기" onClick={() => onChange({ minutes: timer ? null : lastMin.current })}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="11" r="6.5" /><path d="M10 11V7.5M7.5 2.5h5" /></svg>
+        </button>
+      </span>
       {isBoss && <><label className="pd-lbl" htmlFor="pd-e-doping">도핑</label><input id="pd-e-doping" value={f.doping} maxLength={100} onChange={(ev) => onChange({ doping: ev.target.value })} /></>}
       {!isBoss && (
         <>
@@ -114,13 +125,16 @@ function Editor({ e, max, price, imageUrl, move, onChange, onToggleDelete, onSwa
 }
 
 // Boss picker: the boss images, then each difficulty as the framed image with its crystal price.
-function Picker({ catalog, icons, onPick, onClose }: { catalog: CatalogRow[]; icons: Map<string, string>; onPick: (r: CatalogRow) => void; onClose: () => void }) {
+function Picker({ catalog, icons, weeklyCount, replacing, onPick, onClose }: { catalog: CatalogRow[]; icons: Map<string, string>; weeklyCount: number; replacing: { cycle: "weekly" | "monthly" } | null; onPick: (r: CatalogRow) => void; onClose: () => void }) {
   const groups = useMemo(() => groupCatalog(catalog), [catalog]);
   const [boss, setBoss] = useState<string | null>(null);
   const picked = groups.find((g) => g.boss === boss);
+  const ok = (r: CatalogRow) => canPickBoss(r, weeklyCount, replacing);
+  const full = !catalog.some((r) => r.cycle === "weekly" && ok(r));
   return (
     <div className="pd-picker" role="group" aria-label="보스 고르기">
       <div className="pd-pickgrid">
+        {full && <span className="pd-pickfull">주간 보스 12마리 가득</span>}
         {groups.map((g) => {
           const url = bossImageUrl(icons, g.boss);
           return (
@@ -137,7 +151,7 @@ function Picker({ catalog, icons, onPick, onClose }: { catalog: CatalogRow[]; ic
             const title = catalogTitle(r);
             const url = bossImageUrl(icons, r.boss);
             return (
-              <button type="button" key={title} className="pd-cell" aria-label={title} title={title} onClick={() => onPick(r)}>
+              <button type="button" key={title} className="pd-cell" aria-label={title} title={title} disabled={!ok(r)} onClick={() => onPick(r)}>
                 <span className="pd-ico" data-d={difficultyKey(title) ?? undefined}>{url ? <img src={url} alt="" width={50} height={50} /> : <span aria-hidden="true">{r.boss[0]}</span>}</span>
                 <span className="pd-info" aria-hidden="true"><span className="pd-pr"><img src={`/maple/item-icons/crystal_4001928_weekly.png`} alt="" />{formatMesoOk(r.price)}</span></span>
               </button>
@@ -273,7 +287,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     const entries = entriesOf(reg, draft, o.id);
     const bosses = entries.filter((e) => e.fields.kind === "boss");
     const missions = entries.filter((e) => e.fields.kind === "mission");
-    const limit = bossLimitReached(liveFields(entries));
+    const weeklyCount = weeklyBossCount(liveFields(entries));
     const problem = ownerProblem(entries, catalog);
     const openEntry = entries.find((e) => e.id === open);
     return (
@@ -299,13 +313,13 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
             <>
               <div className="pd-wrowbox"><div className="pd-wrow">
                 {bosses.map((e) => cell(e, o.name))}
-                <button type="button" className="pd-addcell" aria-label="보스 추가" title={limit ? "주간 보스는 12개까지" : "보스 추가"} disabled={limit} onClick={() => setPicker({ owner: o.id, swap: null })}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>
+                <button type="button" className="pd-addcell" aria-label="보스 추가" title="보스 추가" onClick={() => setPicker({ owner: o.id, swap: null })}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>
               </div></div>
               <div className="pd-wrowbox"><div className="pd-wrow">
                 {missions.map((e) => cell(e, o.name))}
                 <button type="button" className="pd-addcell" aria-label="미션 추가" title="미션 추가" onClick={() => addEntry(o.id, missionFields(missions.length + 1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>
               </div></div>
-              {picker?.owner === o.id && <Picker catalog={catalog} icons={iconMap} onPick={pick} onClose={() => setPicker(null)} />}
+              {picker?.owner === o.id && <Picker catalog={catalog} icons={iconMap} weeklyCount={weeklyCount} replacing={picker.swap ? entries.find((e) => e.id === picker.swap)?.fields ?? null : null} onPick={pick} onClose={() => setPicker(null)} />}
               {openEntry && !picker && (
                 <FloatingEditor
                   e={openEntry} imageUrl={openEntry.fields.kind === "boss" ? bossImageUrl(iconMap, openEntry.fields.title) : null} max={openEntry.fields.kind === "boss" ? findCatalogRow(catalog, openEntry.fields.title)?.maxParty ?? null : null}

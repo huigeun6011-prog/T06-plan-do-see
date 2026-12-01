@@ -110,6 +110,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
     if (leaveAfter(c, ok) === "leave") router.push("/");
   }
 
+  const barOn = count > 0 || busy;
   const revert = () => { setDraft(emptyDraft()); setFailed({}); setToast(null); };
   const setD = (f: (d: Draft) => Draft) => setDraft(f);
 
@@ -141,8 +142,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
         </div>
       )}
       {toast && <p className="pd-toast" role="status">{toast}</p>}
-      {(count > 0 || busy) && (
-        <div className="pd-applybar" role="region" aria-label="변경 사항">
+        <div className="pd-applybar" role="region" aria-label="변경 사항" data-on={barOn ? "1" : "0"} aria-hidden={!barOn} inert={!barOn}>
           <span className="pd-applycount">변경 {count}개</span>
           <span className="pd-applyhint">{problem ?? "이 브라우저에 임시 저장됨"}</span>
           <button type="button" className="pd-ab" aria-label="되돌리기" title="되돌리기" onClick={revert} disabled={busy}>
@@ -152,7 +152,6 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" /></svg>
           </button>
         </div>
-      )}
     </>
   );
 }
