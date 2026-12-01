@@ -51,3 +51,22 @@ describe("problems", () => {
     expect(draftProblem(emptyDraft(), reg, [])).toBeNull();
   });
 });
+
+import { moveWithinGroup } from "../lib/ui/edit-model";
+describe("moveWithinGroup", () => {
+  const all = ["b1", "m1", "b2", "x", "b3", "m2"]; // x = deleted, not in any group
+  const bosses = ["b1", "b2", "b3"];
+  it("moves forward and backward inside the group, other slots stay", () => {
+    expect(moveWithinGroup(all, bosses, "b1", "b3")).toEqual(["b2", "m1", "b3", "x", "b1", "m2"]);
+    expect(moveWithinGroup(all, bosses, "b3", "b1")).toEqual(["b3", "m1", "b1", "x", "b2", "m2"]);
+    expect(moveWithinGroup(all, bosses, "b1", "b2")).toEqual(["b2", "m1", "b1", "x", "b3", "m2"]);
+  });
+  it("same position or an id outside the group changes nothing (same array)", () => {
+    expect(moveWithinGroup(all, bosses, "b2", "b2")).toBe(all);
+    expect(moveWithinGroup(all, bosses, "b1", "m1")).toBe(all);
+    expect(moveWithinGroup(all, bosses, "x", "b1")).toBe(all);
+  });
+  it("missions move independently of bosses", () => {
+    expect(moveWithinGroup(all, ["m1", "m2"], "m2", "m1")).toEqual(["b1", "m2", "b2", "x", "b3", "m1"]);
+  });
+});

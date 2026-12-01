@@ -2,7 +2,7 @@ import type { EntryFields } from "../changes";
 import type { CatalogRow } from "../catalog";
 import { findCatalogRow } from "../catalog";
 import type { RegistrationData } from "../../db/register";
-import type { Draft } from "./draft";
+import { moveInList, type Draft } from "./draft";
 import { bossLimitReached, entryFields, validateFields } from "./week-draft";
 
 // The edit screen's view of "registered data + draft". Pure, so it is testable without React.
@@ -79,4 +79,15 @@ export function newCharProblem(name: string, active: string[]): string | null {
   if ([...n].length > 30) return "직업명은 30자 이하";
   if (active.some((a) => a.trim() === n)) return "이미 있는 이름";
   return null;
+}
+
+// Drag and drop inside one row: move `active` to where `over` is, among `group` only. Everything outside the group
+// (the other row, deleted cells) keeps its slot. Returns the SAME array when nothing changes.
+export function moveWithinGroup(all: string[], group: string[], active: string, over: string): string[] {
+  const from = group.indexOf(active), to = group.indexOf(over);
+  if (from < 0 || to < 0 || from === to) return all;
+  const next = moveInList(group, from, to);
+  const slots = new Set(group);
+  let k = 0;
+  return all.map((id) => (slots.has(id) ? next[k++] : id));
 }
