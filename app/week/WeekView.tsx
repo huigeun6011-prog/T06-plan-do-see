@@ -61,8 +61,8 @@ function mergeCards(data: WeekData): Card[] {
   const cards = new Map<string, Card>();
   for (const [field, period] of [["weekly", data.weekly], ["monthly", data.monthly]] as const) {
     for (const g of period.groups) {
-      const key = g.character?.id ?? "account";
-      const card = cards.get(key) ?? { key, name: g.character?.name ?? "계정" };
+      const key = g.character.id;
+      const card = cards.get(key) ?? { key, name: g.character.name };
       card[field] = g;
       cards.set(key, card);
     }

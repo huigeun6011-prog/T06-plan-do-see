@@ -4,8 +4,8 @@ import { deleteEntry, editEntry, emptyDraft } from "../lib/ui/draft";
 import { draftProblem, entriesOf, ownersOf, ownerProblem } from "../lib/ui/edit-model";
 import type { RegistrationData } from "../db/register";
 
-const entry = (root_id: string, title: string, o: object = {}) => ({ root_id, version_id: "v" + root_id, id: "v" + root_id, title, tags: ["boss"], clear_minutes: 10, reward_meso: "1", party_size: 1, doping: "base", memo: "", target_count: 1, period_kind: "weekly", character_id: "c1", ...o });
-const reg = { characters: [{ character: { id: "c1", name: "비숍", color: null }, entries: [entry("e1", "하드 스우"), entry("e2", "노멀 윌")] }, { character: { id: "c2", name: "아델", color: "#b5e0c8" }, entries: [] }], account: { character: null, entries: [] } } as unknown as RegistrationData;
+const entry = (root_id: string, title: string) => ({ root_id, version_id: "v" + root_id, id: "v" + root_id, title, tags: ["boss"], clear_minutes: 10, reward_meso: "1", party_size: 1, doping: "base", memo: "", target_count: 1, period_kind: "weekly", character_id: "c1" });
+const reg = { characters: [{ character: { id: "c1", name: "비숍", color: null }, entries: [entry("e1", "하드 스우"), entry("e2", "노멀 윌")] }, { character: { id: "c2", name: "계정", color: "#b5e0c8" }, entries: [] }] } as unknown as RegistrationData;
 
 describe("owners", () => {
   it("applies rename, color, hide, order and appends new ones", () => {
@@ -15,11 +15,6 @@ describe("owners", () => {
     expect(o[0]).toMatchObject({ hidden: true, color: null });
     expect(o[1].name).toBe("비숍2");
     expect(o[2].isNew).toBe(true);
-  });
-  it("the account is an ordinary last card when it has entries", () => {
-    const r = { ...reg, account: { character: null, entries: [entry("a1", "드래곤 아일랜드", { tags: ["mission"], character_id: null })] } } as unknown as RegistrationData;
-    expect(ownersOf(r, emptyDraft()).at(-1)!.id).toBe("account");
-    expect(entriesOf(r, emptyDraft(), "account")).toHaveLength(1);
   });
 });
 

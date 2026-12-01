@@ -7,7 +7,7 @@ import { bossImageUrl } from "../../lib/boss-icons";
 import { difficultyKey } from "../../lib/ui/boss-cell";
 import { CHARACTER_COLOR_NAMES } from "../../lib/ui/character-color-names";
 import { deleteEntry, editEntry, moveInList, type Baseline, type Draft } from "../../lib/ui/draft";
-import { ACCOUNT_ID, bossLimitReached, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
+import { bossLimitReached, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
 import { formatMesoOk } from "../../lib/ui/meso";
 import type { RegistrationData } from "../register/types";
 import { BossCell } from "../components/BossCell";
@@ -157,7 +157,6 @@ function removeChar(d: Draft, id: string): Draft {
 export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg: RegistrationData; base: Baseline; draft: Draft; setDraft: SetDraft; catalog: CatalogRow[]; icons: Record<string, string>; failed: Record<string, string> }) {
   const iconMap = useMemo(() => new Map(Object.entries(icons)), [icons]);
   const owners = ownersOf(reg, draft);
-  const movable = owners.filter((o) => !o.account);
   const [open, setOpen] = useState<string | null>(null);
   const [picker, setPicker] = useState<{ owner: string; swap: string | null } | null>(null);
   const [pop, setPop] = useState<string | null>(null);
@@ -171,7 +170,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     return n ? { ...d, chars: { ...d.chars, added: d.chars.added.map((c) => (c === n ? { ...c, color } : c)) } } : { ...d, chars: { ...d.chars, color: { ...d.chars.color, [id]: color } } };
   });
   const moveChar = (id: string, to: number) => setDraft((d) => {
-    const ids = ownersOf(reg, d).filter((o) => !o.account).map((o) => o.id);
+    const ids = ownersOf(reg, d).map((o) => o.id);
     return { ...d, chars: { ...d.chars, order: moveInList(ids, ids.indexOf(id), to) } };
   });
   const hideChar = (o: EOwner, on: boolean) => setDraft((d) => (o.isNew ? removeChar(d, o.id) : { ...d, chars: { ...d.chars, hidden: on ? [...d.chars.hidden, o.id] : d.chars.hidden.filter((x) => x !== o.id) } }));
@@ -227,31 +226,27 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     );
   }
 
-  function card(o: EOwner, index: number) {
+  function card(o: EOwner, pos: number) {
     const entries = entriesOf(reg, draft, o.id);
     const bosses = entries.filter((e) => e.fields.kind === "boss");
     const missions = entries.filter((e) => e.fields.kind === "mission");
     const limit = bossLimitReached(liveFields(entries));
     const problem = ownerProblem(entries, catalog);
     const openEntry = entries.find((e) => e.id === open);
-    const pos = movable.findIndex((m) => m.id === o.id);
-    const canAdd = !o.account && !o.hidden;
     return (
       <article className="pd-char" data-hidden={o.hidden ? "1" : undefined} data-new={o.isNew ? "1" : undefined} key={o.id} aria-label={o.name} style={o.color ? ({ "--cc": o.color } as CSSProperties) : undefined}>
         <div className="pd-portrait">
           <IconTile label={o.name || "?"} size={72} />
-          {o.account ? <span className="pd-job">{o.name}</span> : (
-            <span className="pd-nameline">
-              <button type="button" className="pd-job pd-jobbtn" title="이름과 색 바꾸기" aria-expanded={pop === o.id} onClick={() => setPop(pop === o.id ? null : o.id)}>{o.name || "이름 없음"}</button>
-              {pop === o.id && <NamePop o={o} onName={(n) => setName(o.id, n)} onColor={(c) => setColor(o.id, c)} onClose={() => setPop(null)} />}
-            </span>
-          )}
+          <span className="pd-nameline">
+            <button type="button" className="pd-job pd-jobbtn" title="이름과 색 바꾸기" aria-expanded={pop === o.id} onClick={() => setPop(pop === o.id ? null : o.id)}>{o.name || "이름 없음"}</button>
+            {pop === o.id && <NamePop o={o} onName={(n) => setName(o.id, n)} onColor={(c) => setColor(o.id, c)} onClose={() => setPop(null)} />}
+          </span>
           {o.hidden ? (
             <span className="pd-del">삭제 예정 <button type="button" className="pd-link2" onClick={() => hideChar(o, false)}>취소</button></span>
-          ) : !o.account && (
+          ) : (
             <div className="pd-cact">
               <Ib icon="up" label="위로" disabled={pos <= 0} onClick={() => moveChar(o.id, pos - 1)} />
-              <Ib icon="down" label="아래로" disabled={pos >= movable.length - 1} onClick={() => moveChar(o.id, pos + 1)} />
+              <Ib icon="down" label="아래로" disabled={pos >= owners.length - 1} onClick={() => moveChar(o.id, pos + 1)} />
               <Ib icon="trash" label="캐릭터 삭제" danger onClick={() => hideChar(o, true)} />
             </div>
           )}
@@ -261,18 +256,18 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
             <>
               <div className="pd-wrowbox"><div className="pd-wrow">
                 {bosses.map((e) => cell(e, o.name))}
-                {canAdd && <button type="button" className="pd-addcell" aria-label="보스 추가" title={limit ? "주간 보스는 12개까지" : "보스 추가"} disabled={limit} onClick={() => setPicker({ owner: o.id, swap: null })}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>}
+                <button type="button" className="pd-addcell" aria-label="보스 추가" title={limit ? "주간 보스는 12개까지" : "보스 추가"} disabled={limit} onClick={() => setPicker({ owner: o.id, swap: null })}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>
               </div></div>
               <div className="pd-wrowbox"><div className="pd-wrow">
                 {missions.map((e) => cell(e, o.name))}
-                {canAdd && <button type="button" className="pd-addcell" aria-label="미션 추가" title="미션 추가" onClick={() => addEntry(o.id, missionFields(missions.length + 1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>}
+                <button type="button" className="pd-addcell" aria-label="미션 추가" title="미션 추가" onClick={() => addEntry(o.id, missionFields(missions.length + 1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>
               </div></div>
               {picker?.owner === o.id && <Picker catalog={catalog} icons={iconMap} onPick={pick} onClose={() => setPicker(null)} />}
               {openEntry && (
                 <Editor
                   e={openEntry} max={openEntry.fields.kind === "boss" ? findCatalogRow(catalog, openEntry.fields.title)?.maxParty ?? null : null}
                   price={openEntry.fields.kind === "boss" ? findCatalogRow(catalog, openEntry.fields.title)?.price ?? null : null}
-                  move={[() => moveEntry(o.id, openEntry.id, -1), () => moveEntry(o.id, openEntry.id, 1), o.account || entries[0]?.id === openEntry.id, o.account || entries.at(-1)?.id === openEntry.id]}
+                  move={[() => moveEntry(o.id, openEntry.id, -1), () => moveEntry(o.id, openEntry.id, 1), entries[0]?.id === openEntry.id, entries.at(-1)?.id === openEntry.id]}
                   onChange={(p) => setDraft((d) => editEntry(d, openEntry.id, p))}
                   onToggleDelete={() => { setDraft((d) => deleteEntry(d, openEntry.id, !openEntry.deleted)); if (openEntry.isNew) setOpen(null); }}
                   onSwap={() => setPicker({ owner: o.id, swap: openEntry.id })} onClose={() => setOpen(null)}
@@ -288,7 +283,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
 
   return (
     <>
-      {owners.map((o, i) => card(o, i))}
+      {owners.map(card)}
       <div className="pd-addchar"><button type="button" className="pd-pill" onClick={addChar}>캐릭터 추가</button></div>
     </>
   );
