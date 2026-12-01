@@ -69,6 +69,60 @@ const expected = [
   ["카링", "노멀"], ["찬란한 흉성", "노멀"], ["벨로나", "이지"], ["림보", "노멀"],
 ] as const;
 
+const qhdFixture = "tests/private-fixtures/maple/Maple_261201_203620.png";
+const movedQhdFixture = "tests/private-fixtures/maple/Maple_261129_184059.png";
+
+it.skipIf(!existsSync(qhdFixture))("recognizes all 12 rows of the QHD screenshot", () => {
+  expectPairs(png(qhdFixture), expected);
+});
+
+it.skipIf(!existsSync(movedQhdFixture))("recognizes the scheduler at a different position in a real QHD screenshot", () => {
+  expectPairs(png(movedQhdFixture), expected);
+});
+
+function framedRows(
+  left: number, top: number, height: number, rows: readonly (readonly [string, Difficulty] | null)[],
+) {
+  const image = screen(2560, 1440);
+  const scale = height / 42.4;
+  const size = (pixels: number) => Math.round(pixels * scale);
+  rows.forEach((pair, index) => {
+    const rowTop = top + Math.round(index * 1.27 * height);
+    const y = Math.round(rowTop + (height - 1) / 2);
+    for (let i = rowTop; i < rowTop + height; i++) {
+      for (let x = left; x < left + Math.round(11.5 * height); x++) paint(image, x, i, [209, 212, 214]);
+    }
+    if (!pair) return;
+    const portrait = left + Math.round(height * 0.87);
+    const badge = left + Math.round(height * 2.64);
+    composite(image, portraits.get(pair[0])!, portrait - Math.floor(size(34) / 2), y - Math.floor(size(34) / 2),
+      size(34), size(34));
+    composite(image, badges.get(pair[1])!, badge - Math.floor(size(83) / 2), y - Math.floor(size(23) / 2),
+      size(83), size(23));
+  });
+  return image;
+}
+
+it.each([[320, 590, 42], [1160, 180, 68]])("finds synthetic rows at x=%i, y=%i, fill height=%i", (left, top, height) => {
+  expectPairs(framedRows(left, top, height, expected.slice(0, 3)), expected.slice(0, 3));
+});
+
+it("retains an unreadable framed row between readable rows", () => {
+  const result = recognizeSchedulerPixels(framedRows(480, 300, 50, [expected[0], null, expected[2]]), refs);
+  expect(result).toEqual({
+    kind: "scheduler", status: "partial", coverage: "visible-only",
+    bosses: [
+      { row: 1, name: "스우", difficulty: "익스트림" },
+      { row: 2, name: null, difficulty: null },
+      { row: 3, name: "더스크", difficulty: "카오스" },
+    ],
+    issues: [
+      { row: 2, field: "bossName", reason: "unreadable" },
+      { row: 2, field: "difficulty", reason: "unreadable" },
+    ],
+  });
+});
+
 function expectPairs(image: RGBA, pairs: readonly (readonly [string, Difficulty])[]) {
   expect(recognizeSchedulerPixels(image, refs)).toEqual({
     kind: "scheduler", status: "ok", coverage: "visible-only", issues: [],
@@ -76,14 +130,14 @@ function expectPairs(image: RGBA, pairs: readonly (readonly [string, Difficulty]
   });
 }
 
-it("rejects layouts other than FHD", () => {
+it("rejects dimensions outside the supported range", () => {
   expect(recognizeSchedulerPixels(screen(1280, 720), refs)).toEqual({
     kind: "scheduler", status: "error", reason: "unsupported-layout",
   });
 });
 
 it("does not find a panel in an all-black or blank row-colored frame", () => {
-  for (const image of [screen(), rowCanvas()]) {
+  for (const image of [screen(), rowCanvas(), screen(2560, 1440)]) {
     expect(recognizeSchedulerPixels(image, refs)).toEqual({
       kind: "scheduler", status: "error", reason: "panel-not-found",
     });
@@ -122,11 +176,11 @@ it("returns unsupported-layout for a PNG of another size without decoding it", a
   }
 });
 
-it("returns invalid-image when browser decoding rejects a PNG-looking 1920x1080 file", async () => {
+it.each([[1920, 1080], [2560, 1440]])("decodes PNG-looking %ix%i files and handles decode failures", async (width, height) => {
   const decode = vi.fn().mockRejectedValue(new DOMException("Invalid image", "InvalidStateError"));
   vi.stubGlobal("createImageBitmap", decode);
   try {
-    const file = new File([pngHead(1920, 1080) as BlobPart], "scheduler.png", { type: "image/png" });
+    const file = new File([pngHead(width, height) as BlobPart], "scheduler.png", { type: "image/png" });
     expect(await recognizeScheduler(file)).toEqual({ kind: "scheduler", status: "error", reason: "invalid-image" });
     expect(decode).toHaveBeenCalledTimes(1);
     expect(decode).toHaveBeenCalledWith(file);

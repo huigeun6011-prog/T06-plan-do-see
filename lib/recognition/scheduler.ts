@@ -1,5 +1,6 @@
 import { readPngSize } from "./png-header";
-import { recognizeSchedulerPixels, SCREEN_HEIGHT, SCREEN_WIDTH, type RGBA } from "./scheduler-pixels";
+import { supportsSchedulerSize } from "./scheduler-layout";
+import { recognizeSchedulerPixels, type RGBA } from "./scheduler-pixels";
 import type { Difficulty, SchedulerResult } from "./types";
 
 export { recognizeSchedulerPixels } from "./scheduler-pixels";
@@ -64,10 +65,10 @@ async function loadReferences() {
 let references: ReturnType<typeof loadReferences> | undefined;
 
 export async function recognizeScheduler(image: File): Promise<SchedulerResult> {
-  // Look at the first bytes before decoding anything: only a 1920 x 1080 PNG goes on.
+  // Check the format and dimensions before allocating a decoded bitmap.
   const size = readPngSize(new Uint8Array(await image.slice(0, 24).arrayBuffer()));
   if (!size) return { kind: "scheduler", status: "error", reason: "invalid-image" };
-  if (size.width !== SCREEN_WIDTH || size.height !== SCREEN_HEIGHT) return { kind: "scheduler", status: "error", reason: "unsupported-layout" };
+  if (!supportsSchedulerSize(size)) return { kind: "scheduler", status: "error", reason: "unsupported-layout" };
 
   let bitmap: ImageBitmap;
   try {
@@ -78,7 +79,7 @@ export async function recognizeScheduler(image: File): Promise<SchedulerResult> 
 
   let pixels: RGBA;
   try {
-    if (bitmap.width !== SCREEN_WIDTH || bitmap.height !== SCREEN_HEIGHT) {
+    if (!supportsSchedulerSize(bitmap)) {
       return { kind: "scheduler", status: "error", reason: "unsupported-layout" };
     }
     pixels = readPixels(bitmap);

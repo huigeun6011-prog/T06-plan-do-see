@@ -74,7 +74,7 @@ export function noticeText(n: ImportNotice): string {
   if (n.kind === "ok") return `보스 ${n.filled}개를 채웠습니다${n.removed ? `, ${n.removed}개 삭제 표시` : ""}${n.skipped ? `, ${n.skipped}개 제외` : ""}`;
   return {
     "panel-not-found": "스케줄러 화면을 찾지 못했습니다",
-    "unsupported-layout": "1920×1080 화면만 지원합니다",
+    "unsupported-layout": "지원하지 않는 스크린샷 크기입니다",
     "invalid-image": "이미지를 읽을 수 없습니다",
     "not-an-image": "이미지 파일만 가능합니다",
     "unreadable-rows": "읽지 못한 줄이 있어 가져오지 않았습니다",
