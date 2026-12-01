@@ -1,4 +1,6 @@
 import type { Difficulty, RecognitionIssue, RecognizedBoss, SchedulerResult } from "./types";
+import { locateSchedulerRows, supportsSchedulerSize } from "./scheduler-layout";
+import { bossOrderIssues } from "./scheduler-order";
 
 export type RGBA = { width: number; height: number; data: Uint8ClampedArray };
 
@@ -11,23 +13,17 @@ type RGB = readonly [number, number, number];
 type Template<T> = { value: T; rgb: Uint8ClampedArray; weights?: Float32Array; weight: number };
 type Match<T> = { value: T; distance: number; margin: number };
 
-export const SCREEN_WIDTH = 1920;
-export const SCREEN_HEIGHT = 1080;
-const ROW_COUNT = 12;
-const FIRST_ROW_Y = 290;
-const ROW_PITCH = 53.45;
-const PORTRAIT_X = 1014;
-const BADGE_X = 1089;
 const OFFSETS = [0, -1, 1, -2, 2];
-const PORTRAIT_SIZES = [32, 34, 36, 38];
-const BADGE_WIDTHS = [81, 83, 85];
-const BADGE_HEIGHTS = [21, 23, 25];
+// Crop dimensions as multiples of the measured height of the flat row fill.
+const PORTRAIT_RATIOS = [0.85, 0.802, 0.896, 0.755];
+const BADGE_WIDTH_RATIOS = [1.958, 2.005, 1.91];
+const BADGE_HEIGHT_RATIOS = [0.542, 0.59, 0.495];
 const PORTRAIT_SIZE = 18;
 const BADGE_WIDTH = 60;
 const BADGE_HEIGHT = 18;
 const REFERENCE_BACKGROUND: RGB = [195, 200, 204];
-const ROW_BACKGROUND: RGB = [210, 212, 214];
-const CLEARED_BACKGROUND: RGB = [123, 129, 139];
+const ROW_BACKGROUND: RGB = [209, 212, 214];
+const CLEARED_BACKGROUND: RGB = [122, 129, 138];
 const CLEARED_CONTRAST = 0.5;
 // Cleared pixels are restored to the regular color scale before applying this limit.
 const MAX_DISTANCE = 34;
@@ -79,30 +75,39 @@ function signature(
   const horizontal = new Uint8ClampedArray(targetWidth * height * channels);
   const result = new Uint8ClampedArray(targetWidth * targetHeight * channels);
 
-  const sums = [0, 0, 0, 0];
   for (let row = 0; row < height; row++) {
     for (let col = 0; col < targetWidth; col++) {
       const { start, weights } = xs[col];
-      sums.fill(0);
+      let r = 0;
+      let g = 0;
+      let b = 0;
+      let checked = false;
       let source = 4 * ((y + row) * image.width + x + start);
       for (const weight of weights) {
-        const alpha = composite ? image.data[source + 3] / 255 : 1;
-        for (let channel = 0; channel < 3; channel++) {
-          const color = image.data[source + channel];
-          const pixel = composite ? Math.round(color * alpha + REFERENCE_BACKGROUND[channel] * (1 - alpha)) : color;
-          sums[channel] += weight * pixel;
+        const red = image.data[source];
+        const green = image.data[source + 1];
+        const blue = image.data[source + 2];
+        if (composite) {
+          const alpha = image.data[source + 3] / 255;
+          r += weight * Math.round(red * alpha + REFERENCE_BACKGROUND[0] * (1 - alpha));
+          g += weight * Math.round(green * alpha + REFERENCE_BACKGROUND[1] * (1 - alpha));
+          b += weight * Math.round(blue * alpha + REFERENCE_BACKGROUND[2] * (1 - alpha));
+        } else {
+          r += weight * red;
+          g += weight * green;
+          b += weight * blue;
         }
         if (checkCeiling && weight > 0 &&
-            (image.data[source] > checkCeiling[0] || image.data[source + 1] > checkCeiling[1] ||
-             image.data[source + 2] > checkCeiling[2])) {
-          sums[3] = 255;
+            (red > checkCeiling[0] || green > checkCeiling[1] || blue > checkCeiling[2])) {
+          checked = true;
         }
         source += 4;
       }
       const offset = (row * targetWidth + col) * channels;
-      for (let channel = 0; channel < channels; channel++) {
-        horizontal[offset + channel] = Math.round(sums[channel]);
-      }
+      horizontal[offset] = Math.round(r);
+      horizontal[offset + 1] = Math.round(g);
+      horizontal[offset + 2] = Math.round(b);
+      if (checked) horizontal[offset + 3] = 255;
     }
   }
   for (let row = 0; row < targetHeight; row++) {
@@ -172,6 +177,7 @@ function rank<T>(
         for (const dy of OFFSETS) {
           const x = centerX + dx - Math.floor(width / 2);
           const y = centerY + dy - Math.floor(height / 2);
+          if (x < 0 || y < 0 || x + width > screen.width || y + height > screen.height) continue;
           const pixels = signature(screen, x, y, width, height, targetWidth, targetHeight, false, ceiling);
           const rgb = new Float32Array(targetWidth * targetHeight * 3);
           const visible: number[] = [];
@@ -184,7 +190,21 @@ function rank<T>(
             }
           }
           if (ceiling && visible.length < targetWidth * targetHeight / 2) continue;
+          // Once two names have a score, a crop needs to beat the second best to affect the result.
+          // Squared errors only increase, so a comparison can stop as soon as it cannot place.
+          let best = Infinity;
+          let runnerUp = Infinity;
+          for (const score of distances.values()) {
+            if (score < best) {
+              runnerUp = best;
+              best = score;
+            } else if (score < runnerUp) {
+              runnerUp = score;
+            }
+          }
           for (const template of templates) {
+            const weight = ceiling ? visible.length * 3 : template.weight;
+            const cutoff = Math.min(runnerUp, distances.get(template.value) ?? Infinity) * weight;
             let squared = 0;
             if (template.weights) {
               for (let i = 0; i < rgb.length; i += 3) {
@@ -192,21 +212,25 @@ function rank<T>(
                 const g = rgb[i + 1] - template.rgb[i + 1];
                 const b = rgb[i + 2] - template.rgb[i + 2];
                 squared += (r * r + g * g + b * b) * template.weights[i / 3];
+                if ((i & 63) === 0 && squared > cutoff) break;
               }
             } else if (ceiling) {
-              for (const i of visible) {
+              for (let p = 0; p < visible.length; p++) {
+                const i = visible[p];
                 const r = rgb[i] - template.rgb[i];
                 const g = rgb[i + 1] - template.rgb[i + 1];
                 const b = rgb[i + 2] - template.rgb[i + 2];
                 squared += r * r + g * g + b * b;
+                if ((p & 31) === 0 && squared > cutoff) break;
               }
             } else {
               for (let i = 0; i < rgb.length; i++) {
                 const delta = rgb[i] - template.rgb[i];
                 squared += delta * delta;
+                if ((i & 63) === 0 && squared > cutoff) break;
               }
             }
-            const weight = ceiling ? visible.length * 3 : template.weight;
+            if (squared > cutoff) continue;
             const mean = squared / weight;
             if (mean < (distances.get(template.value) ?? Infinity)) distances.set(template.value, mean);
           }
@@ -229,31 +253,6 @@ function colorDifference(a: RGB, b: RGB) {
   return Math.max(...a.map((channel, i) => Math.abs(channel - b[i])));
 }
 
-function gutterBackground(screen: RGBA, x: number, y: number) {
-  const colors = [readRGB(screen, x, y - 8), readRGB(screen, x, y), readRGB(screen, x, y + 8)];
-  const background = colors[1];
-  if (colors.some((color) => colorDifference(color, background) > 10)) return;
-  if (colorDifference(background, CLEARED_BACKGROUND) <= 12) return { background, cleared: true };
-  if (colorDifference(background, ROW_BACKGROUND) <= 18) return { background, cleared: false };
-}
-
-function rowBackground(screen: RGBA, y: number) {
-  // The cursor can cover one gutter. The strip between the portrait and badge is also row fill.
-  return gutterBackground(screen, 985, y) ?? gutterBackground(screen, 1038, y);
-}
-
-function hasRowFrame(screen: RGBA, y: number) {
-  // Both horizontal frame highlights remain visible when the portrait and badge are obscured.
-  return [985, 1038].every((x) =>
-    [-1, 1].every((side) =>
-      [23, 24, 25, 26, 27, 28, 29, 30].some((dy) => {
-        const [r, g, b] = readRGB(screen, x, y + side * dy);
-        return Math.min(r, g, b) >= 225;
-      }),
-    ),
-  );
-}
-
 function hasDetail(screen: RGBA, x: number, y: number, halfWidth: number, halfHeight: number, background: RGB) {
   let contrastingPixels = 0;
   for (let row = y - halfHeight; row <= y + halfHeight; row++) {
@@ -265,27 +264,30 @@ function hasDetail(screen: RGBA, x: number, y: number, halfWidth: number, halfHe
 }
 
 export function recognizeSchedulerPixels(screen: RGBA, refs: References): SchedulerResult {
-  if (screen.width !== SCREEN_WIDTH || screen.height !== SCREEN_HEIGHT) {
+  if (!supportsSchedulerSize(screen)) {
     return { kind: "scheduler", status: "error", reason: "unsupported-layout" };
   }
+  const rows = locateSchedulerRows(screen);
+  if (rows.length === 0) return { kind: "scheduler", status: "error", reason: "panel-not-found" };
   const portraits = portraitTemplates(refs.portraits);
   const badges = badgeTemplates(refs.badges);
   const bosses: RecognizedBoss[] = [];
   const issues: RecognitionIssue[] = [];
   let foundMatch = false;
+  for (const { left, y, height, cleared } of rows) {
+    const scaled = (ratio: number) => Math.round(ratio * height);
+    const portraitX = left + scaled(0.87);
+    const badgeX = left + scaled(2.64);
+    const background = cleared ? CLEARED_BACKGROUND : ROW_BACKGROUND;
+    const portraitSizes = PORTRAIT_RATIOS.map(scaled);
+    const portraitRadius = scaled(0.4);
+    const portraitPresent = hasDetail(screen, portraitX, y, portraitRadius, portraitRadius, background);
+    const badgePresent = hasDetail(screen, badgeX, y, scaled(0.943), scaled(0.236), background);
 
-  for (let i = 0; i < ROW_COUNT; i++) {
-    const y = Math.round(FIRST_ROW_Y + i * ROW_PITCH);
-    const fill = rowBackground(screen, y);
-    if (!fill) continue;
-    const portraitPresent = hasDetail(screen, PORTRAIT_X, y, 17, 17, fill.background);
-    const badgePresent = hasDetail(screen, BADGE_X, y, 40, 10, fill.background);
-    if (!portraitPresent && !badgePresent && !hasRowFrame(screen, y)) continue;
-
-    const dimmed = fill.cleared ? fill.background : undefined;
-    const name = portraitPresent ? rank(screen, PORTRAIT_X, y, PORTRAIT_SIZES, PORTRAIT_SIZES,
+    const dimmed = cleared ? background : undefined;
+    const name = portraitPresent ? rank(screen, portraitX, y, portraitSizes, portraitSizes,
       PORTRAIT_SIZE, PORTRAIT_SIZE, portraits, dimmed) : undefined;
-    const difficulty = badgePresent ? rank(screen, BADGE_X, y, BADGE_WIDTHS, BADGE_HEIGHTS,
+    const difficulty = badgePresent ? rank(screen, badgeX, y, BADGE_WIDTH_RATIOS.map(scaled), BADGE_HEIGHT_RATIOS.map(scaled),
       BADGE_WIDTH, BADGE_HEIGHT, badges, dimmed) : undefined;
     const row = bosses.length + 1;
     bosses.push({
@@ -308,5 +310,6 @@ export function recognizeSchedulerPixels(screen: RGBA, refs: References): Schedu
     }
   }
   if (!foundMatch) return { kind: "scheduler", status: "error", reason: "panel-not-found" };
+  issues.push(...bossOrderIssues(bosses));
   return { kind: "scheduler", status: issues.length ? "partial" : "ok", coverage: "visible-only", bosses, issues };
 }

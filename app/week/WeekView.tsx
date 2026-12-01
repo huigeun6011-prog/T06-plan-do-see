@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import type { CSSProperties } from "react";
+import { isPlainClick } from "../../lib/ui/mode";
 import { setTodo, type Baseline, type Draft } from "../../lib/ui/draft";
 import { cycleCount, unitsToSend } from "../../lib/ui/pizza";
 import { formatMinutes, hasAnyTodos, orderBySaved } from "../../lib/ui/week-ui";
@@ -97,12 +98,12 @@ function CharacterCardView({ card, color, ctx }: { card: Card; color?: string; c
 }
 
 // `data` already has the draft applied (checks, counters, minutes, recomputed summary).
-export function WeekView({ data, edits, colors, rank }: { data: WeekData; edits: Edits; colors: Map<string, string>; rank: ReadonlyMap<string, number> }) {
+export function WeekView({ data, edits, colors, rank, onEdit }: { data: WeekData; edits: Edits; colors: Map<string, string>; rank: ReadonlyMap<string, number>; onEdit: () => void }) {
   if (!hasAnyTodos([data.weekly, data.monthly])) {
     return (
       <Section no="01" title="주간">
         <p>
-          <Link href="/?edit=1">수정</Link>
+          <Link href="/?edit=1" onClick={(e) => { if (isPlainClick(e)) { e.preventDefault(); onEdit(); } }}>수정</Link>
           <span className="pd-dim"> 항목이 없습니다</span>
         </p>
       </Section>

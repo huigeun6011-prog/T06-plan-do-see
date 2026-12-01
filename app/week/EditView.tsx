@@ -28,10 +28,9 @@ const DRAG_DISTANCE = 6; // px of mouse movement before a press becomes a drag (
 const TOUCH_DELAY = 200; // ms of press before a touch drag starts, so scrolling still works
 const DRAG_MS = 200;
 const DRAG_EASE = "cubic-bezier(.22,.8,.3,1)"; // same curve as --bar-ease
-const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function SortableTile({ id, attrs, children }: { id: string; attrs: Record<string, string | undefined>; children: ReactNode }) {
-  const s = useSortable({ id, transition: reducedMotion() ? null : { duration: DRAG_MS, easing: DRAG_EASE } });
+  const s = useSortable({ id, transition: { duration: DRAG_MS, easing: DRAG_EASE } });
   const style: CSSProperties = { transform: s.transform ? `translate3d(${Math.round(s.transform.x)}px, ${Math.round(s.transform.y)}px, 0)` : undefined, transition: s.transition };
   return <div ref={s.setNodeRef} className="pd-wtile" style={style} data-dragging={s.isDragging ? "1" : undefined} {...attrs} {...s.listeners}>{children}</div>;
 }
@@ -52,7 +51,7 @@ function DragRow({ id, live, tile, body, tail, onMove }: {
       <SortableContext items={live.map((e) => e.id)} strategy={rectSortingStrategy}>
         <div className="pd-wrow">{live.map(tile)}{tail}</div>
       </SortableContext>
-      <DragOverlay dropAnimation={reducedMotion() ? null : { duration: DRAG_MS, easing: DRAG_EASE }}>
+      <DragOverlay dropAnimation={{ duration: DRAG_MS, easing: DRAG_EASE }}>
         {held ? <div className="pd-wtile pd-lift" aria-hidden="true">{body(held)}</div> : null}
       </DragOverlay>
     </DndContext>
@@ -219,6 +218,16 @@ function NamePop({ o, onName, onColor, onClose }: { o: EOwner; onName: (n: strin
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
   }, [onClose]);
+  // keep the popover inside the viewport (12 px margin): shift it sideways after layout
+  useLayoutEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    el.style.left = "0px";
+    const r = el.getBoundingClientRect();
+    const m = 12;
+    const shift = r.right > window.innerWidth - m ? window.innerWidth - m - r.right : 0;
+    el.style.left = `${Math.max(shift, m - r.left)}px`;
+  }, []);
   return (
     <span className="pd-npop" ref={box} role="group" aria-label="이름과 대표 색">
       <input aria-label="이름" value={o.name} maxLength={30} autoFocus onChange={(e) => onName(e.target.value)} aria-invalid={!o.name.trim()} />

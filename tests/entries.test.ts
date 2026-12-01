@@ -37,7 +37,7 @@ describe("characters and registrations", () => {
 
   it("sets and clears a character color in place and validates the ID and palette", async () => {
     const character = await createCharacter(sql, "Hero");
-    const color = "#b5e0c8";
+    const color = "#f0c0bc";
     await expect(setCharacterColor(sql, character.id, color)).resolves.toBe(true);
     await expect(setCharacterColor(sql, character.id, color)).resolves.toBe(false);
     await expect(getCharacter(sql, character.id)).resolves.toEqual({ ...character, color });

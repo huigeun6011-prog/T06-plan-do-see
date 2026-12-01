@@ -132,11 +132,40 @@ export async function generateTodos(sql: SqlClient, planRootId: string): Promise
 }
 
 export async function ensureCurrentPlans(sql: SqlClient, now: Date): Promise<{ weekly: Plan; monthly: Plan }> {
+  const instant = validateDate(now, "now");
+  const weeklyStart = periodFor("weekly", instant).startsAt;
+  const monthlyStart = periodFor("monthly", instant).startsAt;
+  const current = await sql`
+    SELECT p.*, EXISTS (
+      SELECT 1 FROM entry e
+      JOIN game_character c ON c.id = e.character_id AND c.use_yn = 'Y'
+      WHERE e.period_kind = p.period_kind AND e.use_yn = 'Y'
+        AND NOT EXISTS (
+          -- A soft-deleted todo still occupies its unique (plan_id, entry_id) slot.
+          SELECT 1 FROM todo t WHERE t.plan_id = p.root_id AND t.entry_id = e.root_id
+        )
+    ) AS needs_todos
+    FROM plan p
+    WHERE p.use_yn = 'Y' AND (
+      (p.period_kind = 'weekly' AND p.starts_at = ${weeklyStart}) OR
+      (p.period_kind = 'monthly' AND p.starts_at = ${monthlyStart})
+    )
+  ` as (PlanRow & { needs_todos: boolean })[];
+
+  async function ensure(kind: PeriodKind): Promise<Plan> {
+    const row = current.find((plan) => plan.period_kind === kind);
+    if (row && !row.needs_todos) return serializePlan(row);
+
+    const plan = row ? serializePlan(row) : await ensurePeriodPlan(sql, kind, instant);
+    // After plan creation or a concurrent win, catch registrations added since the initial snapshot.
+    await generateTodos(sql, plan.root_id);
+    return plan;
+  }
+
   const [weekly, monthly] = await Promise.all([
-    ensurePeriodPlan(sql, "weekly", now),
-    ensurePeriodPlan(sql, "monthly", now),
+    ensure("weekly"),
+    ensure("monthly"),
   ]);
-  await Promise.all([generateTodos(sql, weekly.root_id), generateTodos(sql, monthly.root_id)]);
   return { weekly, monthly };
 }
 

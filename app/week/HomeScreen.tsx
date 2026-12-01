@@ -9,6 +9,9 @@ import { canApply, leaveAfter, nextFocusIndex, shouldAskLeave, type LeaveChoice 
 import { describeFailure, type Failure } from "../../lib/ui/apply-result";
 import { koMessage } from "../../lib/ui/messages";
 import { applyDraftToWeek, baselineOf } from "../../lib/ui/week-draft";
+import { modeOnPop, switchTo, type Mode } from "../../lib/ui/mode";
+import { Shell } from "../components/Shell";
+import { NOTICE } from "../../lib/ui/week-ui";
 import type { RegistrationData } from "../register/types";
 import { allCharacterColors } from "../../lib/ui/summary-chart";
 import { draftProblem, entriesOf, ownersOf } from "../../lib/ui/edit-model";
@@ -21,8 +24,23 @@ import type { WeekData } from "./types";
 const TOAST_MS = 3000;
 
 // One screen, two modes. Nothing is sent until `반영`; every change waits in the draft.
-export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData; reg: RegistrationData; catalog: CatalogRow[]; icons: Record<string, string>; edit: boolean }) {
+export function HomeScreen({ week, reg, catalog, icons, edit: editProp }: { week: WeekData; reg: RegistrationData; catalog: CatalogRow[]; icons: Record<string, string>; edit: boolean }) {
   const router = useRouter();
+  // The mode is client state: the URL only gives its first value (and follows back/forward).
+  const [mode, setMode] = useState<Mode>(editProp ? "edit" : "view");
+  const edit = mode === "edit";
+  useEffect(() => {
+    const pop = () => setMode((m) => modeOnPop(location.pathname, location.search, m));
+    window.addEventListener("popstate", pop);
+    return () => window.removeEventListener("popstate", pop);
+  }, []);
+  // pushState (not replaceState): every switch is a history entry, as the links were. Next patches it and keeps its router in step.
+  const goMode = (next: Mode) => {
+    const url = switchTo(mode, next);
+    if (!url) return;
+    window.history.pushState(null, "", url);
+    setMode(next);
+  };
   const { draft, setDraft, restored } = useDraft();
   const base = useMemo(() => baselineOf(week, reg), [week, reg]);
   const view = useMemo(() => applyDraftToWeek(week, draft), [week, draft]);
@@ -140,7 +158,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
     setAsking(false);
     const ok = c === "apply" ? await apply() : undefined;
     if (c === "discard") revert();
-    if (leaveAfter(c, ok) === "leave") router.push("/");
+    if (leaveAfter(c, ok) === "leave") goMode("view");
   }
 
   const barOn = count > 0 || busy;
@@ -156,7 +174,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
   }, [restored]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <>
+    <Shell wide notice={NOTICE} mode={mode} onMode={goMode}>
       {staleNote > 0 && (
         <p className="pd-banner" role="status">지난 날짜의 체크 {staleNote}개는 버렸습니다. <button type="button" className="pd-link2" onClick={() => setStaleNote(0)}>확인</button></p>
       )}
@@ -164,7 +182,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
         {edit ? (
           <EditView reg={reg} base={base} draft={draft} setDraft={setD} catalog={catalog} icons={icons} failed={failed} reader={reader} />
         ) : (
-          <WeekView data={view} edits={{ base, setDraft: setD, failed }} colors={colors} rank={rank} />
+          <WeekView data={view} edits={{ base, setDraft: setD, failed }} colors={colors} rank={rank} onEdit={() => goMode("edit")} />
         )}
       </div>
       {asking && (
@@ -196,6 +214,6 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
             {busy ? <Spinner /> : <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" /></svg>}
           </button>
         </div>
-    </>
+    </Shell>
   );
 }

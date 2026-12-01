@@ -24,14 +24,14 @@
 .pd-cell:disabled { cursor: default; }
 .pd-chk { position: absolute; top: 9px; right: -3px; width: 22px; height: 22px; border-radius: 50%; background: var(--done); color: var(--donefg); display: grid; place-items: center; font-size: .75rem; font-weight: 800; box-shadow: 0 0 0 2px var(--card); }
 .pd-cell[data-monthly="1"] .pd-chk { background: var(--doneM); color: var(--donefgM); }
-.pd-cell[data-done="true"] .pd-ico, .pd-cell[data-done="true"] .pd-info { opacity: .45; }
+.pd-cell[data-done="true"] .pd-ico, .pd-cell[data-done="true"] .pd-info { opacity: var(--done-dim); }
 .pd-info { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .75rem; color: var(--dim); }
 .pd-pr, .pd-cu span { display: inline-flex; align-items: center; gap: 2px; }
 .pd-info img { height: 16px; width: auto; display: block; }
 .pd-cu { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 6px; }
 .pd-tm { display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 16px; font-size: .72rem; color: var(--dim); white-space: nowrap; }
 .pd-tm svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
-.pd-cell[data-done="true"] .pd-tm { opacity: .45; }
+.pd-cell[data-done="true"] .pd-tm { opacity: var(--done-dim); }
 .pd-char .pd-job { max-width: 88px; min-height: 28px; display: inline-flex; align-items: center; padding: 0 10px; border: 0; background: var(--cc, var(--tile)); color: #17181a; font-weight: 800; font-size: .95rem; }
 
 
@@ -41,23 +41,37 @@
 
 /* ===== top summary panel ===== */
 .pd-sum2 { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); padding: 20px; display: flex; flex-wrap: wrap; gap: 20px 32px; }
-.pd-rings { display: flex; gap: 10px; flex: none; flex-wrap: wrap; }
+.pd-rings { display: flex; gap: 10px; flex: none; flex-wrap: nowrap; }
 .pd .pd-rtile { width: 216px; padding: 16px 10px 14px; border-radius: var(--r-card); display: grid; justify-items: center; gap: 10px; text-align: center; background: none; border: 0; }
 .pd-rtile[aria-pressed="true"] { background: var(--tile); }
 .pd-rtile:active { filter: brightness(.95); }
 .pd-ringbox { position: relative; width: 184px; height: 184px; }
-.pd-ringbox svg { width: 184px; height: 184px; display: block; }
+.pd-ringbox svg { width: 100%; height: 100%; display: block; }
 .pd-trk0 { fill: none; stroke: var(--gray); stroke-width: 14; opacity: .55; }
 .pd-prg { fill: none; stroke-width: 14; stroke-linecap: round; transition: stroke-dashoffset .8s cubic-bezier(.22,.8,.3,1); }
 .pd-rtile[data-k="w"] .pd-prg { stroke: var(--done); } .pd-rtile[data-k="m"] .pd-prg { stroke: var(--doneM); }
 .pd-rc { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 2px; }
-.pd-rl { font-size: .8rem; color: var(--dim); } .pd-rbig { font-size: 2.1rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; } .pd-rsub { font-size: .85rem; color: var(--dim); }
+.pd-rl { font-size: .8rem; color: var(--dim); } .pd-rbig { font-size: 2.1rem; font-weight: 800; letter-spacing: -.02em; line-height: 1.1; } .pd-rsub { font-size: .85rem; color: var(--dim); transition: font-size .7s cubic-bezier(.22,.8,.3,1), color .7s; }
+/* everything done: only "100% 완료" stays, and it grows */
+.pd-rsub[data-done="1"] { font-size: 1.7rem; font-weight: 800; color: var(--fg); }
 .pd-inc { font-size: 1.7rem; font-weight: 800; letter-spacing: -.01em; }
 .pd-scubes { display: flex; gap: 14px; justify-content: center; font-size: .9rem; }
 .pd-scubes span { display: inline-flex; align-items: center; gap: 4px; } .pd-scubes img { height: 20px; width: auto; display: block; }
 
-.pd-chart { flex: 1 1 340px; min-width: 300px; display: grid; align-content: start; gap: 6px; }
-.pd-chead { display: flex; align-items: center; gap: 12px; min-height: 40px; }
+.pd-chart { flex: 1 1 340px; min-width: min(300px, 100%); display: grid; align-content: start; gap: 6px; }
+.pd-chead { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; min-height: 40px; }
+/* phone: the two ring tiles stay on one line and shrink together, the chart goes below */
+@media (max-width: 559px) {
+  .pd-sum2 { padding: 14px; gap: 14px; }
+  .pd-rings { gap: 6px; flex: 1 1 100%; }
+  .pd .pd-rtile { width: auto; flex: 1 1 0; min-width: 0; padding: 12px 6px 10px; gap: 8px; }
+  .pd-ringbox { width: 100%; max-width: 184px; height: auto; aspect-ratio: 1; }
+  .pd-rl { font-size: .68rem; } .pd-rbig { font-size: clamp(1.3rem, 6.5vw, 2.1rem); } .pd-rsub { font-size: .7rem; }
+  .pd-rsub[data-done="1"] { font-size: clamp(1.1rem, 5.5vw, 1.7rem); }
+  .pd-inc { font-size: clamp(1.1rem, 5vw, 1.7rem); white-space: nowrap; }
+  .pd-scubes { gap: 6px; font-size: .75rem; white-space: nowrap; } .pd-scubes img { height: 14px; }
+  .pd-seg2 button { padding: 0 10px; }
+}
 .pd-chead h3 { margin: 0; font-size: 1rem; font-weight: 800; }
 .pd-over { visibility: hidden; display: inline-flex; align-items: center; min-height: 24px; padding: 0 8px; border-radius: var(--r-sm); border: 1px dashed var(--fg); font-size: .75rem; }
 .pd-over[data-on="1"] { visibility: visible; }
@@ -97,10 +111,6 @@
 .pd-sb[data-k="w"] i { background: var(--done); } .pd-sb[data-k="m"] i { background: var(--doneM); }
 .pd-mv { min-width: 3.6em; text-align: right; font-size: .95rem; font-weight: 800; }
 .pd-cell[data-cut="1"] .pd-ico { border-style: dashed; opacity: .55; }
-@media (prefers-reduced-motion: reduce) {
-  .pd-editor { animation: none !important; }
-  .pd-prg, .pd-rbase, .pd-tbar, .pd-cubar, .pd-fill, .pd-td, .pd-cs2 i, .pd-st i, .pd-stick, .pd-applybar { transition: none !important; }
-}
 
 
 /* ===== shared form bits (were in register.css) ===== */
@@ -144,9 +154,13 @@
 .pd-nameline { position: relative; display: flex; justify-content: center; max-width: 100%; }
 .pd-jobbtn { border: 0; cursor: pointer; }
 .pd-jobbtn:hover { filter: brightness(.96); } .pd-jobbtn:active { filter: brightness(.92); }
-.pd-npop { position: absolute; z-index: 15; top: 36px; left: 0; width: 220px; display: grid; gap: 10px; padding: 12px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.18); }
-.pd-swatches { display: grid; grid-template-columns: repeat(5, 32px); gap: 8px; }
-.pd-swatches button { width: 32px; height: 32px; border-radius: 6px; border: 2px solid transparent; }
+.pd { --swatch: 32px; --swatch-gap: 8px; --swatch-cols: 6; --npop-w: calc(var(--swatch-cols) * var(--swatch) + (var(--swatch-cols) - 1) * var(--swatch-gap) + 26px); }
+.pd-npop { position: absolute; z-index: 15; top: 36px; left: 0; width: var(--npop-w); max-width: calc(100vw - 24px); box-sizing: border-box; display: grid; gap: 10px; padding: 12px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.18); }
+.pd-swatches { display: grid; grid-template-columns: repeat(var(--swatch-cols), var(--swatch)); gap: var(--swatch-gap); justify-content: center; }
+.pd-swatches button { width: var(--swatch); height: var(--swatch); border-radius: 6px; border: 2px solid transparent; cursor: pointer; }
+.pd-swatches button:hover { filter: brightness(.97); }
+.pd-swatches button:active { transform: scale(.92); }
+.pd-swatches button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .pd-swatches button[aria-pressed="true"] { border-color: var(--fg); }
 .pd-cact { display: grid; grid-template-columns: repeat(2, 40px); gap: 4px; }
 .pd-cact .pd-ib:last-child { grid-column: 1 / -1; width: 84px; }
@@ -231,7 +245,7 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-newchar .pd-err { flex-basis: 100%; }
 
 /* ===== editor slide on open (same duration and easing as the chart bars; tune --pd-ease) ===== */
-.pd { --pick-dim: .22; --ink-nudge: .06em; --pick-gap: 24px; --newchar-w: 160px; --bar-h: 14px; --bar-slide: .6s; --bar-ease: cubic-bezier(.22,.8,.3,1); --pd-ease: .7s cubic-bezier(.22,.8,.3,1); }
+.pd { --pick-dim: .22; --pick-off: .12; --done-dim: .25; --ink-nudge: .06em; --pick-gap: 24px; --newchar-w: 160px; --bar-h: 14px; --bar-slide: .6s; --bar-ease: cubic-bezier(.22,.8,.3,1); --pd-ease: .7s cubic-bezier(.22,.8,.3,1); }
 @keyframes pd-slide { from { opacity: 0; transform: translateY(var(--slide, 12px)); } to { opacity: 1; transform: none; } }
 .pd-editor { animation: pd-slide var(--pd-ease) both; }
 .pd-editor[data-flip="1"] { --slide: -12px; } /* flipped above: slides down; changing the var does not replay the animation */
@@ -251,12 +265,12 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-wtile[data-dragging="1"] { position: relative; }
 .pd-wtile[data-dragging="1"]::before { content: ""; position: absolute; top: 20px; left: 8px; width: 56px; height: 56px; box-sizing: border-box; border-radius: 4px; border: 2px dashed var(--line); }
 .pd-lift { cursor: grabbing; transform: scale(1.05); filter: drop-shadow(0 8px 14px rgba(20,24,32,.28)); background: var(--card); border-radius: var(--r-sm); }
-@media (prefers-reduced-motion: reduce) { .pd-lift { transform: none; } }
 
 /* a selected boss candidate dims all the others */
 .pd-pickboss { transition: opacity .2s var(--bar-ease); }
-.pd .pd-picker [data-sel="1"] .pd-pickboss:not([aria-pressed="true"]), .pd .pd-picker [data-sel="1"] .pd-pickboss:not([aria-pressed="true"]):disabled { opacity: var(--pick-dim); }
-@media (prefers-reduced-motion: reduce) { .pd-pickboss { transition: none; } }
+.pd .pd-picker [data-sel="1"] .pd-pickboss:not([aria-pressed="true"]) { opacity: var(--pick-dim); }
+/* already registered bosses and difficulties are barely visible */
+.pd .pd-picker button:disabled, .pd .pd-picker [data-sel="1"] .pd-pickboss:not([aria-pressed="true"]):disabled { opacity: var(--pick-off); }
 
 .pd-busyw { display: contents; }
 
@@ -279,7 +293,6 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 /* ===== spinner (apply button, image import button) ===== */
 .pd .pd-spin { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; animation: pd-turn .8s linear infinite; }
 @keyframes pd-turn { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .pd .pd-spin { animation: none; } }
 
 /* a cell with a change mark (top-right) keeps its memo marker on the top-left; the tooltip opens inward */
 .pd-memo[data-left="1"] { right: auto; left: -1px; }

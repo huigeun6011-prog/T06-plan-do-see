@@ -7,7 +7,7 @@ import { saveImprovement } from "../db/improvement";
 import { createEventPlan, ensureCurrentPlans, ensurePeriodPlan } from "../db/plans";
 import { loadRegistration } from "../db/register";
 import { completeTodo, deleteRun, uncompleteTodo } from "../db/runs";
-import { createTodo, listTodos } from "../db/todos";
+import { createTodo, deleteTodo, listTodos } from "../db/todos";
 import { loadWeek, loadWeekSummary } from "../db/week";
 import { useTestDatabase } from "./helpers/db";
 
@@ -169,33 +169,73 @@ describe("week data", () => {
     expect(data.totals).toEqual({ total_todos: 8, done_todos: 0, remaining_todos: 8, remaining_minutes: 49 });
   }, 30_000);
 
-  it("runs the same number of statements as the todo count grows", async () => {
+  it("creates the new week's snapshot and backfills a later registration during parallel page loads", async () => {
     const character = await createCharacter(sql, "A");
+    const owned = { ...weeklyEntry, character_id: character.id };
+    const original = await createEntry(sql, { ...owned, title: "Original", target_count: 2 });
+    const previous = await loadWeek(sql, new Date("2026-11-24T15:00:00Z"));
+    const newWeek = new Date(previous.weekly.plan.ends_at);
+    const loadInParallel = () => Promise.all(Array.from({ length: 3 }, () => loadWeek(sql, newWeek)));
+    const [fresh, ...otherLoads] = await loadInParallel();
+    expect(otherLoads).toEqual([fresh, fresh]);
+    expect(fresh.weekly.plan).toMatchObject({ starts_at: newWeek.toISOString(), expected_minutes: 10 });
+    expect(fresh.weekly.plan.root_id).not.toBe(previous.weekly.plan.root_id);
+    expect(fresh.monthly.plan).toEqual(previous.monthly.plan);
+
+    const later = await createEntry(sql, { ...owned, title: "Later" });
+    const [backfilled, ...otherBackfills] = await loadInParallel();
+    expect(otherBackfills).toEqual([backfilled, backfilled]);
+    expect(backfilled.weekly.plan).toEqual(fresh.weekly.plan);
+    const todos = await sql`
+      SELECT entry_id, expected_minutes FROM todo
+      WHERE plan_id = ${fresh.weekly.plan.root_id} ORDER BY entry_id
+    `;
+    expect(todos).toEqual([
+      { entry_id: original.root_id, expected_minutes: fresh.weekly.plan.expected_minutes },
+      { entry_id: later.root_id, expected_minutes: 5 },
+    ]);
+    expect(backfilled.totals.total_todos).toBe(2);
+  }, 30_000);
+
+  it("loads an up-to-date page in two read-only requests regardless of todo count", async () => {
+    const character = await createCharacter(sql, "A");
+    await createEntry(sql, { ...weeklyEntry, character_id: character.id, title: "Deleted todo" });
     const { weekly } = await ensureCurrentPlans(sql, now);
-    const tagged = vi.fn(sql);
+    const [generated] = await listTodos(sql, { planRootId: weekly.root_id }, now);
+    await deleteTodo(sql, generated.id);
+    const readOnly = { isolationLevel: "ReadCommitted", readOnly: true } as const;
+    const tagged = vi.fn(async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const [rows] = await sql.transaction((tx) => [tx(strings, ...values)], readOnly);
+      return rows;
+    });
     const query = vi.fn(sql.query);
     let batchStatements = 0;
-    const counted: SqlClient = Object.assign(tagged, {
-      query,
-      transaction: vi.fn<SqlClient["transaction"]>((build, options) => sql.transaction((tx) => {
+    const transaction = vi.fn<SqlClient["transaction"]>((build, options) => {
+      const readOptions = { ...options, readOnly: true };
+      return sql.transaction((tx) => {
         const statements = build(tx);
         batchStatements += statements.length;
         return statements;
-      }, options)),
+      }, readOptions);
+    });
+    const counted: SqlClient = Object.assign(tagged, {
+      query,
+      transaction,
     });
     const first = await loadWeek(counted, now);
     expect(first.totals.total_todos).toBe(0);
-    const counts = [tagged.mock.calls.length, query.mock.calls.length, batchStatements];
-    expect(counts).toEqual([6, 0, 2]);
+    const counts = () => [tagged.mock.calls.length, query.mock.calls.length, transaction.mock.calls.length, batchStatements];
+    expect(counts()).toEqual([1, 0, 1, 2]);
     await sql`
       INSERT INTO todo (plan_id, title, due_at, character_id)
       SELECT ${weekly.root_id}, 'Todo ' || n, ${now}, ${character.id} FROM generate_series(1, 30) n
     `;
     tagged.mockClear();
     query.mockClear();
+    transaction.mockClear();
     batchStatements = 0;
     const expanded = await loadWeek(counted, now);
     expect(expanded.totals.total_todos).toBe(30);
-    expect([tagged.mock.calls.length, query.mock.calls.length, batchStatements]).toEqual(counts);
-  });
+    expect(counts()).toEqual([1, 0, 1, 2]);
+  }, 30_000);
 });
