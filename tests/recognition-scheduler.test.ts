@@ -90,14 +90,45 @@ it("does not find a panel in an all-black or blank row-colored frame", () => {
   }
 });
 
-it("returns invalid-image when browser decoding rejects a non-image file", async () => {
-  const decode = vi.fn().mockRejectedValue(new DOMException("Invalid image", "InvalidStateError"));
+function pngHead(width: number, height: number): Uint8Array {
+  const bytes = new Uint8Array(24);
+  bytes.set([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13, 0x49, 0x48, 0x44, 0x52]);
+  new DataView(bytes.buffer).setUint32(16, width);
+  new DataView(bytes.buffer).setUint32(20, height);
+  return bytes;
+}
+
+it("returns invalid-image for a non-PNG file without decoding it", async () => {
+  const decode = vi.fn();
   vi.stubGlobal("createImageBitmap", decode);
   try {
     const file = new File(["plain text"], "scheduler.png", { type: "image/png" });
-    expect(await recognizeScheduler(file)).toEqual({
-      kind: "scheduler", status: "error", reason: "invalid-image",
-    });
+    expect(await recognizeScheduler(file)).toEqual({ kind: "scheduler", status: "error", reason: "invalid-image" });
+    expect(decode).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("returns unsupported-layout for a PNG of another size without decoding it", async () => {
+  const decode = vi.fn();
+  vi.stubGlobal("createImageBitmap", decode);
+  try {
+    const file = new File([pngHead(1280, 720)], "scheduler.png", { type: "image/png" });
+    expect(await recognizeScheduler(file)).toEqual({ kind: "scheduler", status: "error", reason: "unsupported-layout" });
+    expect(decode).not.toHaveBeenCalled();
+  } finally {
+    vi.unstubAllGlobals();
+  }
+});
+
+it("returns invalid-image when browser decoding rejects a PNG-looking 1920x1080 file", async () => {
+  const decode = vi.fn().mockRejectedValue(new DOMException("Invalid image", "InvalidStateError"));
+  vi.stubGlobal("createImageBitmap", decode);
+  try {
+    const file = new File([pngHead(1920, 1080)], "scheduler.png", { type: "image/png" });
+    expect(await recognizeScheduler(file)).toEqual({ kind: "scheduler", status: "error", reason: "invalid-image" });
+    expect(decode).toHaveBeenCalledTimes(1);
     expect(decode).toHaveBeenCalledWith(file);
   } finally {
     vi.unstubAllGlobals();
