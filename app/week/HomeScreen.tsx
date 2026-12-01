@@ -3,7 +3,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CatalogRow } from "../../lib/catalog";
 import { applyChanges } from "../../lib/ui/apply-client";
-import { afterApply, changeCount, emptyDraft, toChanges, type Draft } from "../../lib/ui/draft";
+import { afterApply, changeCount, emptyDraft, normalizeDraft, toChanges, type Draft } from "../../lib/ui/draft";
 import { leaveAfter, shouldAskLeave, type LeaveChoice } from "../../lib/ui/leave";
 import { describeFailure, type Failure } from "../../lib/ui/apply-result";
 import { koMessage } from "../../lib/ui/messages";
@@ -114,7 +114,8 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
   const lastCount = useRef(0); // keep the last number on screen while the bar fades out
   if (count > 0) lastCount.current = count;
   const revert = () => { setDraft(emptyDraft()); setFailed({}); setToast(null); };
-  const setD = (f: (d: Draft) => Draft) => setDraft(f);
+  const setD = (f: (d: Draft) => Draft) => setDraft((d) => normalizeDraft(f(d), base));
+  useEffect(() => { if (restored) setDraft((d) => normalizeDraft(d, base)); }, [restored]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>

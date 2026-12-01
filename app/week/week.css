@@ -119,8 +119,9 @@
 .pd-toast { position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 21; margin: 0; padding: 10px 16px; border-radius: var(--r-sm); background: var(--fg); color: var(--bg); font-size: .85rem; max-width: calc(100vw - 32px); }
 .pd .pd-applybar { position: fixed; left: 50%; bottom: 12px; transform: translate(-50%, 160%); opacity: 0; pointer-events: none; transition: transform var(--bar-slide) var(--bar-ease), opacity var(--bar-slide) var(--bar-ease); z-index: 20; width: max-content; max-width: calc(100vw - 24px); display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 18px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.18); }
 .pd .pd-applybar[data-on="1"] { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
-.pd-applycount { font-weight: 800; }
-.pd-applyhint { flex: 1; min-width: 0; color: var(--dim); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* Tmoney Round Wind: the Hangul ink sits ~.06em below the line-box center (measured with canvas measureText), so lift it. */
+.pd-applycount { font-weight: 800; position: relative; top: calc(-1 * var(--ink-nudge)); }
+.pd-applyhint { position: relative; top: calc(-1 * var(--ink-nudge)); flex: 1; min-width: 0; color: var(--dim); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pd .pd-primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
 .pd-stack { padding-bottom: 96px; }
 .pd-mark2 { position: absolute; top: 12px; left: 6px; width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; font-size: .7rem; font-weight: 800; background: var(--fg); color: var(--bg); line-height: 1; }
@@ -174,7 +175,7 @@
 .pd .pd-seg3 button[aria-pressed="true"][data-c="monthly"] { background: color-mix(in srgb, var(--doneM) 20%, transparent); border-color: var(--doneM); }
 .pd-editacts { grid-column: 1 / -1; display: flex; gap: 4px; align-items: center; margin-top: 4px; }
 .pd-editor .pd-ib { width: 36px; height: 36px; }
-.pd .pd-okbtn { margin-left: auto; min-height: 36px; padding: 0 16px; border-radius: var(--r-sm); border: 1px solid var(--fg); background: var(--fg); color: var(--bg); font-size: .85rem; }
+.pd .pd-okbtn { margin-left: auto; min-height: 36px; padding: 0 16px calc(2 * var(--ink-nudge)); border-radius: var(--r-sm); border: 1px solid var(--fg); background: var(--fg); color: var(--bg); font-size: .85rem; }
 .pd-okbtn:active { filter: brightness(.92); }
 .pd-swapimg { position: relative; flex: none; width: 56px; height: 56px; padding: 0; border: 0; background: none; display: block; }
 button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
@@ -231,7 +232,7 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-newchar .pd-err { flex-basis: 100%; }
 
 /* ===== editor slide on open (same duration and easing as the chart bars; tune --pd-ease) ===== */
-.pd { --pick-gap: 24px; --newchar-w: 160px; --bar-h: 14px; --bar-slide: .6s; --bar-ease: cubic-bezier(.22,.8,.3,1); --pd-ease: .7s cubic-bezier(.22,.8,.3,1); }
+.pd { --ink-nudge: .06em; --pick-gap: 24px; --newchar-w: 160px; --bar-h: 14px; --bar-slide: .6s; --bar-ease: cubic-bezier(.22,.8,.3,1); --pd-ease: .7s cubic-bezier(.22,.8,.3,1); }
 @keyframes pd-slide { from { opacity: 0; transform: translateY(var(--slide, 12px)); } to { opacity: 1; transform: none; } }
 .pd-editor { animation: pd-slide var(--pd-ease) both; }
 .pd-editor[data-flip="1"] { --slide: -12px; } /* flipped above: slides down; changing the var does not replay the animation */
