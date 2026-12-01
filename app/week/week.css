@@ -246,3 +246,10 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-clock svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .pd .pd-clock[aria-pressed="true"] { background: var(--tile); color: var(--fg); border-color: var(--fg); }
 .pd-clock:active { filter: brightness(.92); }
+
+/* ===== drag and drop reorder (edit mode) ===== */
+.pd-wtile[data-dragging="1"] > * { visibility: hidden; }
+.pd-wtile[data-dragging="1"] { position: relative; }
+.pd-wtile[data-dragging="1"]::before { content: ""; position: absolute; top: 20px; left: 8px; width: 56px; height: 56px; box-sizing: border-box; border-radius: 4px; border: 2px dashed var(--line); }
+.pd-lift { cursor: grabbing; transform: scale(1.05); filter: drop-shadow(0 8px 14px rgba(20,24,32,.28)); background: var(--card); border-radius: var(--r-sm); }
+@media (prefers-reduced-motion: reduce) { .pd-lift { transform: none; } }

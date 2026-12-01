@@ -1,5 +1,7 @@
 "use client";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { DndContext, DragOverlay, MouseSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
+import { SortableContext, rectSortingStrategy, useSortable } from "@dnd-kit/sortable";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { catalogTitle, findCatalogRow, groupCatalog, rewardFor, type CatalogRow } from "../../lib/catalog";
 import type { EntryFields } from "../../lib/changes";
 import { CHARACTER_COLORS } from "../../lib/character-colors";
@@ -7,7 +9,7 @@ import { bossImageUrl } from "../../lib/boss-icons";
 import { difficultyKey } from "../../lib/ui/boss-cell";
 import { CHARACTER_COLOR_NAMES } from "../../lib/ui/character-color-names";
 import { deleteEntry, editEntry, moveInList, type Baseline, type Draft } from "../../lib/ui/draft";
-import { newCharProblem, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
+import { moveWithinGroup, newCharProblem, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
 import { canPickBoss, weeklyBossCount, type PickCtx } from "../../lib/ui/week-draft";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { EDITOR_GAP, EDITOR_WIDTH, placeEditor, type Place } from "../../lib/ui/editor-place";
@@ -15,6 +17,41 @@ import type { RegistrationData } from "../register/types";
 import { BossCell } from "../components/BossCell";
 import { IconTile } from "../components/IconTile";
 
+
+const DRAG_DISTANCE = 6; // px of mouse movement before a press becomes a drag (below it, it is a click)
+const TOUCH_DELAY = 200; // ms of press before a touch drag starts, so scrolling still works
+const DRAG_MS = 200;
+const DRAG_EASE = "cubic-bezier(.22,.8,.3,1)"; // same curve as --bar-ease
+const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function SortableTile({ id, attrs, children }: { id: string; attrs: Record<string, string | undefined>; children: ReactNode }) {
+  const s = useSortable({ id, transition: reducedMotion() ? null : { duration: DRAG_MS, easing: DRAG_EASE } });
+  const style: CSSProperties = { transform: s.transform ? `translate3d(${Math.round(s.transform.x)}px, ${Math.round(s.transform.y)}px, 0)` : undefined, transition: s.transition };
+  return <div ref={s.setNodeRef} className="pd-wtile" style={style} data-dragging={s.isDragging ? "1" : undefined} {...attrs} {...s.listeners}>{children}</div>;
+}
+
+// One row (bosses or missions) is its own drag context: a cell can only move inside its row of its character.
+function DragRow({ id, live, tile, body, tail, onMove }: {
+  id: string; live: EEntry[]; tile: (e: EEntry) => ReactNode; body: (e: EEntry) => ReactNode; tail: ReactNode; onMove: (active: string, over: string) => void;
+}) {
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: DRAG_DISTANCE } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: TOUCH_DELAY, tolerance: 5 } }),
+  );
+  const [active, setActive] = useState<string | null>(null);
+  const held = live.find((e) => e.id === active);
+  return (
+    <DndContext id={id} sensors={sensors} onDragStart={(ev) => setActive(String(ev.active.id))} onDragCancel={() => setActive(null)}
+      onDragEnd={(ev) => { setActive(null); if (ev.over && ev.over.id !== ev.active.id) onMove(String(ev.active.id), String(ev.over.id)); }}>
+      <SortableContext items={live.map((e) => e.id)} strategy={rectSortingStrategy}>
+        <div className="pd-wrow">{live.map(tile)}{tail}</div>
+      </SortableContext>
+      <DragOverlay dropAnimation={reducedMotion() ? null : { duration: DRAG_MS, easing: DRAG_EASE }}>
+        {held ? <div className="pd-wtile pd-lift" aria-hidden="true">{body(held)}</div> : null}
+      </DragOverlay>
+    </DndContext>
+  );
+}
 
 type SetDraft = (f: (d: Draft) => Draft) => void;
 const tempId = () => `tmp-${Math.random().toString(36).slice(2, 9)}`;
@@ -271,7 +308,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     });
   }
 
-  function cell(e: EEntry, ownerName: string) {
+  function cellBody(e: EEntry, ownerName: string) {
     const f = e.fields;
     const row = f.kind === "boss" ? findCatalogRow(catalog, f.title) : undefined;
     const monthly = f.cycle === "monthly";
@@ -279,7 +316,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     const mark = e.deleted ? "del" : e.isNew ? "new" : e.edited ? "edit" : undefined;
     const err = failed[e.id];
     return (
-      <div className="pd-wtile" key={e.id} data-deleted={e.deleted ? "1" : undefined} data-open={open === e.id ? "1" : undefined} data-eid={e.id}>
+      <>
         <BossCell
           title={f.title} label={[ownerName, f.title, f.minutes ? `${f.minutes}분` : "", f.partySize > 1 ? `${f.partySize}인` : "", e.deleted ? "삭제 예정" : "", err ?? ""].filter(Boolean).join(", ")}
           kind={f.kind} monthly={monthly} done={false} minutes={f.minutes} times={counter ? f.targetCount : undefined}
@@ -288,6 +325,25 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
           mark={err ? "del" : mark} expanded={open === e.id} onClick={() => { if (picker) { setPicker(null); setOpen(e.id); } else setOpen(open === e.id ? null : e.id); }}
         />
         {e.deleted && <span className="pd-del">삭제 예정</span>}
+      </>
+    );
+  }
+  const cellAttrs = (e: EEntry) => ({ "data-deleted": e.deleted ? "1" : undefined, "data-open": open === e.id ? "1" : undefined, "data-eid": e.id });
+
+  // A row: live cells are draggable; deleted ones and the + cell stay at the end.
+  function row(o: EOwner, list: EEntry[], kind: "boss" | "mission", add: ReactNode) {
+    const live = list.filter((e) => !e.deleted);
+    const onMove = (active: string, over: string) => setDraft((d) => {
+      const group = entriesOf(reg, d, o.id).filter((e) => e.fields.kind === kind && !e.deleted).map((e) => e.id);
+      const all = entryOrder(reg, d, o.id);
+      const next = moveWithinGroup(all, group, active, over);
+      return next === all ? d : { ...d, entries: { ...d.entries, order: { ...d.entries.order, [o.id]: next } } };
+    });
+    const tail = <>{list.filter((e) => e.deleted).map((e) => <div className="pd-wtile" key={e.id} {...cellAttrs(e)}>{cellBody(e, o.name)}</div>)}{add}</>;
+    return (
+      <div className="pd-wrowbox">
+        <DragRow id={`${o.id}-${kind}`} live={live} onMove={onMove} tail={tail} body={(e) => cellBody(e, o.name)}
+          tile={(e) => <SortableTile key={e.id} id={e.id} attrs={cellAttrs(e)}>{cellBody(e, o.name)}</SortableTile>} />
       </div>
     );
   }
@@ -330,15 +386,9 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
         <div className="pd-right">
           {!o.hidden && (
             <>
-              <div className="pd-wrowbox"><div className="pd-wrow">
-                {bosses.map((e) => cell(e, o.name))}
-                <button type="button" className="pd-addcell" aria-label="보스 추가" title="보스 추가" onClick={() => setPicker({ owner: o.id, swap: null })}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>
-              </div></div>
+              {row(o, bosses, "boss", <button type="button" className="pd-addcell" aria-label="보스 추가" title="보스 추가" onClick={() => setPicker({ owner: o.id, swap: null })}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>)}
               {picker?.owner === o.id && <Picker catalog={catalog} icons={iconMap} ctx={pickCtx(entries, picker.swap)} onPick={pick} />}
-              <div className="pd-wrowbox"><div className="pd-wrow">
-                {missions.map((e) => cell(e, o.name))}
-                <button type="button" className="pd-addcell" aria-label="미션 추가" title="미션 추가" onClick={() => addEntry(o.id, missionFields(missions.length + 1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>
-              </div></div>
+              {row(o, missions, "mission", <button type="button" className="pd-addcell" aria-label="미션 추가" title="미션 추가" onClick={() => addEntry(o.id, missionFields(missions.length + 1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>)}
               {openEntry && !picker && (
                 <FloatingEditor
                   e={openEntry} imageUrl={openEntry.fields.kind === "boss" ? bossImageUrl(iconMap, openEntry.fields.title) : null} max={openEntry.fields.kind === "boss" ? findCatalogRow(catalog, openEntry.fields.title)?.maxParty ?? null : null}
