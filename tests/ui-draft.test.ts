@@ -76,3 +76,35 @@ it("moveInList and parseDraft", () => {
   expect(parseDraft(JSON.stringify({ v: 2 }))).toBeNull();
   expect(parseDraft(JSON.stringify(emptyDraft()))).toEqual(emptyDraft());
 });
+
+import { normalizeDraft } from "../lib/ui/draft";
+describe("normalizeDraft: no-ops leave no trace", () => {
+  const f = { kind: "boss" as const, title: "하드 스우", minutes: 10, partySize: 1, rewardMeso: 1, doping: "base", memo: "", targetCount: 1, cycle: "weekly" as const };
+  const b = {
+    today: "2026-12-01", chars: [{ id: "c1", name: "A", color: "#111" }, { id: "c2", name: "B", color: null }],
+    entries: [{ rootId: "e1", version: "v", ownerId: "c1", fields: f }, { rootId: "e2", version: "v", ownerId: "c1", fields: { ...f, title: "x" } }],
+    todos: { t1: { is_done: false, target_count: 1, today_units: 0, minutes: null } },
+  };
+  const empty = emptyDraft();
+  it("an edit that returns to the saved value is dropped (clock off and on)", () => {
+    const d = normalizeDraft({ ...empty, entries: { ...empty.entries, edit: { e1: { minutes: 10, memo: "m" } } } }, b);
+    expect(d.entries.edit).toEqual({ e1: { memo: "m" } });
+    expect(normalizeDraft({ ...empty, entries: { ...empty.entries, edit: { e1: { minutes: 10 } } } }, b)).toEqual(empty);
+  });
+  it("rename, color, order and todo reverts", () => {
+    const d = { ...empty, todos: { t1: { done: false, units: 0, minutes: null } },
+      chars: { ...empty.chars, rename: { c1: "A" }, color: { c1: "#111", c2: null }, order: ["c1", "c2"] } };
+    expect(normalizeDraft(d, b)).toEqual(empty);
+    expect(normalizeDraft({ ...d, chars: { ...d.chars, rename: { c1: "Z" }, order: ["c2", "c1"] } }, b).chars).toMatchObject({ rename: { c1: "Z" }, order: ["c2", "c1"] });
+  });
+  it("entry order back to the saved one is dropped; an added then deleted entry leaves nothing", () => {
+    expect(normalizeDraft({ ...empty, entries: { ...empty.entries, order: { c1: ["e1", "e2"] } } }, b)).toEqual(empty);
+    const gone = { ...empty, entries: { ...empty.entries, order: { c1: ["e1", "e2", "tmp-x"] } } };
+    expect(normalizeDraft(gone, b)).toEqual(empty);
+    expect(normalizeDraft({ ...empty, entries: { ...empty.entries, order: { c1: ["e2", "e1"] } } }, b).entries.order).toEqual({ c1: ["e2", "e1"] });
+  });
+  it("an added then removed character leaves no order or entry references", () => {
+    const d = { ...empty, chars: { ...empty.chars, order: ["c1", "c2", "tmp-c"] }, entries: { ...empty.entries, order: { "tmp-c": ["tmp-e"] } } };
+    expect(normalizeDraft(d, b)).toEqual(empty);
+  });
+});

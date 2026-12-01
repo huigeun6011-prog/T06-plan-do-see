@@ -125,6 +125,48 @@ export function setTodo(draft: Draft, base: Baseline, todoId: string, patch: Tod
   return { ...draft, todos };
 }
 
+// The draft without any trace of no-ops: a value equal to what is saved, an order equal to the saved order, and
+// references to things that no longer exist (an added then deleted entry or character) are removed.
+export function normalizeDraft(draft: Draft, base: Baseline): Draft {
+  const d: Draft = JSON.parse(JSON.stringify(draft));
+  const baseChar = new Map(base.chars.map((c) => [c.id, c]));
+  const baseEntry = new Map(base.entries.map((e) => [e.rootId, e]));
+
+  for (const [id, t] of Object.entries(d.todos)) {
+    const b = base.todos[id];
+    if (b) {
+      if (t.done === b.is_done) delete t.done;
+      if (t.units === b.today_units) delete t.units;
+      if (t.minutes === b.minutes) delete t.minutes;
+    }
+    if (!Object.keys(t).length) delete d.todos[id];
+  }
+
+  for (const id of Object.keys(d.chars.rename)) if (!baseChar.has(id) || d.chars.rename[id] === baseChar.get(id)!.name) delete d.chars.rename[id];
+  for (const id of Object.keys(d.chars.color)) if (!baseChar.has(id) || d.chars.color[id] === baseChar.get(id)!.color) delete d.chars.color[id];
+  d.chars.hidden = d.chars.hidden.filter((id) => baseChar.has(id));
+  const knownChars = new Set([...baseChar.keys(), ...d.chars.added.map((c) => c.tempId)]);
+  if (d.chars.order) {
+    const ids = d.chars.order.filter((id) => knownChars.has(id));
+    d.chars.order = same(ids, base.chars.map((c) => c.id)) ? null : ids;
+  }
+
+  for (const [id, patch] of Object.entries(d.entries.edit)) {
+    const b = baseEntry.get(id);
+    if (!b) { delete d.entries.edit[id]; continue; }
+    for (const k of Object.keys(patch) as (keyof EntryFields)[]) if (same(patch[k], b.fields[k])) delete patch[k];
+    if (!Object.keys(patch).length) delete d.entries.edit[id];
+  }
+  d.entries.deleted = d.entries.deleted.filter((id) => baseEntry.has(id));
+  for (const [owner, order] of Object.entries(d.entries.order)) {
+    const known = new Set([...base.entries.filter((e) => e.ownerId === owner).map((e) => e.rootId), ...d.entries.added.filter((e) => e.ownerId === owner).map((e) => e.tempId)]);
+    const ids = order.filter((id) => known.has(id));
+    if (!knownChars.has(owner) || same(ids, base.entries.filter((e) => e.ownerId === owner).map((e) => e.rootId))) delete d.entries.order[owner];
+    else d.entries.order[owner] = ids;
+  }
+  return d;
+}
+
 // A new entry is edited in place; a registered one through `edit`.
 export function editEntry(draft: Draft, rootId: string, patch: Partial<EntryFields>): Draft {
   const added = draft.entries.added.find((e) => e.tempId === rootId);
