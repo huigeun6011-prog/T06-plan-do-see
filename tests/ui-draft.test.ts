@@ -61,7 +61,10 @@ describe("toChanges", () => {
 describe("afterApply", () => {
   it("drops applied parts and swaps temp ids", () => {
     const d = { ...emptyDraft(), chars: { ...emptyDraft().chars, added: [{ tempId: "tmpC", name: "새", color: null }] }, entries: { ...emptyDraft().entries, added: [{ tempId: "tmpE", ownerId: "tmpC", fields: f() }], order: { tmpC: ["tmpE"] } }, todos: { t1: { done: true } } };
-    const next = afterApply(d, ["char.add:tmpC", "todo.done:t1"], { tmpC: "c9" });
+    const next = afterApply(d, [
+      { key: "char.add:tmpC", change: { op: "character.add", tempId: "tmpC", name: "새", color: null } },
+      { key: "todo.done:t1", change: { op: "todo.done", todoId: "t1", done: true, runDate: "2026-12-01" } },
+    ], { tmpC: "c9" });
     expect(next.chars.added).toEqual([]);
     expect(next.todos).toEqual({});
     expect(next.entries.added[0].ownerId).toBe("c9");
@@ -106,5 +109,87 @@ describe("normalizeDraft: no-ops leave no trace", () => {
   it("an added then removed character leaves no order or entry references", () => {
     const d = { ...empty, chars: { ...empty.chars, order: ["c1", "c2", "tmp-c"] }, entries: { ...empty.entries, order: { "tmp-c": ["tmp-e"] } } };
     expect(normalizeDraft(d, b)).toEqual(empty);
+  });
+});
+
+describe("afterApply is value-aware", () => {
+  const sent = (memo: string) => [{ key: "entry.edit:e1", change: { op: "entry.edit" as const, rootId: "e1", expectedVersion: "v1", fields: { memo } } }];
+  it("removes the edit when the draft still holds the sent value", () => {
+    expect(afterApply(editEntry(emptyDraft(), "e1", { memo: "A" }), sent("A"), {}).entries.edit).toEqual({});
+  });
+  it("keeps what was typed after the request went out", () => {
+    expect(afterApply(editEntry(emptyDraft(), "e1", { memo: "AB" }), sent("A"), {}).entries.edit).toEqual({ e1: { memo: "AB" } });
+  });
+  it("a partial failure only removes what succeeded", () => {
+    let d = editEntry(emptyDraft(), "e1", { memo: "A" });
+    d = setTodo(d, base, "t1", { done: true });
+    const next = afterApply(d, [{ key: "todo.done:t1", change: { op: "todo.done", todoId: "t1", done: true, runDate: "2026-12-01" } }], {});
+    expect(next.todos).toEqual({});
+    expect(next.entries.edit).toEqual({ e1: { memo: "A" } });
+  });
+  it("an added entry edited meanwhile becomes an edit of the real one", () => {
+    const d = { ...emptyDraft(), entries: { ...emptyDraft().entries, added: [{ tempId: "tmp1", ownerId: "c1", fields: f({ memo: "later" }) }] } };
+    const next = afterApply(d, [{ key: "entry.add:tmp1", change: { op: "entry.add", tempId: "tmp1", characterId: "c1", fields: f() } }], { tmp1: "e9" });
+    expect(next.entries.added).toEqual([]);
+    expect(next.entries.edit.e9?.memo).toBe("later");
+  });
+});
+
+describe("a change remembers what it was made against", () => {
+  it("a draft made on day D and applied on D+1 sends runDate D; the stamp goes with the change", () => {
+    const d = normalizeDraft(setTodo(emptyDraft(), base, "t1", { done: true }), base);
+    const tomorrow = { ...base, today: "2026-12-02" };
+    expect(toChanges(d, tomorrow)[0].change).toMatchObject({ op: "todo.done", runDate: "2026-12-01" });
+    expect(normalizeDraft(setTodo(d, base, "t1", { done: false }), base).todoDate).toBeUndefined();
+  });
+  it("an entry edited against version 5 sends 5 although the base is now 6", () => {
+    const v5 = { ...base, entries: base.entries.map((e) => (e.rootId === "e1" ? { ...e, version: "5" } : e)) };
+    const d = normalizeDraft(editEntry(emptyDraft(), "e1", { minutes: 12 }), v5);
+    const v6 = { ...base, entries: base.entries.map((e) => (e.rootId === "e1" ? { ...e, version: "6" } : e)) };
+    expect(toChanges(d, v6)[0].change).toMatchObject({ op: "entry.edit", expectedVersion: "5" });
+  });
+  it("an old draft without stamps falls back to the current base", () => {
+    expect(toChanges(editEntry(emptyDraft(), "e1", { minutes: 12 }), base)[0].change).toMatchObject({ expectedVersion: "v1" });
+  });
+});
+
+describe("batch order and orders that need no sending", () => {
+  it("deletes come before edits before adds", () => {
+    let d = deleteEntry(emptyDraft(), "e1", true);
+    d = editEntry(d, "e2", { minutes: 12 });
+    d = { ...d, entries: { ...d.entries, added: [{ tempId: "tmp1", ownerId: "c1", fields: f({ title: "하드 윌" }) }] } };
+    expect(ops(d)).toEqual(["entry.delete", "entry.edit", "entry.add"]);
+  });
+  it("a new character with its entries sends no entries.order; a real reorder still does", () => {
+    const e = { ...emptyDraft().entries, added: [{ tempId: "tmpE1", ownerId: "tmpC", fields: f() }, { tempId: "tmpE2", ownerId: "tmpC", fields: f({ title: "x" }) }] };
+    const d = { ...emptyDraft(), chars: { ...emptyDraft().chars, added: [{ tempId: "tmpC", name: "새", color: null }] }, entries: { ...e, order: { tmpC: ["tmpE1", "tmpE2"] } } };
+    expect(ops(d)).toEqual(["character.add", "entry.add", "entry.add"]);
+    expect(ops({ ...d, entries: { ...e, order: { tmpC: ["tmpE2", "tmpE1"] } } })).toContain("entries.order");
+  });
+  it("adding to an existing character at the end sends no entries.order", () => {
+    const e = { ...emptyDraft().entries, added: [{ tempId: "tmp1", ownerId: "c1", fields: f({ title: "n" }) }], order: { c1: ["e1", "e2", "tmp1"] } };
+    expect(ops({ ...emptyDraft(), entries: e })).toEqual(["entry.add"]);
+  });
+});
+
+describe("parseDraft checks the shape", () => {
+  const good = JSON.parse(JSON.stringify(emptyDraft()));
+  it("accepts a valid draft with stamps", () => {
+    expect(parseDraft(JSON.stringify({ ...good, editVer: { e1: "5" }, todoDate: { t1: "2026-12-01" } }))).not.toBeNull();
+  });
+  it.each([
+    ["chars.added missing", (d: any) => { delete d.chars.added; }],
+    ["added is not an array", (d: any) => { d.chars.added = {}; }],
+    ["rename is an array", (d: any) => { d.chars.rename = []; }],
+    ["order has numbers", (d: any) => { d.chars.order = [1]; }],
+    ["entry fields are wrong", (d: any) => { d.entries.added = [{ tempId: "a", ownerId: "b", fields: { kind: "boss" } }]; }],
+    ["edit has an unknown field", (d: any) => { d.entries.edit = { e1: { nope: 1 } }; }],
+    ["edit field has the wrong type", (d: any) => { d.entries.edit = { e1: { minutes: "10" } }; }],
+    ["todo has the wrong type", (d: any) => { d.todos = { t1: { done: "yes" } }; }],
+    ["stamp is not a string", (d: any) => { d.editVer = { e1: 5 }; }],
+  ])("rejects: %s", (_n, mutate) => {
+    const d = JSON.parse(JSON.stringify(good));
+    mutate(d);
+    expect(parseDraft(JSON.stringify(d))).toBeNull();
   });
 });
