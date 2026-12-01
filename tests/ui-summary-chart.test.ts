@@ -4,11 +4,12 @@ import type { WeekSummary } from "../lib/week-summary";
 
 describe("bars", () => {
   it("scales and keeps a minimum for non-zero values", () => {
-    expect(bar(2.5, 5)).toEqual({ width: "50%", minWidth: 14 });
-    expect(bar(0, 5)).toEqual({ width: "0%", minWidth: 0 });
+    expect(bar(2.5, 5)).toEqual({ width: "50%" });
+    expect(bar(0.05, 5)).toEqual({ width: "1%" }); // exactly proportional: no minimum length
+    expect(bar(0, 5)).toEqual({ width: "0%" });
     expect(bar(9, 5).width).toBe("100%");
     expect(bar(1, 0).width).toBe("0%");
-    expect(inner(0, 10)).toEqual({ width: "0%", minWidth: 0 });
+    expect(inner(0, 10)).toEqual({ width: "0%" });
     expect(inner(5, 10).width).toBe("50%");
   });
   it("ticks", () => {

@@ -10,7 +10,7 @@ const CUBE_ICON = { gold: "cube_gold_2711033.png", silver: "cube_silver_2711032.
 const CUBE_NAME = { gold: "골드", silver: "실버", bronze: "브론즈" } as const;
 const ORDER = ["gold", "silver", "bronze"] as const;
 
-const sty = (b: { width: string; minWidth: number }): CSSProperties => ({ width: b.width, minWidth: b.minWidth });
+const sty = (b: { width: string }): CSSProperties => ({ width: b.width });
 
 function CubeCounts({ cubes }: { cubes: Cubes }) {
   return (
@@ -41,7 +41,7 @@ function RingTile({ s, selected, grown, onSelect }: { s: PeriodSummary; selected
 }
 
 function Rows({ s, metric, ready, colors }: { s: PeriodSummary; metric: Metric; ready: boolean; colors: Map<string, string> }) {
-  const z = (b: { width: string; minWidth: number }) => (ready ? b : { width: "0%", minWidth: 0 });
+  const z = (b: { width: string }) => (ready ? b : { width: "0%" });
   const axis = metric === "rev" ? ticks(s.scales.mesoOk) : metric === "cube" ? ticks(s.scales.cubes) : ticks(s.scales.minutes, true);
   return (
     <>
@@ -84,7 +84,7 @@ function Rows({ s, metric, ready, colors }: { s: PeriodSummary; metric: Metric; 
             <span className="pd-cn"><i className="pd-dot" /><span>{c.name}</span></span>
             <span className="pd-trk">
               <span className="pd-tbar" style={sty(z(bar(c.totalMinutes, s.scales.minutes)))}>
-                <i className="pd-tr" /><i className="pd-td" style={sty(ready ? inner(c.doneMinutes, c.totalMinutes) : { width: "0%", minWidth: 0 })} />
+                <i className="pd-tr" /><i className="pd-td" style={sty(ready ? inner(c.doneMinutes, c.totalMinutes) : { width: "0%" })} />
               </span>
             </span>
             <span className="pd-val">{minutes(remainingMinutes(c))}</span>
@@ -156,7 +156,7 @@ export function SummaryPanel({ summary, colors }: { summary: WeekSummary; colors
           const v = pct(p.totals.progress, p.totals.items);
           return (
             <span className="pd-sb" data-k={p.period} key={p.period}>
-              <span className="pd-st"><i style={{ width: `${v * 100}%`, minWidth: v > 0 ? 10 : 0 }} /></span>
+              <span className="pd-st"><i style={{ width: `${v * 100}%` }} /></span>
               <b className="pd-mv">{minutes(remainingMinutes(p.totals))}</b>
             </span>
           );
