@@ -57,3 +57,10 @@ it("colorsByPosition: own color wins, else the pastel of the position", () => {
   expect(m.get("b")).toBe("#123456");
   expect(m.get("c")).toBe(defaultCharacterColor(2));
 });
+
+import { allCharacterColors } from "../lib/ui/summary-chart";
+it("allCharacterColors counts every character, also one that has only monthly items", () => {
+  const m = allCharacterColors([{ id: "a", color: null }, { id: "monthlyOnly", color: "#abcdef" }, { id: "c", color: null }]);
+  expect(m.get("monthlyOnly")).toBe("#abcdef");
+  expect(m.get("c")).toBe(defaultCharacterColor(2)); // position among ALL characters, not among the weekly ones
+});

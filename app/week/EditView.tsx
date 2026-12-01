@@ -11,7 +11,7 @@ import { CHARACTER_COLOR_NAMES } from "../../lib/ui/character-color-names";
 import { deleteEntry, editEntry, moveInList, type Baseline, type Draft } from "../../lib/ui/draft";
 import { moveWithinGroup, newCharProblem, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
 import { canPickBoss, weeklyBossCount, type PickCtx } from "../../lib/ui/week-draft";
-import { colorsByPosition } from "../../lib/ui/summary-chart";
+import { allCharacterColors } from "../../lib/ui/summary-chart";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { EDITOR_GAP, EDITOR_WIDTH, placeEditor, type Place } from "../../lib/ui/editor-place";
 import type { RegistrationData } from "../register/types";
@@ -238,7 +238,9 @@ function removeChar(d: Draft, id: string): Draft {
 export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg: RegistrationData; base: Baseline; draft: Draft; setDraft: SetDraft; catalog: CatalogRow[]; icons: Record<string, string>; failed: Record<string, string> }) {
   const iconMap = useMemo(() => new Map(Object.entries(icons)), [icons]);
   const owners = ownersOf(reg, draft);
-  const colors = colorsByPosition(owners.filter((o) => !o.hidden)); // same fallback palette as the home cards
+  // Same table as the home: saved order decides the fallback pastel (a color picked in the draft wins), new ones come last.
+  const byId = new Map(owners.map((o) => [o.id, o]));
+  const colors = allCharacterColors([...reg.characters.flatMap((g) => byId.get(g.character.id) ?? []), ...owners.filter((o) => o.isNew)]);
   const [open, setOpen] = useState<string | null>(null);
   const [picker, setPicker] = useState<{ owner: string; swap: string | null } | null>(null);
   const [pop, setPop] = useState<string | null>(null);

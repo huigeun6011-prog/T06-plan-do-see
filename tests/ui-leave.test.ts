@@ -8,3 +8,11 @@ it("leave decisions", () => {
   expect(leaveAfter("apply", false)).toBe("stay");
   expect(leaveAfter("stay")).toBe("stay");
 });
+
+import { nextFocusIndex } from "../lib/ui/leave";
+it("Tab cycles inside the dialog", () => {
+  expect(nextFocusIndex(2, 3, false)).toBe(0);
+  expect(nextFocusIndex(0, 3, true)).toBe(2);
+  expect(nextFocusIndex(-1, 3, false)).toBe(0);
+  expect(nextFocusIndex(-1, 3, true)).toBe(2);
+});

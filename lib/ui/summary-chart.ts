@@ -40,7 +40,10 @@ export function colorsByPosition(list: { id: string; color: string | null }[]): 
   return new Map(list.map((c, i) => [c.id, c.color ?? defaultCharacterColor(i)]));
 }
 
-// Home: the characters of the weekly summary, in card order.
+// Kept for the summary-only view.
 export const characterColors = (s: WeekSummary): Map<string, string> => colorsByPosition(s.weekly.characters.map((c) => ({ id: c.characterId, color: c.color })));
+
+// One table for home cards, summary and edit cards: every character in registration order, a saved color wins.
+export const allCharacterColors = (chars: readonly { id: string; color: string | null }[]): Map<string, string> => colorsByPosition([...chars]);
 
 export const rowColor = (colors: Map<string, string>, c: PeriodSummary["characters"][number]): string | undefined => colors.get(c.characterId);

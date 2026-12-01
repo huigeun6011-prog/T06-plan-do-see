@@ -3,12 +3,13 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CatalogRow } from "../../lib/catalog";
 import { applyChanges } from "../../lib/ui/apply-client";
-import { afterApply, changeCount, emptyDraft, normalizeDraft, toChanges, type Draft } from "../../lib/ui/draft";
-import { leaveAfter, shouldAskLeave, type LeaveChoice } from "../../lib/ui/leave";
+import { afterApply, changeCount, emptyDraft, normalizeDraft, toChanges, type Draft, type Keyed } from "../../lib/ui/draft";
+import { leaveAfter, nextFocusIndex, shouldAskLeave, type LeaveChoice } from "../../lib/ui/leave";
 import { describeFailure, type Failure } from "../../lib/ui/apply-result";
 import { koMessage } from "../../lib/ui/messages";
 import { applyDraftToWeek, baselineOf } from "../../lib/ui/week-draft";
 import type { RegistrationData } from "../register/types";
+import { allCharacterColors } from "../../lib/ui/summary-chart";
 import { draftProblem, entriesOf, ownersOf } from "../../lib/ui/edit-model";
 import { EditView } from "./EditView";
 import { useDraft } from "./useDraft";
@@ -23,6 +24,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
   const { draft, setDraft, restored, dismissRestored } = useDraft();
   const base = useMemo(() => baselineOf(week, reg), [week, reg]);
   const view = useMemo(() => applyDraftToWeek(week, draft), [week, draft]);
+  const colors = useMemo(() => allCharacterColors(reg.characters.map((g) => g.character)), [reg]);
   const count = changeCount(draft, base);
   const problem = draftProblem(draft, reg, catalog);
   const [busy, setBusy] = useState(false);
@@ -50,7 +52,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
 
   async function apply(): Promise<boolean> {
     const keyed = toChanges(draft, base);
-    if (!keyed.length || busy) return false;
+    if (!keyed.length || busy || problem) return false; // the same check as the bottom button
     setBusy(true);
     setToast(null);
     const r = await applyChanges(keyed.map((k) => k.change));
@@ -60,7 +62,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
       router.refresh();
       return false;
     }
-    const okKeys: string[] = [];
+    const done: Keyed[] = [];
     const ids: Record<string, string> = {};
     const fails: Record<string, string> = {};
     const list: Failure[] = [];
@@ -73,7 +75,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
       const k = keyed[res.index];
       if (!k) continue;
       if (res.ok) {
-        okKeys.push(k.key);
+        done.push(k);
         const c = k.change;
         if (res.id && "tempId" in c) ids[c.tempId] = res.id;
       } else {
@@ -85,7 +87,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
     setFailed(fails);
     keepFailures.current = true;
     setFailures(list);
-    setDraft((d) => afterApply(d, okKeys, ids));
+    setDraft((d) => afterApply(d, done, ids));
     const bad = Object.keys(fails).length;
     setToast(bad ? null : "반영했습니다");
     router.refresh();
@@ -94,11 +96,26 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
 
   // Leaving edit mode through the header switch with unapplied changes: ask first.
   const [asking, setAsking] = useState(false);
+  const modal = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  useEffect(() => { // the dialog: Escape = keep editing, Tab stays inside, focus goes back to the link that opened it
+    if (!asking) return;
+    const key = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); setAsking(false); }
+      else if (ev.key === "Tab") {
+        const btns = [...(modal.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
+        ev.preventDefault();
+        btns[nextFocusIndex(btns.indexOf(document.activeElement as HTMLButtonElement), btns.length, ev.shiftKey)]?.focus();
+      }
+    };
+    document.addEventListener("keydown", key, true);
+    return () => { document.removeEventListener("keydown", key, true); opener.current?.focus(); };
+  }, [asking]);
   useEffect(() => {
     if (!edit || !shouldAskLeave(count)) return;
     const click = (ev: MouseEvent) => {
-      const a = (ev.target as Element).closest?.('.pd-modesw a[href="/"]');
-      if (a) { ev.preventDefault(); ev.stopPropagation(); setAsking(true); }
+      const a = (ev.target as Element).closest?.<HTMLElement>('.pd-modesw a[href="/"]');
+      if (a) { ev.preventDefault(); ev.stopPropagation(); opener.current = a; setAsking(true); }
     };
     document.addEventListener("click", click, true);
     return () => document.removeEventListener("click", click, true);
@@ -122,17 +139,19 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
       {restored && count > 0 && (
         <p className="pd-banner" role="status">반영 안 된 변경 {count}개를 복원했습니다 <button type="button" className="pd-link2" onClick={dismissRestored}>확인</button></p>
       )}
-      {edit ? (
-        <EditView reg={reg} base={base} draft={draft} setDraft={setD} catalog={catalog} icons={icons} failed={failed} />
-      ) : (
-        <WeekView data={view} edits={{ base, setDraft: setD, failed }} />
-      )}
+      <div className="pd-busyw" inert={busy}>{/* nothing can be edited while a request is in flight */}
+        {edit ? (
+          <EditView reg={reg} base={base} draft={draft} setDraft={setD} catalog={catalog} icons={icons} failed={failed} />
+        ) : (
+          <WeekView data={view} edits={{ base, setDraft: setD, failed }} colors={colors} />
+        )}
+      </div>
       {asking && (
         <div className="pd-modalbg" onClick={() => setAsking(false)}>
-          <div className="pd-modal" role="dialog" aria-modal="true" aria-label="반영 안 된 변경" onClick={(e) => e.stopPropagation()}>
+          <div className="pd-modal" ref={modal} role="dialog" aria-modal="true" aria-label="반영 안 된 변경" onClick={(e) => e.stopPropagation()}>
             <p>반영 안 된 변경 {count}개</p>
             <button type="button" className="pd-primary" autoFocus onClick={() => choose("apply")}>반영하고 나가기</button>
-            <button type="button" onClick={() => choose("discard")}>버리고 나가기</button>
+            <button type="button" disabled={busy} onClick={() => choose("discard")}>버리고 나가기</button>
             <button type="button" onClick={() => choose("stay")}>계속 수정</button>
           </div>
         </div>

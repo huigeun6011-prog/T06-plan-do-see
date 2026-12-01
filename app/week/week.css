@@ -258,3 +258,5 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-pickboss { transition: opacity .2s var(--bar-ease); }
 .pd .pd-picker [data-sel="1"] .pd-pickboss:not([aria-pressed="true"]), .pd .pd-picker [data-sel="1"] .pd-pickboss:not([aria-pressed="true"]):disabled { opacity: var(--pick-dim); }
 @media (prefers-reduced-motion: reduce) { .pd-pickboss { transition: none; } }
+
+.pd-busyw { display: contents; }

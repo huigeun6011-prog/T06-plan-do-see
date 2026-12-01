@@ -3,7 +3,6 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { setTodo, type Baseline, type Draft } from "../../lib/ui/draft";
 import { cycleCount, unitsToSend } from "../../lib/ui/pizza";
-import { characterColors } from "../../lib/ui/summary-chart";
 import { formatMinutes, hasAnyTodos } from "../../lib/ui/week-ui";
 import { isLockedDone } from "../../lib/ui/week-draft";
 import { BossCell } from "../components/BossCell";
@@ -97,7 +96,7 @@ function CharacterCardView({ card, color, ctx }: { card: Card; color?: string; c
 }
 
 // `data` already has the draft applied (checks, counters, minutes, recomputed summary).
-export function WeekView({ data, edits }: { data: WeekData; edits: Edits }) {
+export function WeekView({ data, edits, colors }: { data: WeekData; edits: Edits; colors: Map<string, string> }) {
   if (!hasAnyTodos([data.weekly, data.monthly])) {
     return (
       <Section no="01" title="주간">
@@ -108,7 +107,6 @@ export function WeekView({ data, edits }: { data: WeekData; edits: Edits }) {
       </Section>
     );
   }
-  const colors = characterColors(data.summary);
   const ctx: Ctx = { ...edits, today: data.today, cut: new Set([...data.summary.weekly.cutEntryIds, ...data.summary.monthly.cutEntryIds]) };
   return (
     <>
