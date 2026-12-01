@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EntryFields } from "../lib/changes";
 import { emptyDraft, setTodo } from "../lib/ui/draft";
-import { applyDraftToWeek, baselineOf, bossLimitReached, totalMinutes, isLockedDone, validateFields } from "../lib/ui/week-draft";
+import { applyDraftToWeek, baselineOf, bossLimitReached, isLockedDone, validateFields } from "../lib/ui/week-draft";
 import type { WeekData } from "../db/week";
 import type { RegistrationData } from "../db/register";
 
@@ -81,12 +81,6 @@ describe("counter minutes are per unit", () => {
     expect(t.totalMinutes).toBe(180);
     expect(t.doneMinutes).toBe(60);
     expect(t.totalMinutes - t.doneMinutes).toBe(120);
-  });
-  it("editing the unit time changes the total as unit x n", () => {
-    const f = { minutes: 30, targetCount: 6 };
-    expect(totalMinutes(f)).toBe(180);
-    expect(totalMinutes({ ...f, minutes: 20 })).toBe(120);
-    expect(totalMinutes({ ...f, minutes: null })).toBeNull();
   });
 });
 

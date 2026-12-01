@@ -111,6 +111,8 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
   }
 
   const barOn = count > 0 || busy;
+  const lastCount = useRef(0); // keep the last number on screen while the bar fades out
+  if (count > 0) lastCount.current = count;
   const revert = () => { setDraft(emptyDraft()); setFailed({}); setToast(null); };
   const setD = (f: (d: Draft) => Draft) => setDraft(f);
 
@@ -143,7 +145,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
       )}
       {toast && <p className="pd-toast" role="status">{toast}</p>}
         <div className="pd-applybar" role="region" aria-label="변경 사항" data-on={barOn ? "1" : "0"} aria-hidden={!barOn} inert={!barOn}>
-          <span className="pd-applycount">변경 {count}개</span>
+          <span className="pd-applycount">변경 {count || lastCount.current}개</span>
           <span className="pd-applyhint">{problem ?? "이 브라우저에 임시 저장됨"}</span>
           <button type="button" className="pd-ab" aria-label="되돌리기" title="되돌리기" onClick={revert} disabled={busy}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5L4 8l3 3M4 8h8a4 4 0 010 8H9" /></svg>

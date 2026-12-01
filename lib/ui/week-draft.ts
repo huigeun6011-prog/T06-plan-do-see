@@ -58,9 +58,6 @@ export function applyDraftToWeek(data: WeekData, draft: Draft): WeekData {
   return { ...data, weekly, monthly, summary: buildWeekSummary(items) };
 }
 
-// Minutes are per unit; a counter (target n) takes unit x n in total, like the server (todo.expected_minutes).
-export const totalMinutes = (f: Pick<EntryFields, "minutes" | "targetCount">): number | null => (f.minutes === null ? null : f.minutes * f.targetCount);
-
 // Weekly bosses of one owner that still count toward the limit (a deleted draft frees its place at once).
 export function weeklyBossCount(fields: EntryFields[]): number {
   return fields.filter((f) => f.kind === "boss" && f.cycle === "weekly").length;

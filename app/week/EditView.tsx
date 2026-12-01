@@ -8,7 +8,7 @@ import { difficultyKey } from "../../lib/ui/boss-cell";
 import { CHARACTER_COLOR_NAMES } from "../../lib/ui/character-color-names";
 import { deleteEntry, editEntry, moveInList, type Baseline, type Draft } from "../../lib/ui/draft";
 import { newCharProblem, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
-import { canPickBoss, totalMinutes, weeklyBossCount, type PickCtx } from "../../lib/ui/week-draft";
+import { canPickBoss, weeklyBossCount, type PickCtx } from "../../lib/ui/week-draft";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { EDITOR_GAP, EDITOR_WIDTH, placeEditor, type Place } from "../../lib/ui/editor-place";
 import type { RegistrationData } from "../register/types";
@@ -281,8 +281,8 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     return (
       <div className="pd-wtile" key={e.id} data-deleted={e.deleted ? "1" : undefined} data-open={open === e.id ? "1" : undefined} data-eid={e.id}>
         <BossCell
-          title={f.title} label={[ownerName, f.title, totalMinutes(f) ? `${totalMinutes(f)}분` : "", f.partySize > 1 ? `${f.partySize}인` : "", e.deleted ? "삭제 예정" : "", err ?? ""].filter(Boolean).join(", ")}
-          kind={f.kind} monthly={monthly} done={false} minutes={totalMinutes(f)} times={counter ? f.targetCount : undefined}
+          title={f.title} label={[ownerName, f.title, f.minutes ? `${f.minutes}분` : "", f.partySize > 1 ? `${f.partySize}인` : "", e.deleted ? "삭제 예정" : "", err ?? ""].filter(Boolean).join(", ")}
+          kind={f.kind} monthly={monthly} done={false} minutes={f.minutes} times={counter ? f.targetCount : undefined}
           reward={f.kind === "boss" ? { meso: f.rewardMeso, gold: row?.gold ?? 0, silver: row?.silver ?? 0, bronze: row?.bronze ?? 0 } : null}
           imageUrl={f.kind === "boss" ? bossImageUrl(iconMap, f.title) : null} pizza={counter ? { target: f.targetCount, floor: 0, units: 0 } : undefined} memo={f.memo}
           mark={err ? "del" : mark} expanded={open === e.id} onClick={() => { if (picker) { setPicker(null); setOpen(e.id); } else setOpen(open === e.id ? null : e.id); }}
