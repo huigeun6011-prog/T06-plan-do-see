@@ -13,3 +13,6 @@ export function nextFocusIndex(current: number, count: number, backwards: boolea
   if (current < 0) return backwards ? count - 1 : 0;
   return (current + (backwards ? count - 1 : 1)) % count;
 }
+
+// The one rule for both apply buttons (bottom bar and leave dialog).
+export const canApply = (busy: boolean, count: number, problem: string | null): boolean => !busy && count > 0 && !problem;

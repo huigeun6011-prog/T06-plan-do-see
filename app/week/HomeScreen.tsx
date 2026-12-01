@@ -3,8 +3,8 @@ import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CatalogRow } from "../../lib/catalog";
 import { applyChanges } from "../../lib/ui/apply-client";
-import { afterApply, changeCount, emptyDraft, normalizeDraft, toChanges, type Draft, type Keyed } from "../../lib/ui/draft";
-import { leaveAfter, nextFocusIndex, shouldAskLeave, type LeaveChoice } from "../../lib/ui/leave";
+import { afterApply, changeCount, dropStaleTodos, emptyDraft, normalizeDraft, toChanges, type Draft, type Keyed } from "../../lib/ui/draft";
+import { canApply, leaveAfter, nextFocusIndex, shouldAskLeave, type LeaveChoice } from "../../lib/ui/leave";
 import { describeFailure, type Failure } from "../../lib/ui/apply-result";
 import { koMessage } from "../../lib/ui/messages";
 import { applyDraftToWeek, baselineOf } from "../../lib/ui/week-draft";
@@ -87,7 +87,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
     setFailed(fails);
     keepFailures.current = true;
     setFailures(list);
-    setDraft((d) => afterApply(d, done, ids));
+    setDraft((d) => afterApply(d, done, ids, base));
     const bad = Object.keys(fails).length;
     setToast(bad ? null : "반영했습니다");
     router.refresh();
@@ -121,6 +121,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
     return () => document.removeEventListener("click", click, true);
   }, [edit, count]);
   async function choose(c: LeaveChoice) {
+    if (c === "apply" && !canApply(busy, count, problem)) return; // the reason is shown in the dialog
     setAsking(false);
     const ok = c === "apply" ? await apply() : undefined;
     if (c === "discard") revert();
@@ -132,12 +133,21 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
   if (count > 0) lastCount.current = count;
   const revert = () => { setDraft(emptyDraft()); setFailed({}); setToast(null); };
   const setD = (f: (d: Draft) => Draft) => setDraft((d) => normalizeDraft(f(d), base));
-  useEffect(() => { if (restored) setDraft((d) => normalizeDraft(d, base)); }, [restored]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [staleNote, setStaleNote] = useState(0);
+  useEffect(() => { // a restored draft: earlier days' checks are dropped (and said so), the rest is normalized
+    if (!restored) return;
+    setStaleNote(dropStaleTodos(restored, base.today).dropped);
+    setDraft((d) => normalizeDraft(d, base));
+  }, [restored]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
-      {restored && count > 0 && (
-        <p className="pd-banner" role="status">반영 안 된 변경 {count}개를 복원했습니다 <button type="button" className="pd-link2" onClick={dismissRestored}>확인</button></p>
+      {((restored && count > 0) || staleNote > 0) && (
+        <p className="pd-banner" role="status">
+          {restored && count > 0 && <>반영 안 된 변경 {count}개를 복원했습니다. </>}
+          {staleNote > 0 && <>지난 날짜의 체크 {staleNote}개는 버렸습니다. </>}
+          <button type="button" className="pd-link2" onClick={() => { dismissRestored(); setStaleNote(0); }}>확인</button>
+        </p>
       )}
       <div className="pd-busyw" inert={busy}>{/* nothing can be edited while a request is in flight */}
         {edit ? (
@@ -150,7 +160,8 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
         <div className="pd-modalbg" onClick={() => setAsking(false)}>
           <div className="pd-modal" ref={modal} role="dialog" aria-modal="true" aria-label="반영 안 된 변경" onClick={(e) => e.stopPropagation()}>
             <p>반영 안 된 변경 {count}개</p>
-            <button type="button" className="pd-primary" autoFocus onClick={() => choose("apply")}>반영하고 나가기</button>
+            <button type="button" className="pd-primary" autoFocus disabled={!canApply(busy, count, problem)} onClick={() => choose("apply")}>반영하고 나가기</button>
+            {problem && <p className="pd-err" role="status">{problem}</p>}
             <button type="button" disabled={busy} onClick={() => choose("discard")}>버리고 나가기</button>
             <button type="button" onClick={() => choose("stay")}>계속 수정</button>
           </div>
@@ -170,7 +181,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
           <button type="button" className="pd-ab" aria-label="되돌리기" title="되돌리기" onClick={revert} disabled={busy}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5L4 8l3 3M4 8h8a4 4 0 010 8H9" /></svg>
           </button>
-          <button type="button" className="pd-ab pd-primary" aria-label={busy ? "반영 중" : "반영"} title={busy ? "반영 중" : "반영"} onClick={apply} disabled={busy || !!problem}>
+          <button type="button" className="pd-ab pd-primary" aria-label={busy ? "반영 중" : "반영"} title={busy ? "반영 중" : "반영"} onClick={apply} disabled={!canApply(busy, count, problem)}>
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" /></svg>
           </button>
         </div>
