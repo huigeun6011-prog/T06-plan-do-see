@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import { difficultyKey } from "../../lib/ui/boss-cell";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { wedgePoints, wedgeStates } from "../../lib/ui/pizza";
@@ -18,15 +19,35 @@ function Pizza({ letter, target, floor, units }: { letter: string; target: numbe
   );
 }
 
+// Memo marker: a real button beside the cell button (never inside it). Hover/focus shows the text; a tap toggles it, a tap elsewhere closes it.
+function MemoMark({ memo }: { memo: string }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    document.addEventListener("pointerdown", away);
+    return () => document.removeEventListener("pointerdown", away);
+  }, [open]);
+  return (
+    <span className="pd-memo" ref={box} data-open={open ? "1" : undefined}>
+      <button type="button" className="pd-memobtn" aria-label="메모" aria-expanded={open} onClick={(e) => { e.stopPropagation(); setOpen(!open); }}>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="8" cy="8" r="7" /><path d="M8 4.5v4.2M8 11.2v.1" /></svg>
+      </button>
+      <span className="pd-memotip" role="tooltip">{memo}</span>
+    </span>
+  );
+}
+
 // Boss or mission cell: no box. Framed image (letter placeholder without one), reward text under it, check badge when done.
-export function BossCell({ title, label, kind, monthly, done, count, times, minutes, reward, imageUrl, cut, busy, locked, mark, expanded, pressed, pizza, onClick }: {
+export function BossCell({ title, label, kind, monthly, done, count, times, minutes, reward, imageUrl, cut, busy, locked, mark, expanded, pressed, pizza, memo, onClick }: {
   title: string; label: string; kind: "boss" | "mission" | "other"; monthly: boolean; done: boolean; count?: string; times?: number; minutes?: number | null;
   reward: CellReward | null; imageUrl: string | null; cut?: boolean; busy?: boolean; locked?: boolean; mark?: CellMark;
-  expanded?: boolean; pressed?: boolean; pizza?: { target: number; floor: number; units: number }; onClick: () => void;
+  expanded?: boolean; pressed?: boolean; pizza?: { target: number; floor: number; units: number }; memo?: string; onClick: () => void;
 }) {
   const letter = [...title.trim()][0] ?? "";
   const crystal = monthly ? "crystal_4001929_monthly.png" : "crystal_4001928_weekly.png";
-  return (
+  const cell = (
     <button
       type="button" className="pd-cell" data-done={done} data-monthly={monthly ? "1" : undefined} data-cut={cut ? "1" : undefined} data-mark={mark}
       aria-pressed={pressed} aria-expanded={expanded} aria-disabled={locked || undefined} aria-label={label} title={label} disabled={busy} onClick={locked ? undefined : onClick}
@@ -53,4 +74,6 @@ export function BossCell({ title, label, kind, monthly, done, count, times, minu
       </span>
     </button>
   );
+  const note = memo?.trim() && !done ? memo : ""; // a done cell shows the check badge in the same corner
+  return note ? <span className="pd-cellwrap">{cell}<MemoMark memo={note} /></span> : cell;
 }

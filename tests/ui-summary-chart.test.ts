@@ -37,7 +37,7 @@ describe("cube sections", () => {
 
 it("character colors: own color else pastel by position", () => {
   const z = { gold: 0, silver: 0, bronze: 0 };
-  const t = { confirmedMeso: 0, earnedMeso: 0, confirmedCubes: z, earnedCubes: z, totalMinutes: 0, doneMinutes: 0, items: 0, doneItems: 0 };
+  const t = { confirmedMeso: 0, earnedMeso: 0, confirmedCubes: z, earnedCubes: z, totalMinutes: 0, doneMinutes: 0, items: 0, doneItems: 0, progress: 0 };
   const per = { period: "w" as const, characters: [
     { ...t, characterId: "a", name: "a", kind: "char" as const, color: null },
     { ...t, characterId: "b", name: "b", kind: "char" as const, color: "#123456" },
@@ -47,4 +47,20 @@ it("character colors: own color else pastel by position", () => {
   expect(m.get("a")).toBe("#b5e0c8");
   expect(m.get("b")).toBe("#123456");
   expect(m.get("c")).toBe("#bcd6f4");
+});
+
+import { defaultCharacterColor } from "../lib/ui/boss-cell";
+import { colorsByPosition } from "../lib/ui/summary-chart";
+it("colorsByPosition: own color wins, else the pastel of the position", () => {
+  const m = colorsByPosition([{ id: "a", color: null }, { id: "b", color: "#123456" }, { id: "c", color: null }]);
+  expect(m.get("a")).toBe(defaultCharacterColor(0));
+  expect(m.get("b")).toBe("#123456");
+  expect(m.get("c")).toBe(defaultCharacterColor(2));
+});
+
+import { allCharacterColors } from "../lib/ui/summary-chart";
+it("allCharacterColors counts every character, also one that has only monthly items", () => {
+  const m = allCharacterColors([{ id: "a", color: null }, { id: "monthlyOnly", color: "#abcdef" }, { id: "c", color: null }]);
+  expect(m.get("monthlyOnly")).toBe("#abcdef");
+  expect(m.get("c")).toBe(defaultCharacterColor(2)); // position among ALL characters, not among the weekly ones
 });

@@ -47,13 +47,13 @@ describe("week summary", () => {
     ]);
     expect(weekly.totals).toEqual({
       confirmedMeso: boss.meso, earnedMeso: boss.meso, confirmedCubes: boss.cubes, earnedCubes: boss.cubes,
-      totalMinutes: 190, doneMinutes: 70, items: 2, doneItems: 1,
+      totalMinutes: 190, doneMinutes: 70, items: 2, doneItems: 1, progress: expect.any(Number),
     });
     expect(monthly.characters.map(({ name }) => name)).toEqual(["A", "계정"]);
     expect(monthly.characters[1]).toMatchObject({ kind: "char", color: null, characterId: "2", items: 1, doneMinutes: 10 });
     expect(monthly.totals).toEqual({
       confirmedMeso: 77_500_000, earnedMeso: 0, confirmedCubes: monthlyBoss.cubes, earnedCubes: noCubes,
-      totalMinutes: 20, doneMinutes: 10, items: 2, doneItems: 1,
+      totalMinutes: 20, doneMinutes: 10, items: 2, doneItems: 1, progress: expect.any(Number),
     });
   });
 
@@ -86,7 +86,7 @@ describe("week summary", () => {
     }
     expect(at91.monthly.totals).toEqual({
       confirmedMeso: 0, earnedMeso: 0, confirmedCubes: noCubes, earnedCubes: noCubes,
-      totalMinutes: 25, doneMinutes: 25, items: 1, doneItems: 1,
+      totalMinutes: 25, doneMinutes: 25, items: 1, doneItems: 1, progress: 1,
     });
   });
 

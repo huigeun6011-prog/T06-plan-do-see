@@ -2,7 +2,8 @@ import type { EntryFields } from "../changes";
 import type { CatalogRow } from "../catalog";
 import { findCatalogRow } from "../catalog";
 import type { RegistrationData } from "../../db/register";
-import type { Draft } from "./draft";
+import { MAX_WEEKLY_BOSSES_PER_CHARACTER } from "../limits";
+import { moveInList, type Draft } from "./draft";
 import { bossLimitReached, entryFields, validateFields } from "./week-draft";
 
 // The edit screen's view of "registered data + draft". Pure, so it is testable without React.
@@ -47,7 +48,7 @@ export const liveFields = (entries: EEntry[]): EntryFields[] => entries.filter((
 export function ownerProblem(entries: EEntry[], catalog: CatalogRow[]): string | null {
   const live = entries.filter((e) => !e.deleted);
   const weeklyBosses = live.filter((e) => e.fields.kind === "boss" && e.fields.cycle === "weekly").length;
-  if (weeklyBosses > 12) return "주간 보스는 12개까지";
+  if (weeklyBosses > MAX_WEEKLY_BOSSES_PER_CHARACTER) return `주간 보스는 ${MAX_WEEKLY_BOSSES_PER_CHARACTER}개까지`;
   const seen = new Set<string>();
   for (const e of live) {
     const t = e.fields.title.trim();
@@ -71,3 +72,23 @@ export function draftProblem(d: Draft, reg: RegistrationData, catalog: CatalogRo
 }
 
 export { bossLimitReached };
+
+// Problem with a typed new-character name, or null. `active` = names of the characters that are not scheduled for deletion.
+export function newCharProblem(name: string, active: string[]): string | null {
+  const n = name.trim();
+  if (!n) return "직업명을 입력하세요";
+  if ([...n].length > 30) return "직업명은 30자 이하";
+  if (active.some((a) => a.trim() === n)) return "이미 있는 이름";
+  return null;
+}
+
+// Drag and drop inside one row: move `active` to where `over` is, among `group` only. Everything outside the group
+// (the other row, deleted cells) keeps its slot. Returns the SAME array when nothing changes.
+export function moveWithinGroup(all: string[], group: string[], active: string, over: string): string[] {
+  const from = group.indexOf(active), to = group.indexOf(over);
+  if (from < 0 || to < 0 || from === to) return all;
+  const next = moveInList(group, from, to);
+  const slots = new Set(group);
+  let k = 0;
+  return all.map((id) => (slots.has(id) ? next[k++] : id));
+}

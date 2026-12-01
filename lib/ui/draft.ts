@@ -10,6 +10,9 @@ export type Draft = {
   todos: Record<string, TodoDraft>;
   chars: { added: NewChar[]; rename: Record<string, string>; color: Record<string, string | null>; hidden: string[]; order: string[] | null };
   entries: { added: NewEntry[]; edit: Record<string, Partial<EntryFields>>; deleted: string[]; order: Record<string, string[]> };
+  // What each change was made against (set on the first change; older drafts have none and fall back to the current base):
+  editVer?: Record<string, string>; // entry root id -> the entry version it was edited against
+  todoDate?: Record<string, string>; // todo id -> the Seoul date its check was made on
 };
 
 export const DRAFT_KEY = "pd-draft-v1";
@@ -48,72 +51,139 @@ export function toChanges(draft: Draft, base: Baseline): Keyed[] {
     if (!same(ids, before)) push("chars.order", { op: "characters.order", ids });
   }
 
+  // Order matters on the server: deletes first (they free weekly boss slots), then edits, then adds, then orders.
   const gone = new Set(draft.entries.deleted);
   const baseEntry = new Map(base.entries.map((e) => [e.rootId, e]));
-  for (const e of draft.entries.added) {
-    if (hidden.has(e.ownerId)) continue;
-    push(`entry.add:${e.tempId}`, { op: "entry.add", tempId: e.tempId, characterId: e.ownerId, fields: e.fields });
-  }
+  for (const rootId of draft.entries.deleted) if (baseEntry.has(rootId)) push(`entry.delete:${rootId}`, { op: "entry.delete", rootId });
   for (const [rootId, patch] of Object.entries(draft.entries.edit)) {
     const b = baseEntry.get(rootId);
     if (!b || gone.has(rootId)) continue;
     const diff = Object.fromEntries(Object.entries(patch).filter(([k, v]) => !same(v, b.fields[k as keyof EntryFields])));
-    if (Object.keys(diff).length) push(`entry.edit:${rootId}`, { op: "entry.edit", rootId, expectedVersion: b.version, fields: diff });
+    if (Object.keys(diff).length) push(`entry.edit:${rootId}`, { op: "entry.edit", rootId, expectedVersion: draft.editVer?.[rootId] ?? b.version, fields: diff });
   }
-  for (const rootId of draft.entries.deleted) if (baseEntry.has(rootId)) push(`entry.delete:${rootId}`, { op: "entry.delete", rootId });
+  for (const e of draft.entries.added) {
+    if (hidden.has(e.ownerId)) continue;
+    push(`entry.add:${e.tempId}`, { op: "entry.add", tempId: e.tempId, characterId: e.ownerId, fields: e.fields });
+  }
   for (const [owner, ids] of Object.entries(draft.entries.order)) {
     if (hidden.has(owner)) continue;
     const final = ids.filter((id) => !gone.has(id));
-    const before = base.entries.filter((e) => e.ownerId === owner && !gone.has(e.rootId)).map((e) => e.rootId);
+    // The saved order, then what this batch appends (the server appends new entries): that is the default, nothing to send.
+    const before = [...base.entries.filter((e) => e.ownerId === owner && !gone.has(e.rootId)).map((e) => e.rootId), ...draft.entries.added.filter((e) => e.ownerId === owner).map((e) => e.tempId)];
     if (!same(final, before)) push(`entries.order:${owner}`, { op: "entries.order", characterId: owner, rootIds: final });
   }
 
   for (const [todoId, t] of Object.entries(draft.todos)) {
     const b = base.todos[todoId];
-    if (!b) continue;
-    if (t.done !== undefined && t.done !== b.is_done) push(`todo.done:${todoId}`, { op: "todo.done", todoId, done: t.done, runDate: base.today });
-    if (t.units !== undefined && t.units !== b.today_units) push(`todo.units:${todoId}`, { op: "todo.units", todoId, units: t.units, runDate: base.today });
-    if (t.minutes !== undefined && t.minutes !== b.minutes) push(`todo.minutes:${todoId}`, { op: "todo.minutes", todoId, runDate: base.today, minutes: t.minutes });
+    if (!b || isStaleTodo(draft, todoId, base.today)) continue;
+    const runDate = draft.todoDate?.[todoId] ?? base.today;
+    if (t.done !== undefined && t.done !== b.is_done) push(`todo.done:${todoId}`, { op: "todo.done", todoId, done: t.done, runDate });
+    if (t.units !== undefined && t.units !== b.today_units) push(`todo.units:${todoId}`, { op: "todo.units", todoId, units: t.units, runDate });
+    if (t.minutes !== undefined && t.minutes !== b.minutes) push(`todo.minutes:${todoId}`, { op: "todo.minutes", todoId, runDate, minutes: t.minutes });
   }
   return out;
 }
 
 export const changeCount = (draft: Draft, base: Baseline): number => toChanges(draft, base).length;
 
-// Remove what was applied (by key) and swap temp ids for real ones everywhere in what is left.
-export function afterApply(draft: Draft, okKeys: string[], ids: Record<string, string>): Draft {
+// A todo change made on an earlier Seoul day cannot be recorded today (00:00 KST lock): it is not counted and not sent.
+export const isStaleTodo = (draft: Draft, todoId: string, today: string): boolean => {
+  const day = draft.todoDate?.[todoId];
+  return day !== undefined && day !== today;
+};
+
+// The draft without its stale todo changes, and how many there were. Entry and character changes are kept.
+export function dropStaleTodos(draft: Draft, today: string): { draft: Draft; dropped: number } {
+  const stale = Object.keys(draft.todos).filter((id) => isStaleTodo(draft, id, today));
+  if (!stale.length) return { draft, dropped: 0 };
   const d: Draft = JSON.parse(JSON.stringify(draft));
-  const ok = new Set(okKeys);
-  d.chars.added = d.chars.added.filter((c) => !ok.has(`char.add:${c.tempId}`));
-  d.entries.added = d.entries.added.filter((e) => !ok.has(`entry.add:${e.tempId}`));
-  for (const k of ok) {
-    const i = k.indexOf(":");
-    const op = i < 0 ? k : k.slice(0, i);
-    const rest = i < 0 ? "" : k.slice(i + 1);
-    if (op === "char.rename") delete d.chars.rename[rest];
-    else if (op === "char.color") delete d.chars.color[rest];
-    else if (op === "char.hide") d.chars.hidden = d.chars.hidden.filter((x) => x !== rest);
-    else if (op === "chars.order") d.chars.order = null;
-    else if (op === "entry.edit") delete d.entries.edit[rest];
-    else if (op === "entry.delete") d.entries.deleted = d.entries.deleted.filter((x) => x !== rest);
-    else if (op === "entries.order") delete d.entries.order[rest];
-    else if (op.startsWith("todo.")) {
-      const t = d.todos[rest];
-      if (t) {
-        delete t[op.slice(5) as keyof TodoDraft];
-        if (!Object.keys(t).length) delete d.todos[rest];
+  for (const id of stale) { delete d.todos[id]; delete d.todoDate?.[id]; }
+  pruneStamps(d);
+  return { draft: d, dropped: stale.length };
+}
+
+// Drop the stamps of changes that are gone.
+function pruneStamps(d: Draft): void {
+  if (d.editVer) {
+    for (const id of Object.keys(d.editVer)) if (!d.entries.edit[id]) delete d.editVer[id];
+    if (!Object.keys(d.editVer).length) delete d.editVer;
+  }
+  if (d.todoDate) {
+    for (const id of Object.keys(d.todoDate)) if (!d.todos[id]) delete d.todoDate[id];
+    if (!Object.keys(d.todoDate).length) delete d.todoDate;
+  }
+}
+
+// Remove what the server accepted, but only where the draft STILL holds the value that was sent: anything edited while
+// the request was in flight stays as a pending change. Temp ids are swapped for real ones everywhere that is left.
+export function afterApply(draft: Draft, applied: Keyed[], ids: Record<string, string>, base?: Baseline): Draft {
+  const d: Draft = JSON.parse(JSON.stringify(draft));
+  const hidden = new Set(draft.chars.hidden);
+  const gone = new Set(draft.entries.deleted);
+  for (const { change: c } of applied) {
+    switch (c.op) {
+      case "character.add": {
+        const cur = d.chars.added.find((x) => x.tempId === c.tempId);
+        d.chars.added = d.chars.added.filter((x) => x.tempId !== c.tempId);
+        if (cur && cur.name !== c.name) d.chars.rename[c.tempId] = cur.name; // edited meanwhile: becomes a rename of the real one
+        if (cur && cur.color !== c.color) d.chars.color[c.tempId] = cur.color;
+        break;
+      }
+      case "character.rename": if (d.chars.rename[c.characterId] === c.name) delete d.chars.rename[c.characterId]; break;
+      case "character.color": if (same(d.chars.color[c.characterId], c.color) && c.characterId in d.chars.color) delete d.chars.color[c.characterId]; break;
+      case "character.hide": d.chars.hidden = d.chars.hidden.filter((x) => x !== c.characterId); break;
+      case "characters.order": if (d.chars.order && same(d.chars.order.filter((x) => !hidden.has(x)), c.ids)) d.chars.order = null; break;
+      case "entry.add": {
+        const cur = d.entries.added.find((x) => x.tempId === c.tempId);
+        d.entries.added = d.entries.added.filter((x) => x.tempId !== c.tempId);
+        if (cur && !same(cur.fields, c.fields)) d.entries.edit[c.tempId] = { ...cur.fields }; // edited meanwhile: an edit of the real entry
+        break;
+      }
+      case "entry.edit": {
+        const patch = d.entries.edit[c.rootId];
+        if (!patch) break;
+        for (const k of Object.keys(c.fields) as (keyof EntryFields)[]) if (same(patch[k], c.fields[k])) delete patch[k];
+        if (!Object.keys(patch).length) delete d.entries.edit[c.rootId];
+        break;
+      }
+      case "entry.delete": d.entries.deleted = d.entries.deleted.filter((x) => x !== c.rootId); break;
+      case "entries.order": {
+        const cur = d.entries.order[c.characterId];
+        if (cur && same(cur.filter((x) => !gone.has(x)), c.rootIds)) delete d.entries.order[c.characterId];
+        break;
+      }
+      case "todo.done": case "todo.units": case "todo.minutes": {
+        const t = d.todos[c.todoId];
+        if (!t) break;
+        const k = c.op.slice(5) as keyof TodoDraft;
+        const sent = c.op === "todo.done" ? c.done : c.op === "todo.units" ? c.units : c.minutes;
+        if (t[k] === sent) delete t[k];
+        if (!Object.keys(t).length) delete d.todos[c.todoId];
+        break;
       }
     }
   }
+  pruneStamps(d);
   let json = JSON.stringify(d);
   for (const [temp, real] of Object.entries(ids)) json = json.replaceAll(`"${temp}"`, `"${real}"`);
-  return JSON.parse(json);
+  const out: Draft = JSON.parse(json);
+  // An order that was not sent because it was the default (saved order, then the new entries) must not stay behind.
+  if (base) {
+    for (const [owner, order] of Object.entries(out.entries.order)) {
+      const saved = base.entries.filter((e) => e.ownerId === owner).map((e) => e.rootId);
+      const okAdds = applied.flatMap(({ change: c }) => (c.op === "entry.add" && (ids[c.characterId] ?? c.characterId) === owner ? [ids[c.tempId] ?? c.tempId] : []));
+      const pending = out.entries.added.filter((e) => e.ownerId === owner).map((e) => e.tempId);
+      if (same(order, [...saved, ...okAdds, ...pending])) delete out.entries.order[owner];
+    }
+  }
+  return out;
 }
 
 // A value equal to the baseline removes its key, so the draft stays minimal.
 export function setTodo(draft: Draft, base: Baseline, todoId: string, patch: TodoDraft): Draft {
   const b = base.todos[todoId];
-  const t: TodoDraft = { ...draft.todos[todoId], ...patch };
+  const stale = isStaleTodo(draft, todoId, base.today); // an earlier day's check is replaced by today's click
+  const t: TodoDraft = { ...(stale ? {} : draft.todos[todoId]), ...patch };
   if (b) {
     if (t.done === b.is_done) delete t.done;
     if (t.units === b.today_units) delete t.units;
@@ -122,7 +192,63 @@ export function setTodo(draft: Draft, base: Baseline, todoId: string, patch: Tod
   const todos = { ...draft.todos };
   if (Object.keys(t).length) todos[todoId] = t;
   else delete todos[todoId];
+  if (stale && draft.todoDate) {
+    const { [todoId]: _old, ...rest } = draft.todoDate;
+    void _old;
+    return { ...draft, todos, todoDate: rest };
+  }
   return { ...draft, todos };
+}
+
+// The draft without any trace of no-ops: a value equal to what is saved, an order equal to the saved order, and
+// references to things that no longer exist (an added then deleted entry or character) are removed.
+export function normalizeDraft(draft: Draft, base: Baseline): Draft {
+  const d: Draft = JSON.parse(JSON.stringify(dropStaleTodos(draft, base.today).draft));
+  const baseChar = new Map(base.chars.map((c) => [c.id, c]));
+  const baseEntry = new Map(base.entries.map((e) => [e.rootId, e]));
+
+  for (const [id, t] of Object.entries(d.todos)) {
+    const b = base.todos[id];
+    if (b) {
+      if (t.done === b.is_done) delete t.done;
+      if (t.units === b.today_units) delete t.units;
+      if (t.minutes === b.minutes) delete t.minutes;
+    }
+    if (!Object.keys(t).length) delete d.todos[id];
+  }
+
+  for (const id of Object.keys(d.chars.rename)) if (!baseChar.has(id) || d.chars.rename[id] === baseChar.get(id)!.name) delete d.chars.rename[id];
+  for (const id of Object.keys(d.chars.color)) if (!baseChar.has(id) || d.chars.color[id] === baseChar.get(id)!.color) delete d.chars.color[id];
+  d.chars.hidden = d.chars.hidden.filter((id) => baseChar.has(id));
+  const knownChars = new Set([...baseChar.keys(), ...d.chars.added.map((c) => c.tempId)]);
+  if (d.chars.order) {
+    const ids = d.chars.order.filter((id) => knownChars.has(id));
+    d.chars.order = same(ids, base.chars.map((c) => c.id)) ? null : ids;
+  }
+
+  for (const [id, patch] of Object.entries(d.entries.edit)) {
+    const b = baseEntry.get(id);
+    if (!b) { delete d.entries.edit[id]; continue; }
+    for (const k of Object.keys(patch) as (keyof EntryFields)[]) if (same(patch[k], b.fields[k])) delete patch[k];
+    if (!Object.keys(patch).length) delete d.entries.edit[id];
+  }
+  d.entries.deleted = d.entries.deleted.filter((id) => baseEntry.has(id));
+  for (const [owner, order] of Object.entries(d.entries.order)) {
+    const known = new Set([...base.entries.filter((e) => e.ownerId === owner).map((e) => e.rootId), ...d.entries.added.filter((e) => e.ownerId === owner).map((e) => e.tempId)]);
+    const ids = order.filter((id) => known.has(id));
+    const saved = base.entries.filter((e) => e.ownerId === owner).map((e) => e.rootId);
+    const appended = [...saved, ...d.entries.added.filter((e) => e.ownerId === owner).map((e) => e.tempId)]; // the default: new ones at the end
+    if (!knownChars.has(owner) || same(ids, saved) || same(ids, appended)) delete d.entries.order[owner];
+    else d.entries.order[owner] = ids;
+  }
+  // Remember what the surviving changes were made against (first change wins).
+  for (const id of Object.keys(d.entries.edit)) {
+    const v = baseEntry.get(id)?.version;
+    if (v !== undefined) (d.editVer ??= {})[id] ??= v;
+  }
+  for (const id of Object.keys(d.todos)) (d.todoDate ??= {})[id] ??= base.today;
+  pruneStamps(d);
+  return d;
 }
 
 // A new entry is edited in place; a registered one through `edit`.
@@ -148,11 +274,39 @@ export function moveInList<T>(list: T[], from: number, to: number): T[] {
   return out;
 }
 
+const isObj = (x: unknown): x is Record<string, unknown> => typeof x === "object" && x !== null && !Array.isArray(x);
+const isStr = (x: unknown): x is string => typeof x === "string";
+const strArray = (x: unknown): x is string[] => Array.isArray(x) && x.every(isStr);
+const mapOf = (x: unknown, ok: (v: unknown) => boolean): boolean => isObj(x) && Object.values(x).every(ok);
+const strOrNull = (x: unknown) => x === null || isStr(x);
+const num = (x: unknown) => typeof x === "number" && Number.isFinite(x);
+
+const FIELD_CHECKS: Record<keyof EntryFields, (v: unknown) => boolean> = {
+  kind: (v) => v === "boss" || v === "mission", title: isStr, minutes: (v) => v === null || num(v), partySize: num, rewardMeso: num,
+  doping: isStr, memo: isStr, targetCount: num, cycle: (v) => v === "weekly" || v === "monthly",
+};
+const keysOk = (o: Record<string, unknown>) => Object.entries(o).every(([k, v]) => Object.hasOwn(FIELD_CHECKS, k) && FIELD_CHECKS[k as keyof EntryFields](v));
+const fieldsOk = (x: unknown) => isObj(x) && Object.keys(FIELD_CHECKS).every((k) => k in x) && keysOk(x);
+const patchOk = (x: unknown) => isObj(x) && keysOk(x);
+const todoOk = (x: unknown) => isObj(x) && (x.done === undefined || typeof x.done === "boolean") && (x.units === undefined || num(x.units)) && (x.minutes === undefined || x.minutes === null || num(x.minutes));
+
+// Strict shape check for a draft read back from storage: anything off and the whole draft is dropped.
+export function isDraft(x: unknown): x is Draft {
+  if (!isObj(x) || x.v !== 1 || !isObj(x.todos) || !isObj(x.chars) || !isObj(x.entries)) return false;
+  const { chars, entries } = x;
+  return mapOf(x.todos, todoOk)
+    && Array.isArray(chars.added) && chars.added.every((c) => isObj(c) && isStr(c.tempId) && isStr(c.name) && strOrNull(c.color))
+    && mapOf(chars.rename, isStr) && mapOf(chars.color, strOrNull) && strArray(chars.hidden) && (chars.order === null || strArray(chars.order))
+    && Array.isArray(entries.added) && entries.added.every((e) => isObj(e) && isStr(e.tempId) && isStr(e.ownerId) && fieldsOk(e.fields))
+    && mapOf(entries.edit, patchOk) && strArray(entries.deleted) && mapOf(entries.order, strArray)
+    && (x.editVer === undefined || mapOf(x.editVer, isStr)) && (x.todoDate === undefined || mapOf(x.todoDate, isStr));
+}
+
 export function parseDraft(text: string | null): Draft | null {
   if (!text) return null;
   try {
-    const d = JSON.parse(text);
-    return d && d.v === 1 && d.todos && d.chars && d.entries ? (d as Draft) : null;
+    const d: unknown = JSON.parse(text);
+    return isDraft(d) ? d : null;
   } catch {
     return null;
   }

@@ -3,7 +3,7 @@ import { entryKind, MAX_WEEKLY_BOSSES_PER_CHARACTER } from "../limits";
 import { buildWeekSummary, type WeekSummaryItem } from "../week-summary";
 import type { WeekData, WeekGroup, WeekPeriod, WeekTodo } from "../../db/week";
 import type { RegistrationData, RegistrationEntry } from "../../db/register";
-import type { Baseline, BaseEntry, Draft } from "./draft";
+import { isStaleTodo, type Baseline, type BaseEntry, type Draft } from "./draft";
 
 export const entryFields = (e: RegistrationEntry): EntryFields => ({
   kind: entryKind(e.tags), title: e.title, minutes: e.clear_minutes, partySize: e.party_size, rewardMeso: Number(e.reward_meso),
@@ -45,7 +45,7 @@ export function applyDraftToWeek(data: WeekData, draft: Draft): WeekData {
   const period = (p: WeekPeriod, key: "w" | "m"): WeekPeriod => ({
     ...p,
     groups: p.groups.map((g): WeekGroup => {
-      const map = (list: WeekTodo[]) => list.map((t) => withDraft(t, draft.todos[t.id], data.today));
+      const map = (list: WeekTodo[]) => list.map((t) => withDraft(t, isStaleTodo(draft, t.id, data.today) ? undefined : draft.todos[t.id], data.today));
       const next = { ...g, bosses: map(g.bosses), missions: map(g.missions), others: map(g.others) };
       for (const t of [...next.bosses, ...next.missions, ...next.others]) {
         items.push({ ...t, period: key, characterId: g.character?.id ?? null, characterName: g.character?.name ?? null, characterColor: g.character?.color ?? null });
@@ -72,4 +72,18 @@ export function validateFields(f: EntryFields, maxParty: number | null, timer = 
   if (maxParty !== null && f.partySize > maxParty) return `파티는 최대 ${maxParty}명`;
   if (f.targetCount < 1) return "횟수는 1 이상";
   return null;
+}
+
+export type PickCtx = {
+  weeklyCount: number; // live weekly bosses of the character
+  taken: ReadonlySet<string>; // boss names (without difficulty) the character already has, live entries only
+  replacing?: { boss: string; cycle: "weekly" | "monthly" } | null; // swap mode: the entry being replaced
+};
+
+// Can this catalog row be picked? A boss is cleared once a week: any registered boss is closed for all its difficulties
+// (except the one being swapped). Only weekly bosses count toward the limit; a swap keeps the slot of a weekly boss.
+export function canPickBoss(cand: { boss: string; cycle: "weekly" | "monthly" }, c: PickCtx): boolean {
+  if (c.taken.has(cand.boss) && cand.boss !== c.replacing?.boss) return false;
+  if (cand.cycle !== "weekly") return true;
+  return c.weeklyCount - (c.replacing?.cycle === "weekly" ? 1 : 0) < MAX_WEEKLY_BOSSES_PER_CHARACTER;
 }

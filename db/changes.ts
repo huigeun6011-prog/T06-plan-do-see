@@ -1,6 +1,7 @@
 import type { ApplyResult, Change, ChangeResult, EntryFields } from "../lib/changes";
 import { entryKind } from "../lib/limits";
 import { todaySeoul } from "../lib/time";
+import { koMessage } from "../lib/ui/messages";
 import { type EntryInput, validateDate, validateId, validateName, validateRunDate, validateUnitsToday, ValidationError } from "../lib/validate";
 import {
   createCharacter, getCharacter, hideCharacter, renameCharacter, setCharacterColor,
@@ -18,10 +19,10 @@ function inputFields(fields: EntryFields, characterId: string): EntryInput {
     throw new ValidationError("kind", "등록할 항목의 종류를 확인하세요.");
   }
   const boss = fields.kind === "boss";
-  if (fields.targetCount === undefined || typeof fields.memo !== "string" ||
-      (boss && (typeof fields.rewardMeso !== "number" || typeof fields.doping !== "string"))) {
-    throw new ValidationError("fields", "등록할 항목의 입력값을 확인하세요.");
-  }
+  if (fields.targetCount === undefined) throw new ValidationError("target_count", "목표 횟수를 입력하세요.");
+  if (typeof fields.memo !== "string") throw new ValidationError("memo", "메모는 글로 입력하세요.");
+  if (boss && typeof fields.rewardMeso !== "number") throw new ValidationError("reward_meso", "보상은 숫자로 입력하세요.");
+  if (boss && typeof fields.doping !== "string") throw new ValidationError("doping", "도핑은 글로 입력하세요.");
   return {
     character_id: characterId,
     title: fields.title,
@@ -134,8 +135,9 @@ export async function applyChanges(
         const expected = resolve(change.expectedVersion, "entry", true);
         const entry = await getActiveEntry(sql, root);
         if (!entry || entry.id !== expected) throw new ValidationError("entry", STALE_ENTRY_MESSAGE);
-        if (entry.character_id === null || !change.fields || typeof change.fields !== "object" || Array.isArray(change.fields)) {
-          throw new ValidationError("fields", "등록할 항목의 입력값을 확인하세요.");
+        if (entry.character_id === null) throw new ValidationError("character_id", "캐릭터를 선택하세요.");
+        if (!change.fields || typeof change.fields !== "object" || Array.isArray(change.fields)) {
+          throw new ValidationError("fields", "수정할 등록 정보를 확인하세요.");
         }
         const previous = savedFields(entry);
         const fields = { ...previous, ...change.fields };
@@ -152,7 +154,7 @@ export async function applyChanges(
       case "entry.delete":
         return { changed: await deleteEntry(sql, resolve(change.rootId, "entry"), now) };
       case "entries.order": {
-        const id = validateId(change.characterId, "character_id");
+        const id = resolve(change.characterId, "character");
         return { changed: await reorderOwnerEntries(sql, id, change.rootIds.map((root) => resolve(root, "entry"))) > 0 };
       }
       case "todo.done": {
@@ -185,7 +187,7 @@ export async function applyChanges(
       results.push(result.id === undefined ? { index, ok: true } : { index, ok: true, id: result.id });
     } catch (error) {
       const message = error instanceof ValidationError
-        ? /\p{Script=Hangul}/u.test(error.message) ? error.message : "입력값을 확인하세요."
+        ? koMessage(error.field, error.message, "입력값을 확인하세요.")
         : "변경을 반영하지 못했습니다. 다시 시도하세요.";
       results.push({ index, ok: false, message });
     }

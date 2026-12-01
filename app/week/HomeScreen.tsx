@@ -1,17 +1,22 @@
 "use client";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { CatalogRow } from "../../lib/catalog";
 import { applyChanges } from "../../lib/ui/apply-client";
-import { afterApply, changeCount, emptyDraft, toChanges, type Draft } from "../../lib/ui/draft";
+import { afterApply, changeCount, dropStaleTodos, emptyDraft, normalizeDraft, toChanges, type Draft, type Keyed } from "../../lib/ui/draft";
+import { canApply, leaveAfter, nextFocusIndex, shouldAskLeave, type LeaveChoice } from "../../lib/ui/leave";
+import { describeFailure, type Failure } from "../../lib/ui/apply-result";
 import { koMessage } from "../../lib/ui/messages";
 import { applyDraftToWeek, baselineOf } from "../../lib/ui/week-draft";
 import type { RegistrationData } from "../register/types";
-import { draftProblem } from "../../lib/ui/edit-model";
+import { allCharacterColors } from "../../lib/ui/summary-chart";
+import { draftProblem, entriesOf, ownersOf } from "../../lib/ui/edit-model";
 import { EditView } from "./EditView";
 import { useDraft } from "./useDraft";
 import { WeekView } from "./WeekView";
 import type { WeekData } from "./types";
+
+const TOAST_MS = 3000;
 
 // One screen, two modes. Nothing is sent until `반영`; every change waits in the draft.
 export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData; reg: RegistrationData; catalog: CatalogRow[]; icons: Record<string, string>; edit: boolean }) {
@@ -19,11 +24,24 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
   const { draft, setDraft, restored, dismissRestored } = useDraft();
   const base = useMemo(() => baselineOf(week, reg), [week, reg]);
   const view = useMemo(() => applyDraftToWeek(week, draft), [week, draft]);
+  const colors = useMemo(() => allCharacterColors(reg.characters.map((g) => g.character)), [reg]);
   const count = changeCount(draft, base);
   const problem = draftProblem(draft, reg, catalog);
   const [busy, setBusy] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const [failed, setFailed] = useState<Record<string, string>>({});
+  const [failures, setFailures] = useState<Failure[]>([]);
+  const keepFailures = useRef(false); // the draft change made by apply itself must not clear the failure list
+
+  useEffect(() => { // the success message goes away by itself
+    if (toast !== "반영했습니다") return;
+    const t = setTimeout(() => setToast(null), TOAST_MS);
+    return () => clearTimeout(t);
+  }, [toast]);
+  useEffect(() => { // any later edit clears the failure list
+    if (keepFailures.current) { keepFailures.current = false; return; }
+    setFailures([]);
+  }, [draft]);
 
   useEffect(() => {
     if (!count) return;
@@ -32,59 +50,141 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
     return () => window.removeEventListener("beforeunload", warn);
   }, [count]);
 
-  async function apply() {
+  async function apply(): Promise<boolean> {
     const keyed = toChanges(draft, base);
-    if (!keyed.length || busy) return;
+    if (!keyed.length || busy || problem) return false; // the same check as the bottom button
     setBusy(true);
     setToast(null);
     const r = await applyChanges(keyed.map((k) => k.change));
     setBusy(false);
     if (!r.ok) {
-      setToast(koMessage(undefined, r.message));
+      setFailures([{ key: "all", label: "", reason: koMessage(undefined, r.message) }]);
       router.refresh();
-      return;
+      return false;
     }
-    const okKeys: string[] = [];
+    const done: Keyed[] = [];
     const ids: Record<string, string> = {};
     const fails: Record<string, string> = {};
+    const list: Failure[] = [];
+    const owners = ownersOf(reg, draft);
+    const ctx = {
+      charName: (id: string) => owners.find((o) => o.id === id)?.name ?? "?",
+      entry: (id: string) => { for (const o of owners) { const e = entriesOf(reg, draft, o.id).find((x) => x.id === id); if (e) return { owner: o.name, fields: e.fields }; } return undefined; },
+    };
     for (const res of r.data.results) {
       const k = keyed[res.index];
       if (!k) continue;
       if (res.ok) {
-        okKeys.push(k.key);
+        done.push(k);
         const c = k.change;
         if (res.id && "tempId" in c) ids[c.tempId] = res.id;
-      } else fails[k.key.slice(k.key.indexOf(":") + 1)] = koMessage(undefined, res.message);
+      } else {
+        const f = describeFailure(k.key, k.change, res.message, ctx);
+        fails[k.key.slice(k.key.indexOf(":") + 1)] = f.reason;
+        list.push(f);
+      }
     }
     setFailed(fails);
-    setDraft((d) => afterApply(d, okKeys, ids));
+    keepFailures.current = true;
+    setFailures(list);
+    setDraft((d) => afterApply(d, done, ids, base));
     const bad = Object.keys(fails).length;
-    setToast(bad ? `${bad}개는 반영하지 못했습니다: ${Object.values(fails)[0]}` : "반영했습니다");
+    setToast(bad ? null : "반영했습니다");
     router.refresh();
+    return bad === 0;
   }
 
+  // Leaving edit mode through the header switch with unapplied changes: ask first.
+  const [asking, setAsking] = useState(false);
+  const modal = useRef<HTMLDivElement>(null);
+  const opener = useRef<HTMLElement | null>(null);
+  useEffect(() => { // the dialog: Escape = keep editing, Tab stays inside, focus goes back to the link that opened it
+    if (!asking) return;
+    const key = (ev: KeyboardEvent) => {
+      if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); setAsking(false); }
+      else if (ev.key === "Tab") {
+        const btns = [...(modal.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
+        ev.preventDefault();
+        btns[nextFocusIndex(btns.indexOf(document.activeElement as HTMLButtonElement), btns.length, ev.shiftKey)]?.focus();
+      }
+    };
+    document.addEventListener("keydown", key, true);
+    return () => { document.removeEventListener("keydown", key, true); opener.current?.focus(); };
+  }, [asking]);
+  useEffect(() => {
+    if (!edit || !shouldAskLeave(count)) return;
+    const click = (ev: MouseEvent) => {
+      const a = (ev.target as Element).closest?.<HTMLElement>('.pd-modesw a[href="/"]');
+      if (a) { ev.preventDefault(); ev.stopPropagation(); opener.current = a; setAsking(true); }
+    };
+    document.addEventListener("click", click, true);
+    return () => document.removeEventListener("click", click, true);
+  }, [edit, count]);
+  async function choose(c: LeaveChoice) {
+    if (c === "apply" && !canApply(busy, count, problem)) return; // the reason is shown in the dialog
+    setAsking(false);
+    const ok = c === "apply" ? await apply() : undefined;
+    if (c === "discard") revert();
+    if (leaveAfter(c, ok) === "leave") router.push("/");
+  }
+
+  const barOn = count > 0 || busy;
+  const lastCount = useRef(0); // keep the last number on screen while the bar fades out
+  if (count > 0) lastCount.current = count;
   const revert = () => { setDraft(emptyDraft()); setFailed({}); setToast(null); };
-  const setD = (f: (d: Draft) => Draft) => setDraft(f);
+  const setD = (f: (d: Draft) => Draft) => setDraft((d) => normalizeDraft(f(d), base));
+  const [staleNote, setStaleNote] = useState(0);
+  useEffect(() => { // a restored draft: earlier days' checks are dropped (and said so), the rest is normalized
+    if (!restored) return;
+    setStaleNote(dropStaleTodos(restored, base.today).dropped);
+    setDraft((d) => normalizeDraft(d, base));
+  }, [restored]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
-      {restored && count > 0 && (
-        <p className="pd-banner" role="status">반영 안 된 변경 {count}개를 복원했습니다 <button type="button" className="pd-link2" onClick={dismissRestored}>확인</button></p>
+      {((restored && count > 0) || staleNote > 0) && (
+        <p className="pd-banner" role="status">
+          {restored && count > 0 && <>반영 안 된 변경 {count}개를 복원했습니다. </>}
+          {staleNote > 0 && <>지난 날짜의 체크 {staleNote}개는 버렸습니다. </>}
+          <button type="button" className="pd-link2" onClick={() => { dismissRestored(); setStaleNote(0); }}>확인</button>
+        </p>
       )}
-      {edit ? (
-        <EditView reg={reg} base={base} draft={draft} setDraft={setD} catalog={catalog} icons={icons} failed={failed} />
-      ) : (
-        <WeekView data={view} edits={{ base, setDraft: setD, failed }} />
-      )}
-      {toast && <p className="pd-toast" role="status">{toast}</p>}
-      {(count > 0 || busy) && (
-        <div className="pd-applybar" role="region" aria-label="변경 사항">
-          <span className="pd-applycount">변경 {count}개</span>
-          <span className="pd-applyhint">{problem ?? "이 브라우저에 임시 저장됨"}</span>
-          <button type="button" className="pd-pill" onClick={revert} disabled={busy}>되돌리기</button>
-          <button type="button" className="pd-pill pd-primary" onClick={apply} disabled={busy || !!problem}>{busy ? "반영 중" : "반영"}</button>
+      <div className="pd-busyw" inert={busy}>{/* nothing can be edited while a request is in flight */}
+        {edit ? (
+          <EditView reg={reg} base={base} draft={draft} setDraft={setD} catalog={catalog} icons={icons} failed={failed} />
+        ) : (
+          <WeekView data={view} edits={{ base, setDraft: setD, failed }} colors={colors} />
+        )}
+      </div>
+      {asking && (
+        <div className="pd-modalbg" onClick={() => setAsking(false)}>
+          <div className="pd-modal" ref={modal} role="dialog" aria-modal="true" aria-label="반영 안 된 변경" onClick={(e) => e.stopPropagation()}>
+            <p>반영 안 된 변경 {count}개</p>
+            <button type="button" className="pd-primary" autoFocus disabled={!canApply(busy, count, problem)} onClick={() => choose("apply")}>반영하고 나가기</button>
+            {problem && <p className="pd-err" role="status">{problem}</p>}
+            <button type="button" disabled={busy} onClick={() => choose("discard")}>버리고 나가기</button>
+            <button type="button" onClick={() => choose("stay")}>계속 수정</button>
+          </div>
         </div>
       )}
+      {failures.length > 0 && (
+        <div className="pd-fail" role="alert">
+          <button type="button" className="pd-failx" aria-label="닫기" title="닫기" onClick={() => setFailures([])}>×</button>
+          <p>반영하지 못했습니다</p>
+          <ul>{failures.map((f) => <li key={f.key}>{f.label ? `${f.label}: ` : ""}{f.reason}</li>)}</ul>
+        </div>
+      )}
+      {toast && <p className="pd-toast" role="status">{toast}</p>}
+        <div className="pd-applybar" role="region" aria-label="변경 사항" data-on={barOn ? "1" : "0"} aria-hidden={!barOn} inert={!barOn}>
+          <span className="pd-applycount">변경 {count || lastCount.current}개</span>
+          <span className="pd-applyhint">{problem ?? "이 브라우저에 임시 저장됨"}</span>
+          <button type="button" className="pd-ab" aria-label="되돌리기" title="되돌리기" onClick={revert} disabled={busy}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5L4 8l3 3M4 8h8a4 4 0 010 8H9" /></svg>
+          </button>
+          <button type="button" className="pd-ab pd-primary" aria-label={busy ? "반영 중" : "반영"} title={busy ? "반영 중" : "반영"} onClick={apply} disabled={!canApply(busy, count, problem)}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" /></svg>
+          </button>
+        </div>
     </>
   );
 }

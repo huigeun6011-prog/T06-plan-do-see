@@ -1,5 +1,7 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { DndContext, DragOverlay, MouseSensor, TouchSensor, useSensor, useSensors } from "@dnd-kit/core";
+import { SortableContext, rectSortingStrategy, useSortable } from "@dnd-kit/sortable";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { catalogTitle, findCatalogRow, groupCatalog, rewardFor, type CatalogRow } from "../../lib/catalog";
 import type { EntryFields } from "../../lib/changes";
 import { CHARACTER_COLORS } from "../../lib/character-colors";
@@ -7,12 +9,50 @@ import { bossImageUrl } from "../../lib/boss-icons";
 import { difficultyKey } from "../../lib/ui/boss-cell";
 import { CHARACTER_COLOR_NAMES } from "../../lib/ui/character-color-names";
 import { deleteEntry, editEntry, moveInList, type Baseline, type Draft } from "../../lib/ui/draft";
-import { bossLimitReached, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
+import { moveWithinGroup, newCharProblem, entriesOf, entryOrder, liveFields, ownerProblem, ownersOf, type EEntry, type EOwner } from "../../lib/ui/edit-model";
+import { canPickBoss, weeklyBossCount, type PickCtx } from "../../lib/ui/week-draft";
+import { allCharacterColors } from "../../lib/ui/summary-chart";
 import { formatMesoOk } from "../../lib/ui/meso";
+import { EDITOR_GAP, EDITOR_WIDTH, placeEditor, type Place } from "../../lib/ui/editor-place";
 import type { RegistrationData } from "../register/types";
 import { BossCell } from "../components/BossCell";
 import { IconTile } from "../components/IconTile";
 
+
+const DRAG_DISTANCE = 6; // px of mouse movement before a press becomes a drag (below it, it is a click)
+const TOUCH_DELAY = 200; // ms of press before a touch drag starts, so scrolling still works
+const DRAG_MS = 200;
+const DRAG_EASE = "cubic-bezier(.22,.8,.3,1)"; // same curve as --bar-ease
+const reducedMotion = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function SortableTile({ id, attrs, children }: { id: string; attrs: Record<string, string | undefined>; children: ReactNode }) {
+  const s = useSortable({ id, transition: reducedMotion() ? null : { duration: DRAG_MS, easing: DRAG_EASE } });
+  const style: CSSProperties = { transform: s.transform ? `translate3d(${Math.round(s.transform.x)}px, ${Math.round(s.transform.y)}px, 0)` : undefined, transition: s.transition };
+  return <div ref={s.setNodeRef} className="pd-wtile" style={style} data-dragging={s.isDragging ? "1" : undefined} {...attrs} {...s.listeners}>{children}</div>;
+}
+
+// One row (bosses or missions) is its own drag context: a cell can only move inside its row of its character.
+function DragRow({ id, live, tile, body, tail, onMove }: {
+  id: string; live: EEntry[]; tile: (e: EEntry) => ReactNode; body: (e: EEntry) => ReactNode; tail: ReactNode; onMove: (active: string, over: string) => void;
+}) {
+  const sensors = useSensors(
+    useSensor(MouseSensor, { activationConstraint: { distance: DRAG_DISTANCE } }),
+    useSensor(TouchSensor, { activationConstraint: { delay: TOUCH_DELAY, tolerance: 5 } }),
+  );
+  const [active, setActive] = useState<string | null>(null);
+  const held = live.find((e) => e.id === active);
+  return (
+    <DndContext id={id} sensors={sensors} onDragStart={(ev) => setActive(String(ev.active.id))} onDragCancel={() => setActive(null)}
+      onDragEnd={(ev) => { setActive(null); if (ev.over && ev.over.id !== ev.active.id) onMove(String(ev.active.id), String(ev.over.id)); }}>
+      <SortableContext items={live.map((e) => e.id)} strategy={rectSortingStrategy}>
+        <div className="pd-wrow">{live.map(tile)}{tail}</div>
+      </SortableContext>
+      <DragOverlay dropAnimation={reducedMotion() ? null : { duration: DRAG_MS, easing: DRAG_EASE }}>
+        {held ? <div className="pd-wtile pd-lift" aria-hidden="true">{body(held)}</div> : null}
+      </DragOverlay>
+    </DndContext>
+  );
+}
 
 type SetDraft = (f: (d: Draft) => Draft) => void;
 const tempId = () => `tmp-${Math.random().toString(36).slice(2, 9)}`;
@@ -29,92 +69,133 @@ function Ib({ icon, label, onClick, disabled, danger }: { icon: keyof typeof PAT
   );
 }
 
-function Stepper({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (n: number) => void }) {
+function Stepper({ label, value, min, max, onChange, disabled }: { label: string; value: number; min: number; max: number; onChange: (n: number) => void; disabled?: boolean }) {
   return (
     <span className="pd-stepper" role="group" aria-label={label}>
-      <button type="button" aria-label={`${label} 줄이기`} disabled={value <= min} onClick={() => onChange(value - 1)}>−</button>
-      <input aria-label={label} inputMode="numeric" value={value} onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, "")); onChange(Math.min(max, Math.max(min, n || min))); }} />
-      <button type="button" aria-label={`${label} 늘리기`} disabled={value >= max} onClick={() => onChange(value + 1)}>+</button>
+      <button type="button" aria-label={`${label} 줄이기`} disabled={disabled || value <= min} onClick={() => onChange(value - 1)}>−</button>
+      <input aria-label={label} inputMode="numeric" disabled={disabled} value={value} onChange={(e) => { const n = Number(e.target.value.replace(/\D/g, "")); onChange(Math.min(max, Math.max(min, n || min))); }} />
+      <button type="button" aria-label={`${label} 늘리기`} disabled={disabled || value >= max} onClick={() => onChange(value + 1)}>+</button>
     </span>
   );
 }
 
-function Editor({ e, max, price, move, onChange, onToggleDelete, onSwap, onClose }: {
-  e: EEntry; max: number | null; price: number | null; move: [() => void, () => void, boolean, boolean];
+type Placed = Place & { top?: number; bottom?: number };
+type EditorProps = Omit<Parameters<typeof Editor>[0], "place" | "panelRef">;
+
+// The editor floats below the selected cell's row (above it when there is no room), overlaying the page: the card never grows.
+function FloatingEditor(p: EditorProps) {
+  const panelRef = useRef<HTMLDivElement>(null);
+  const [place, setPlace] = useState<Placed | null>(null);
+  const measure = () => {
+    const el = panelRef.current;
+    const root = el?.offsetParent as HTMLElement | null;
+    const cellEl = root?.querySelector<HTMLElement>('.pd-wtile[data-open="1"]');
+    if (!el || !root || !cellEl) return;
+    const c = cellEl.getBoundingClientRect(), r = c, o = root.getBoundingClientRect();
+    const q = placeEditor({ cell: c, panelH: el.offsetHeight, vw: document.documentElement.clientWidth, vh: window.innerHeight });
+    const next: Placed = { ...q, left: q.left - o.left, ...(q.flip ? { bottom: o.bottom - r.top + EDITOR_GAP } : { top: r.bottom + EDITOR_GAP - o.top }) };
+    setPlace((cur) => (cur && cur.left === next.left && cur.width === next.width && cur.flip === next.flip && cur.tailX === next.tailX && cur.top === next.top && cur.bottom === next.bottom ? cur : next));
+  };
+  useLayoutEffect(measure);
+  useEffect(() => {
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, { passive: true });
+    return () => { window.removeEventListener("resize", measure); window.removeEventListener("scroll", measure); };
+  }, []);
+  return <Editor {...p} place={place} panelRef={panelRef} />;
+}
+
+function Editor({ e, max, price, imageUrl, move, onChange, onToggleDelete, onSwap, onClose, place, panelRef }: {
+  e: EEntry; max: number | null; price: number | null; imageUrl: string | null; move: [() => void, () => void, boolean, boolean];
   onChange: (p: Partial<EntryFields>) => void; onToggleDelete: () => void; onSwap: () => void; onClose: () => void;
+  place: Placed | null; panelRef: React.RefObject<HTMLDivElement | null>;
 }) {
   const f = e.fields;
   const isBoss = f.kind === "boss";
   const timer = f.minutes !== null;
+  const lastMin = useRef(10); // restored when the clock is switched back on
+  if (f.minutes !== null) lastMin.current = f.minutes;
+  const letter = [...f.title.trim()][0] ?? "";
+  const style = place ? ({ width: place.width, left: place.left, top: place.top, bottom: place.bottom, "--tail": `${place.tailX}px` } as CSSProperties) : ({ width: EDITOR_WIDTH, visibility: "hidden" } as CSSProperties);
   return (
-    <div className="pd-editor" role="group" aria-label={`${f.title} 수정`}>
-      {!isBoss && (
-        <label className="pd-fld">이름<input value={f.title} maxLength={100} onChange={(ev) => onChange({ title: ev.target.value })} aria-invalid={!f.title.trim()} /></label>
-      )}
-      {isBoss && (
-        <label className="pd-fld">파티<Stepper label="파티" value={f.partySize} min={1} max={max ?? 99} onChange={(n) => onChange({ partySize: n, ...(price !== null ? { rewardMeso: rewardFor(price, n) } : {}) })} /></label>
-      )}
-      <div className="pd-fld">시간
-        <span className="pd-seg3" role="group" aria-label="시간">
-          <button type="button" aria-pressed={timer} onClick={() => onChange({ minutes: f.minutes ?? 10 })}>시간 있음</button>
-          <button type="button" aria-pressed={!timer} onClick={() => onChange({ minutes: null })}>시간 없음</button>
-        </span>
-        {timer && <Stepper label="분" value={f.minutes ?? 1} min={1} max={10000} onChange={(n) => onChange({ minutes: n })} />}
+    <div className="pd-editor" ref={panelRef} role="group" aria-label={`${f.title} 수정`} data-flip={place?.flip ? "1" : undefined} style={style}>
+      <div className="pd-ehead">
+        {isBoss ? (
+          <button type="button" className="pd-swapimg" aria-label="다른 보스나 난이도로 바꾸기" title="다른 보스나 난이도로 바꾸기" onClick={onSwap}>
+            <span className="pd-ico" data-d={difficultyKey(f.title) ?? undefined}>{imageUrl ? <img src={imageUrl} alt="" width={50} height={50} /> : <span aria-hidden="true">{letter}</span>}</span>
+            <span className="pd-swapbadge" aria-hidden="true"><svg viewBox="0 0 20 20"><path d={PATHS.swap} /></svg></span>
+          </button>
+        ) : (
+          <span className="pd-swapimg"><span className="pd-ico" aria-hidden="true">{letter}</span></span>
+        )}
+        {isBoss ? <span className="pd-bossname" title={f.title}>{f.title}</span> : <input aria-label="이름" placeholder="이름" value={f.title} maxLength={100} onChange={(ev) => onChange({ title: ev.target.value })} aria-invalid={!f.title.trim()} />}
       </div>
+      {isBoss && <><span className="pd-lbl">파티</span><Stepper label="파티" value={f.partySize} min={1} max={max ?? 99} onChange={(n) => onChange({ partySize: n, ...(price !== null ? { rewardMeso: rewardFor(price, n) } : {}) })} /></>}
+      <span className="pd-lbl">시간</span>
+      <span className="pd-timerow">
+        <span className="pd-tstep" data-off={timer ? undefined : "1"}>
+          <Stepper label="분" value={f.minutes ?? lastMin.current} min={1} max={10000} disabled={!timer} onChange={(n) => onChange({ minutes: n })} />
+          <span className="pd-unit">분</span>
+        </span>
+        <button type="button" className="pd-clock" aria-pressed={timer} aria-label="시간 재기" title="시간 재기" onClick={() => onChange({ minutes: timer ? null : lastMin.current })}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="11" r="6.5" /><path d="M10 11V7.5M7.5 2.5h5" /></svg>
+        </button>
+      </span>
+      {isBoss && <><label className="pd-lbl" htmlFor="pd-e-doping">도핑</label><input id="pd-e-doping" value={f.doping} maxLength={100} onChange={(ev) => onChange({ doping: ev.target.value })} /></>}
       {!isBoss && (
         <>
-          <div className="pd-fld">주기
-            <span className="pd-seg3" role="group" aria-label="주기">
-              {(["weekly", "monthly"] as const).map((c) => <button type="button" key={c} aria-pressed={f.cycle === c} onClick={() => onChange({ cycle: c })}>{c === "weekly" ? "주간" : "월간"}</button>)}
-            </span>
-          </div>
-          <div className="pd-fld">횟수
-            <Stepper label="횟수" value={f.targetCount} min={1} max={1000} onChange={(n) => onChange({ targetCount: n })} />
-            {f.targetCount >= 2 && <span className="pd-boxprev" aria-hidden="true">{Array.from({ length: Math.min(f.targetCount, 12) }, (_, i) => <i key={i} />)}</span>}
-          </div>
+          <span className="pd-lbl">주기</span>
+          <span className="pd-seg3" role="group" aria-label="주기">
+            {(["weekly", "monthly"] as const).map((c) => <button type="button" key={c} data-c={c} aria-pressed={f.cycle === c} onClick={() => onChange({ cycle: c })}>{c === "weekly" ? "주간" : "월간"}</button>)}
+          </span>
+          <span className="pd-lbl">횟수</span><Stepper label="횟수" value={f.targetCount} min={1} max={1000} onChange={(n) => onChange({ targetCount: n })} />
         </>
       )}
-      {isBoss && <label className="pd-fld">도핑<input value={f.doping} maxLength={100} onChange={(ev) => onChange({ doping: ev.target.value })} /></label>}
-      <label className="pd-fld pd-wide">메모<input value={f.memo} maxLength={500} onChange={(ev) => onChange({ memo: ev.target.value })} /></label>
-      <div className="pd-editacts">
+      <label className="pd-lbl" htmlFor="pd-e-memo">메모</label><input id="pd-e-memo" value={f.memo} maxLength={500} onChange={(ev) => onChange({ memo: ev.target.value })} />
+      <span className="pd-editacts">
         <Ib icon="left" label="왼쪽으로" onClick={move[0]} disabled={move[2]} />
         <Ib icon="right" label="오른쪽으로" onClick={move[1]} disabled={move[3]} />
-        {isBoss && <Ib icon="swap" label="다른 보스나 난이도로 바꾸기" onClick={onSwap} />}
         <Ib icon={e.deleted ? "undo" : "trash"} label={e.deleted ? "삭제 취소" : "삭제"} danger={!e.deleted} onClick={onToggleDelete} />
-        <Ib icon="close" label="닫기" onClick={onClose} />
-      </div>
+        <button type="button" className="pd-okbtn" onClick={onClose}>확인</button>
+      </span>
     </div>
   );
 }
 
 // Boss picker: the boss images, then each difficulty as the framed image with its crystal price.
-function Picker({ catalog, icons, onPick, onClose }: { catalog: CatalogRow[]; icons: Map<string, string>; onPick: (r: CatalogRow) => void; onClose: () => void }) {
+function Picker({ catalog, icons, ctx, onPick }: { catalog: CatalogRow[]; icons: Map<string, string>; ctx: PickCtx; onPick: (r: CatalogRow) => void }) {
   const groups = useMemo(() => groupCatalog(catalog), [catalog]);
   const [boss, setBoss] = useState<string | null>(null);
   const picked = groups.find((g) => g.boss === boss);
+  const ok = (r: CatalogRow) => canPickBoss(r, ctx);
   return (
     <div className="pd-picker" role="group" aria-label="보스 고르기">
-      <div className="pd-pickgrid">
+      <div className="pd-wrow" data-sel={boss ? "1" : undefined}>
         {groups.map((g) => {
           const url = bossImageUrl(icons, g.boss);
+          const off = !g.rows.some(ok);
           return (
-            <button type="button" key={g.boss} className="pd-pickboss" aria-pressed={boss === g.boss} aria-label={g.boss} title={g.boss} onClick={() => setBoss(g.boss)}>
-              {url ? <img src={url} alt="" width={50} height={50} /> : <span aria-hidden="true">{g.boss[0]}</span>}
-            </button>
+            <div className="pd-wtile" key={g.boss}>
+              <button type="button" className="pd-pickboss" aria-pressed={boss === g.boss} aria-label={g.boss} title={g.boss} disabled={off} aria-disabled={off} onClick={() => setBoss(boss === g.boss ? null : g.boss)}>
+                {url ? <img src={url} alt="" width={50} height={50} /> : <span aria-hidden="true">{g.boss[0]}</span>}
+              </button>
+            </div>
           );
         })}
-        <Ib icon="close" label="닫기" onClick={onClose} />
       </div>
       {picked && (
-        <div className="pd-pickdiff">
+        <div className="pd-wrow">
           {picked.rows.map((r) => {
             const title = catalogTitle(r);
             const url = bossImageUrl(icons, r.boss);
+            const off = !ok(r);
             return (
-              <button type="button" key={title} className="pd-cell" aria-label={title} title={title} onClick={() => onPick(r)}>
+              <div className="pd-wtile" key={title}>
+              <button type="button" className="pd-cell" aria-label={title} title={title} disabled={off} aria-disabled={off} onClick={() => onPick(r)}>
                 <span className="pd-ico" data-d={difficultyKey(title) ?? undefined}>{url ? <img src={url} alt="" width={50} height={50} /> : <span aria-hidden="true">{r.boss[0]}</span>}</span>
                 <span className="pd-info" aria-hidden="true"><span className="pd-pr"><img src={`/maple/item-icons/crystal_4001928_weekly.png`} alt="" />{formatMesoOk(r.price)}</span></span>
               </button>
+              </div>
             );
           })}
         </div>
@@ -157,9 +238,27 @@ function removeChar(d: Draft, id: string): Draft {
 export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg: RegistrationData; base: Baseline; draft: Draft; setDraft: SetDraft; catalog: CatalogRow[]; icons: Record<string, string>; failed: Record<string, string> }) {
   const iconMap = useMemo(() => new Map(Object.entries(icons)), [icons]);
   const owners = ownersOf(reg, draft);
+  // Same table as the home: saved order decides the fallback pastel (a color picked in the draft wins), new ones come last.
+  const byId = new Map(owners.map((o) => [o.id, o]));
+  const colors = allCharacterColors([...reg.characters.flatMap((g) => byId.get(g.character.id) ?? []), ...owners.filter((o) => o.isNew)]);
   const [open, setOpen] = useState<string | null>(null);
   const [picker, setPicker] = useState<{ owner: string; swap: string | null } | null>(null);
   const [pop, setPop] = useState<string | null>(null);
+
+  const editing = open !== null || picker !== null;
+  const closeAll = () => { setPicker(null); setOpen(null); };
+  // The dimming layer swallows the click; if a registered cell lies under it, switch to that cell in one click.
+  const scrimClick = (ev: React.MouseEvent) => {
+    const cell = document.elementsFromPoint(ev.clientX, ev.clientY).find((el) => el instanceof HTMLElement && el.dataset.eid) as HTMLElement | undefined;
+    const id = cell?.dataset.eid;
+    if (id && (id !== open || picker)) { setPicker(null); setOpen(id); } else closeAll();
+  };
+  useEffect(() => {
+    if (!editing) return;
+    const esc = (ev: KeyboardEvent) => { if (ev.key === "Escape") { if (picker) setPicker(null); else setOpen(null); } };
+    document.addEventListener("keydown", esc);
+    return () => document.removeEventListener("keydown", esc);
+  }, [editing, picker]);
 
   const setName = (id: string, name: string) => setDraft((d) => {
     const n = d.chars.added.find((c) => c.tempId === id);
@@ -174,7 +273,15 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     return { ...d, chars: { ...d.chars, order: moveInList(ids, ids.indexOf(id), to) } };
   });
   const hideChar = (o: EOwner, on: boolean) => setDraft((d) => (o.isNew ? removeChar(d, o.id) : { ...d, chars: { ...d.chars, hidden: on ? [...d.chars.hidden, o.id] : d.chars.hidden.filter((x) => x !== o.id) } }));
-  const addChar = () => setDraft((d) => ({ ...d, chars: { ...d.chars, added: [...d.chars.added, { tempId: tempId(), name: `새 캐릭터 ${d.chars.added.length + 1}`, color: null }] } }));
+  const [newName, setNewName] = useState("");
+  const [newErr, setNewErr] = useState<string | null>(null);
+  const addChar = () => {
+    const name = newName.trim();
+    const p = newCharProblem(name, owners.filter((o) => !o.hidden).map((o) => o.name));
+    if (p) { setNewErr(p); return; }
+    setDraft((d) => ({ ...d, chars: { ...d.chars, added: [...d.chars.added, { tempId: tempId(), name, color: null }] } }));
+    setNewName(""); setNewErr(null);
+  };
 
   const addEntry = (ownerId: string, fields: EntryFields) => {
     const id = tempId();
@@ -205,7 +312,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     });
   }
 
-  function cell(e: EEntry, ownerName: string) {
+  function cellBody(e: EEntry, ownerName: string) {
     const f = e.fields;
     const row = f.kind === "boss" ? findCatalogRow(catalog, f.title) : undefined;
     const monthly = f.cycle === "monthly";
@@ -213,15 +320,34 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     const mark = e.deleted ? "del" : e.isNew ? "new" : e.edited ? "edit" : undefined;
     const err = failed[e.id];
     return (
-      <div className="pd-wtile" key={e.id} data-deleted={e.deleted ? "1" : undefined}>
+      <>
         <BossCell
           title={f.title} label={[ownerName, f.title, f.minutes ? `${f.minutes}분` : "", f.partySize > 1 ? `${f.partySize}인` : "", e.deleted ? "삭제 예정" : "", err ?? ""].filter(Boolean).join(", ")}
           kind={f.kind} monthly={monthly} done={false} minutes={f.minutes} times={counter ? f.targetCount : undefined}
           reward={f.kind === "boss" ? { meso: f.rewardMeso, gold: row?.gold ?? 0, silver: row?.silver ?? 0, bronze: row?.bronze ?? 0 } : null}
-          imageUrl={f.kind === "boss" ? bossImageUrl(iconMap, f.title) : null} pizza={counter ? { target: f.targetCount, floor: 0, units: 0 } : undefined}
-          mark={err ? "del" : mark} expanded={open === e.id} onClick={() => setOpen(open === e.id ? null : e.id)}
+          imageUrl={f.kind === "boss" ? bossImageUrl(iconMap, f.title) : null} pizza={counter ? { target: f.targetCount, floor: 0, units: 0 } : undefined} memo={f.memo}
+          mark={err ? "del" : mark} expanded={open === e.id} onClick={() => { if (picker) { setPicker(null); setOpen(e.id); } else setOpen(open === e.id ? null : e.id); }}
         />
         {e.deleted && <span className="pd-del">삭제 예정</span>}
+      </>
+    );
+  }
+  const cellAttrs = (e: EEntry) => ({ "data-deleted": e.deleted ? "1" : undefined, "data-open": open === e.id ? "1" : undefined, "data-eid": e.id });
+
+  // A row: live cells are draggable; deleted ones and the + cell stay at the end.
+  function row(o: EOwner, list: EEntry[], kind: "boss" | "mission", add: ReactNode) {
+    const live = list.filter((e) => !e.deleted);
+    const onMove = (active: string, over: string) => setDraft((d) => {
+      const group = entriesOf(reg, d, o.id).filter((e) => e.fields.kind === kind && !e.deleted).map((e) => e.id);
+      const all = entryOrder(reg, d, o.id);
+      const next = moveWithinGroup(all, group, active, over);
+      return next === all ? d : { ...d, entries: { ...d.entries, order: { ...d.entries.order, [o.id]: next } } };
+    });
+    const tail = <>{list.filter((e) => e.deleted).map((e) => <div className="pd-wtile" key={e.id} {...cellAttrs(e)}>{cellBody(e, o.name)}</div>)}{add}</>;
+    return (
+      <div className="pd-wrowbox">
+        <DragRow id={`${o.id}-${kind}`} live={live} onMove={onMove} tail={tail} body={(e) => cellBody(e, o.name)}
+          tile={(e) => <SortableTile key={e.id} id={e.id} attrs={cellAttrs(e)}>{cellBody(e, o.name)}</SortableTile>} />
       </div>
     );
   }
@@ -230,11 +356,21 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
     const entries = entriesOf(reg, draft, o.id);
     const bosses = entries.filter((e) => e.fields.kind === "boss");
     const missions = entries.filter((e) => e.fields.kind === "mission");
-    const limit = bossLimitReached(liveFields(entries));
+    const weeklyCount = weeklyBossCount(liveFields(entries));
+    const bossOf = (e: EEntry) => (e.fields.kind === "boss" ? findCatalogRow(catalog, e.fields.title) : undefined);
+    const pickCtx = (list: EEntry[], swapId: string | null): PickCtx => {
+      const own = swapId ? list.find((e) => e.id === swapId) : undefined;
+      const ownRow = own && bossOf(own);
+      return {
+        weeklyCount,
+        taken: new Set(list.filter((e) => !e.deleted).flatMap((e) => bossOf(e)?.boss ?? [])),
+        replacing: ownRow ? { boss: ownRow.boss, cycle: own.fields.cycle } : null,
+      };
+    };
     const problem = ownerProblem(entries, catalog);
     const openEntry = entries.find((e) => e.id === open);
     return (
-      <article className="pd-char" data-hidden={o.hidden ? "1" : undefined} data-new={o.isNew ? "1" : undefined} key={o.id} aria-label={o.name} style={o.color ? ({ "--cc": o.color } as CSSProperties) : undefined}>
+      <article className="pd-char" data-hidden={o.hidden ? "1" : undefined} data-new={o.isNew ? "1" : undefined} data-failed={failed[o.id] ? "1" : undefined} key={o.id} aria-label={o.name} style={colors.get(o.id) ? ({ "--cc": colors.get(o.id) } as CSSProperties) : undefined}>
         <div className="pd-portrait">
           <IconTile label={o.name || "?"} size={72} />
           <span className="pd-nameline">
@@ -254,18 +390,12 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
         <div className="pd-right">
           {!o.hidden && (
             <>
-              <div className="pd-wrowbox"><div className="pd-wrow">
-                {bosses.map((e) => cell(e, o.name))}
-                <button type="button" className="pd-addcell" aria-label="보스 추가" title={limit ? "주간 보스는 12개까지" : "보스 추가"} disabled={limit} onClick={() => setPicker({ owner: o.id, swap: null })}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>
-              </div></div>
-              <div className="pd-wrowbox"><div className="pd-wrow">
-                {missions.map((e) => cell(e, o.name))}
-                <button type="button" className="pd-addcell" aria-label="미션 추가" title="미션 추가" onClick={() => addEntry(o.id, missionFields(missions.length + 1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>
-              </div></div>
-              {picker?.owner === o.id && <Picker catalog={catalog} icons={iconMap} onPick={pick} onClose={() => setPicker(null)} />}
-              {openEntry && (
-                <Editor
-                  e={openEntry} max={openEntry.fields.kind === "boss" ? findCatalogRow(catalog, openEntry.fields.title)?.maxParty ?? null : null}
+              {row(o, bosses, "boss", <button type="button" className="pd-addcell" aria-label="보스 추가" title="보스 추가" onClick={() => setPicker({ owner: o.id, swap: null })}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>)}
+              {picker?.owner === o.id && <Picker catalog={catalog} icons={iconMap} ctx={pickCtx(entries, picker.swap)} onPick={pick} />}
+              {row(o, missions, "mission", <button type="button" className="pd-addcell" aria-label="미션 추가" title="미션 추가" onClick={() => addEntry(o.id, missionFields(missions.length + 1))}><svg viewBox="0 0 20 20" aria-hidden="true"><path d={PATHS.plus} /></svg></button>)}
+              {openEntry && !picker && (
+                <FloatingEditor
+                  e={openEntry} imageUrl={openEntry.fields.kind === "boss" ? bossImageUrl(iconMap, openEntry.fields.title) : null} max={openEntry.fields.kind === "boss" ? findCatalogRow(catalog, openEntry.fields.title)?.maxParty ?? null : null}
                   price={openEntry.fields.kind === "boss" ? findCatalogRow(catalog, openEntry.fields.title)?.price ?? null : null}
                   move={[() => moveEntry(o.id, openEntry.id, -1), () => moveEntry(o.id, openEntry.id, 1), entries[0]?.id === openEntry.id, entries.at(-1)?.id === openEntry.id]}
                   onChange={(p) => setDraft((d) => editEntry(d, openEntry.id, p))}
@@ -283,8 +413,13 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed }: { reg
 
   return (
     <>
+      {editing && <div className="pd-scrim" onClick={scrimClick} aria-hidden="true" />}
       {owners.map(card)}
-      <div className="pd-addchar"><button type="button" className="pd-pill" onClick={addChar}>캐릭터 추가</button></div>
+      <form className="pd-newchar" onSubmit={(e) => { e.preventDefault(); addChar(); }}>
+        <input aria-label="직업명" placeholder="직업명" maxLength={30} value={newName} aria-invalid={newErr ? true : undefined} onChange={(e) => { setNewName(e.target.value); setNewErr(null); }} />
+        <button type="submit" className="pd-primary">캐릭터 추가</button>
+        {newErr && <span className="pd-err" role="status">{newErr}</span>}
+      </form>
     </>
   );
 }

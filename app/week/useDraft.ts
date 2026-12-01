@@ -10,7 +10,11 @@ export function useDraft() {
 
   useEffect(() => {
     let found: Draft | null = null;
-    try { found = parseDraft(localStorage.getItem(DRAFT_KEY)); } catch {}
+    try {
+      const text = localStorage.getItem(DRAFT_KEY);
+      found = parseDraft(text);
+      if (text && !found) localStorage.removeItem(DRAFT_KEY); // malformed or from an unknown version: start clean
+    } catch {}
     if (found) { setDraftState(found); setRestored(found); }
     ready.current = true;
   }, []);

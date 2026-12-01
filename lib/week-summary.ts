@@ -14,6 +14,7 @@ type PeriodTotals = {
   doneMinutes: number;
   items: number;
   doneItems: number;
+  progress: number; // finished items plus the finished share of unfinished counters (drives the rings)
 };
 
 export type CharacterPeriod = PeriodTotals & {
@@ -61,7 +62,7 @@ export function bossRewards(
 function emptyTotals(): PeriodTotals {
   return {
     confirmedMeso: 0, earnedMeso: 0, confirmedCubes: emptyCubes(), earnedCubes: emptyCubes(),
-    totalMinutes: 0, doneMinutes: 0, items: 0, doneItems: 0,
+    totalMinutes: 0, doneMinutes: 0, items: 0, doneItems: 0, progress: 0,
   };
 }
 
@@ -79,6 +80,7 @@ function addItem(total: PeriodTotals, item: WeekSummaryItem, isCut: boolean): vo
     : Math.min(item.done_n, item.target_count) * (minutes / item.target_count);
   total.items++;
   if (item.is_done) total.doneItems++;
+  total.progress += item.is_done ? 1 : Math.min(item.done_n, item.target_count) / item.target_count;
   if (isCut) return;
   total.confirmedMeso += item.meso;
   addCubes(total.confirmedCubes, item.cubes);

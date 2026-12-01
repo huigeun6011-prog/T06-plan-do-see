@@ -21,7 +21,7 @@ function CubeCounts({ cubes }: { cubes: Cubes }) {
 }
 
 function RingTile({ s, selected, grown, onSelect }: { s: PeriodSummary; selected: boolean; grown: boolean; onSelect: () => void }) {
-  const p = pct(s.totals.doneItems, s.totals.items);
+  const p = pct(s.totals.progress, s.totals.items);
   const left = minutes(remainingMinutes(s.totals));
   const name = s.period === "w" ? "주간" : "월간";
   return (
@@ -153,7 +153,7 @@ export function SummaryPanel({ summary, colors }: { summary: WeekSummary; colors
       <button type="button" className="pd-stick" data-on={stuck ? "1" : "0"} tabIndex={stuck ? 0 : -1} aria-hidden={!stuck}
         aria-label="요약 보기, 맨 위로" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
         {([summary.weekly, summary.monthly]).map((p) => {
-          const v = pct(p.totals.doneItems, p.totals.items);
+          const v = pct(p.totals.progress, p.totals.items);
           return (
             <span className="pd-sb" data-k={p.period} key={p.period}>
               <span className="pd-st"><i style={{ width: `${v * 100}%`, minWidth: v > 0 ? 10 : 0 }} /></span>

@@ -3,7 +3,6 @@ import Link from "next/link";
 import type { CSSProperties } from "react";
 import { setTodo, type Baseline, type Draft } from "../../lib/ui/draft";
 import { cycleCount, unitsToSend } from "../../lib/ui/pizza";
-import { characterColors } from "../../lib/ui/summary-chart";
 import { formatMinutes, hasAnyTodos } from "../../lib/ui/week-ui";
 import { isLockedDone } from "../../lib/ui/week-draft";
 import { BossCell } from "../components/BossCell";
@@ -24,8 +23,9 @@ function WeekTile({ todo, monthly, owner, ctx }: { todo: WeekTodo; monthly: bool
   const done = todo.is_done;
   const locked = !counter && isLockedDone(todo);
   const state = counter ? `${count}/${target}` : done ? "완료" : "";
+  const unit = counter && todo.expected_minutes ? Math.round(todo.expected_minutes / target) : todo.expected_minutes; // the cell shows the time of ONE unit
   const party = todo.party_size && todo.party_size > 1 ? todo.party_size : 0;
-  const label = [owner, todo.title, todo.expected_minutes ? `${todo.expected_minutes}분` : "", party ? `${party}인` : "", state, locked ? "이전 날 기록" : ""].filter(Boolean).join(", ");
+  const label = [owner, todo.title, unit ? `${unit}분` : "", party ? `${party}인` : "", state, locked ? "이전 날 기록" : ""].filter(Boolean).join(", ");
   const click = () =>
     ctx.setDraft((d) => setTodo(d, ctx.base, todo.id, counter ? { units: unitsToSend(floor, cycleCount(floor, count, target)) } : { done: !done }));
   const err = ctx.failed[todo.id];
@@ -34,9 +34,9 @@ function WeekTile({ todo, monthly, owner, ctx }: { todo: WeekTodo; monthly: bool
     <div className="pd-wtile">
       <BossCell
         title={todo.title} label={err ? `${label}. ${err}` : label} kind={todo.kind === "boss" ? "boss" : todo.kind === "mission" ? "mission" : "other"} monthly={monthly}
-        minutes={todo.expected_minutes} done={done} count={counter ? `${count}/${target}` : undefined}
+        minutes={unit} done={done} count={counter ? `${count}/${target}` : undefined}
         reward={todo.kind === "boss" ? { meso: todo.meso, ...todo.cubes } : null} imageUrl={todo.bossImageUrl} cut={!!todo.entry_id && ctx.cut.has(todo.entry_id)}
-        pizza={counter ? { target, floor, units: todo.today_units } : undefined} locked={locked}
+        pizza={counter ? { target, floor, units: todo.today_units } : undefined} memo={todo.memo} locked={locked}
         pressed={counter ? undefined : done} mark={err ? "del" : undefined} onClick={click}
       />
     </div>
@@ -96,7 +96,7 @@ function CharacterCardView({ card, color, ctx }: { card: Card; color?: string; c
 }
 
 // `data` already has the draft applied (checks, counters, minutes, recomputed summary).
-export function WeekView({ data, edits }: { data: WeekData; edits: Edits }) {
+export function WeekView({ data, edits, colors }: { data: WeekData; edits: Edits; colors: Map<string, string> }) {
   if (!hasAnyTodos([data.weekly, data.monthly])) {
     return (
       <Section no="01" title="주간">
@@ -107,7 +107,6 @@ export function WeekView({ data, edits }: { data: WeekData; edits: Edits }) {
       </Section>
     );
   }
-  const colors = characterColors(data.summary);
   const ctx: Ctx = { ...edits, today: data.today, cut: new Set([...data.summary.weekly.cutEntryIds, ...data.summary.monthly.cutEntryIds]) };
   return (
     <>
