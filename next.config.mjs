@@ -3,6 +3,10 @@
 // The pages read these files at runtime; tell the build to ship them with the serverless functions.
 export default {
   agentRules: false,
+  async headers() {
+    // Every response, including /export and the Server Action endpoint, tells crawlers not to index it.
+    return [{ source: "/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] }];
+  },
   devIndicators: false,
   outputFileTracingIncludes: {
     "/": ["./data/boss-catalog.csv", "./public/maple/boss-icons/index.csv"],
