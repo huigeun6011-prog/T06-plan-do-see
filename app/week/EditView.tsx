@@ -51,10 +51,9 @@ function FloatingEditor(p: EditorProps) {
     const el = panelRef.current;
     const root = el?.offsetParent as HTMLElement | null;
     const cellEl = root?.querySelector<HTMLElement>('.pd-wtile[data-open="1"]');
-    const rowEl = cellEl?.closest<HTMLElement>(".pd-wrowbox");
-    if (!el || !root || !cellEl || !rowEl) return;
-    const c = cellEl.getBoundingClientRect(), r = rowEl.getBoundingClientRect(), o = root.getBoundingClientRect();
-    const q = placeEditor({ cell: c, row: r, panelH: el.offsetHeight, vw: document.documentElement.clientWidth, vh: window.innerHeight });
+    if (!el || !root || !cellEl) return;
+    const c = cellEl.getBoundingClientRect(), r = c, o = root.getBoundingClientRect();
+    const q = placeEditor({ cell: c, panelH: el.offsetHeight, vw: document.documentElement.clientWidth, vh: window.innerHeight });
     const next: Placed = { ...q, left: q.left - o.left, ...(q.flip ? { bottom: o.bottom - r.top + EDITOR_GAP } : { top: r.bottom + EDITOR_GAP - o.top }) };
     setPlace((cur) => (cur && cur.left === next.left && cur.width === next.width && cur.flip === next.flip && cur.tailX === next.tailX && cur.top === next.top && cur.bottom === next.bottom ? cur : next));
   };
@@ -79,31 +78,31 @@ function Editor({ e, max, price, imageUrl, move, onChange, onToggleDelete, onSwa
   const style = place ? ({ width: place.width, left: place.left, top: place.top, bottom: place.bottom, "--tail": `${place.tailX}px` } as CSSProperties) : ({ width: EDITOR_WIDTH, visibility: "hidden" } as CSSProperties);
   return (
     <div className="pd-editor" ref={panelRef} role="group" aria-label={`${f.title} 수정`} data-flip={place?.flip ? "1" : undefined} style={style}>
-      {isBoss ? (
-        <button type="button" className="pd-swapimg" aria-label="다른 보스나 난이도로 바꾸기" title="다른 보스나 난이도로 바꾸기" onClick={onSwap}>
-          <span className="pd-ico" data-d={difficultyKey(f.title) ?? undefined}>{imageUrl ? <img src={imageUrl} alt="" width={50} height={50} /> : <span aria-hidden="true">{letter}</span>}</span>
-          <span className="pd-swapbadge" aria-hidden="true"><svg viewBox="0 0 20 20"><path d={PATHS.swap} /></svg></span>
-        </button>
-      ) : (
-        <span className="pd-swapimg"><span className="pd-ico" aria-hidden="true">{letter}</span></span>
-      )}
-      {!isBoss && <input className="pd-grow" aria-label="이름" placeholder="이름" value={f.title} maxLength={100} onChange={(ev) => onChange({ title: ev.target.value })} aria-invalid={!f.title.trim()} />}
-      {isBoss && <span className="pd-grow pd-bossname" title={f.title}>{f.title}</span>}
-      {isBoss && <span className="pd-fld">파티<Stepper label="파티" value={f.partySize} min={1} max={max ?? 99} onChange={(n) => onChange({ partySize: n, ...(price !== null ? { rewardMeso: rewardFor(price, n) } : {}) })} /></span>}
-      <span className="pd-fld">
-        <label className="pd-chkl"><input type="checkbox" checked={timer} onChange={(ev) => onChange({ minutes: ev.target.checked ? 10 : null })} />시간 재기</label>
-        {timer && <Stepper label="분" value={f.minutes ?? 1} min={1} max={10000} onChange={(n) => onChange({ minutes: n })} />}
-      </span>
+      <div className="pd-ehead">
+        {isBoss ? (
+          <button type="button" className="pd-swapimg" aria-label="다른 보스나 난이도로 바꾸기" title="다른 보스나 난이도로 바꾸기" onClick={onSwap}>
+            <span className="pd-ico" data-d={difficultyKey(f.title) ?? undefined}>{imageUrl ? <img src={imageUrl} alt="" width={50} height={50} /> : <span aria-hidden="true">{letter}</span>}</span>
+            <span className="pd-swapbadge" aria-hidden="true"><svg viewBox="0 0 20 20"><path d={PATHS.swap} /></svg></span>
+          </button>
+        ) : (
+          <span className="pd-swapimg"><span className="pd-ico" aria-hidden="true">{letter}</span></span>
+        )}
+        {isBoss ? <span className="pd-bossname" title={f.title}>{f.title}</span> : <input aria-label="이름" placeholder="이름" value={f.title} maxLength={100} onChange={(ev) => onChange({ title: ev.target.value })} aria-invalid={!f.title.trim()} />}
+      </div>
+      {isBoss && <><span className="pd-lbl">파티</span><Stepper label="파티" value={f.partySize} min={1} max={max ?? 99} onChange={(n) => onChange({ partySize: n, ...(price !== null ? { rewardMeso: rewardFor(price, n) } : {}) })} /></>}
+      <label className="pd-lbl pd-chkl"><input type="checkbox" checked={timer} onChange={(ev) => onChange({ minutes: ev.target.checked ? 10 : null })} />시간 재기</label>
+      <span className="pd-ctl">{timer && <Stepper label="분" value={f.minutes ?? 1} min={1} max={10000} onChange={(n) => onChange({ minutes: n })} />}</span>
+      {isBoss && <><label className="pd-lbl" htmlFor="pd-e-doping">도핑</label><input id="pd-e-doping" value={f.doping} maxLength={100} onChange={(ev) => onChange({ doping: ev.target.value })} /></>}
       {!isBoss && (
         <>
+          <span className="pd-lbl">주기</span>
           <span className="pd-seg3" role="group" aria-label="주기">
             {(["weekly", "monthly"] as const).map((c) => <button type="button" key={c} data-c={c} aria-pressed={f.cycle === c} onClick={() => onChange({ cycle: c })}>{c === "weekly" ? "주간" : "월간"}</button>)}
           </span>
-          <span className="pd-fld">횟수<Stepper label="횟수" value={f.targetCount} min={1} max={1000} onChange={(n) => onChange({ targetCount: n })} /></span>
+          <span className="pd-lbl">횟수</span><Stepper label="횟수" value={f.targetCount} min={1} max={1000} onChange={(n) => onChange({ targetCount: n })} />
         </>
       )}
-      {isBoss && <input className="pd-sm" aria-label="도핑" placeholder="도핑" value={f.doping} maxLength={100} onChange={(ev) => onChange({ doping: ev.target.value })} />}
-      <input className="pd-sm" aria-label="메모" placeholder="메모" value={f.memo} maxLength={500} onChange={(ev) => onChange({ memo: ev.target.value })} />
+      <label className="pd-lbl" htmlFor="pd-e-memo">메모</label><input id="pd-e-memo" value={f.memo} maxLength={500} onChange={(ev) => onChange({ memo: ev.target.value })} />
       <span className="pd-editacts">
         <Ib icon="left" label="왼쪽으로" onClick={move[0]} disabled={move[2]} />
         <Ib icon="right" label="오른쪽으로" onClick={move[1]} disabled={move[3]} />

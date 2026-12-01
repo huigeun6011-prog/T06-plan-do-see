@@ -116,7 +116,7 @@
 /* ===== draft: apply bar, notice, toast, marks ===== */
 .pd-banner { margin: 0; padding: 10px 14px; border-radius: var(--r-sm); background: var(--tile); border: 1px dashed var(--line); font-size: .85rem; color: var(--dim); }
 .pd-toast { position: fixed; left: 50%; bottom: 76px; transform: translateX(-50%); z-index: 21; margin: 0; padding: 10px 16px; border-radius: var(--r-sm); background: var(--fg); color: var(--bg); font-size: .85rem; max-width: calc(100vw - 32px); }
-.pd-applybar { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 20; width: min(968px, calc(100vw - 24px)); display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.18); }
+.pd-applybar { position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%); z-index: 20; width: max-content; max-width: calc(100vw - 24px); display: flex; align-items: center; gap: 12px; padding: 8px 12px 8px 18px; border-radius: var(--r-pill); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.18); }
 .pd-applycount { font-weight: 800; }
 .pd-applyhint { flex: 1; min-width: 0; color: var(--dim); font-size: .8rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pd .pd-primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
@@ -155,29 +155,31 @@
 .pd-addcell svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .pd-addcell:hover { color: var(--fg); }
 .pd-addchar { display: flex; justify-content: center; }
-.pd-editor { position: absolute; z-index: 19; box-sizing: border-box; display: flex; flex-wrap: nowrap; gap: 8px; align-items: center; padding: 10px 12px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.18); }
+.pd-editor { position: absolute; z-index: 19; box-sizing: border-box; display: grid; grid-template-columns: auto 1fr; gap: 8px 12px; align-items: center; padding: 12px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.18); }
 .pd-editor::before { content: ""; position: absolute; left: var(--tail, 24px); top: -6px; width: 10px; height: 10px; margin-left: -5px; transform: rotate(45deg); background: var(--card); border-left: 1px solid var(--line); border-top: 1px solid var(--line); }
 .pd-editor[data-flip="1"]::before { top: auto; bottom: -6px; transform: rotate(225deg); }
-.pd-editor input[type="text"], .pd-editor input:not([type]) { min-height: 36px; padding: 0 8px; }
-.pd-editor .pd-grow { flex: 1 1 0; min-width: 60px; }
+.pd-editor input:not([type="checkbox"]) { min-height: 36px; padding: 0 8px; }
+.pd-ehead { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; }
+.pd-ehead input { flex: 1; }
 .pd-bossname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; font-size: .9rem; }
-.pd-editor .pd-sm { flex: 0 1 84px; width: 84px; }
-.pd-fld { display: inline-flex; align-items: center; gap: 6px; font-size: .8rem; color: var(--dim); white-space: nowrap; flex: none; }
-.pd-chkl { display: inline-flex; align-items: center; gap: 4px; color: var(--fg); cursor: pointer; }
+.pd-lbl { font-size: .8rem; color: var(--dim); white-space: nowrap; }
+.pd-ctl { display: inline-flex; min-height: 36px; align-items: center; }
+.pd-chkl { display: inline-flex; align-items: center; gap: 6px; color: var(--fg); cursor: pointer; }
 .pd-editor input[type="checkbox"] { width: 18px; min-height: 18px; height: 18px; padding: 0; accent-color: var(--done); }
-.pd-stepper { display: inline-flex; align-items: center; gap: 2px; flex: none; }
+.pd-stepper { display: inline-flex; align-items: center; gap: 2px; justify-self: start; }
 .pd-stepper button { width: 28px; height: 36px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--tile); font-size: 1rem; }
-.pd-editor .pd-stepper input { width: 40px; padding: 0; text-align: center; }
-.pd-seg3 { display: inline-flex; flex: none; padding: 2px; gap: 2px; border-radius: var(--r-sm); background: var(--tile); border: 1px solid var(--line); }
+.pd-editor .pd-stepper input { width: 44px; padding: 0; text-align: center; }
+.pd-seg3 { display: inline-flex; justify-self: start; padding: 2px; gap: 2px; border-radius: var(--r-sm); background: var(--tile); border: 1px solid var(--line); }
 .pd-seg3 button { min-height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid transparent; color: var(--dim); font-size: .85rem; font-weight: 400; }
-.pd-seg3 button[aria-pressed="true"] { color: var(--fg); background: color-mix(in srgb, var(--done) 18%, transparent); border-color: var(--done); }
-.pd-seg3 button[aria-pressed="true"][data-c="monthly"] { background: color-mix(in srgb, var(--doneM) 20%, transparent); border-color: var(--doneM); }
-.pd-editacts { display: inline-flex; flex: none; gap: 4px; align-items: center; }
-.pd-editor .pd-ib { width: 32px; height: 36px; }
-.pd-okbtn { min-height: 36px; padding: 0 12px; border-radius: var(--r-sm); border: 1px solid var(--fg); background: var(--fg); color: var(--bg); font-size: .85rem; }
+.pd .pd-seg3 button[aria-pressed="true"] { color: var(--fg); background: color-mix(in srgb, var(--done) 18%, transparent); border-color: var(--done); }
+.pd .pd-seg3 button[aria-pressed="true"][data-c="monthly"] { background: color-mix(in srgb, var(--doneM) 20%, transparent); border-color: var(--doneM); }
+.pd-editacts { grid-column: 1 / -1; display: flex; gap: 4px; align-items: center; margin-top: 4px; }
+.pd-editor .pd-ib { width: 36px; height: 36px; }
+.pd .pd-okbtn { margin-left: auto; min-height: 36px; padding: 0 16px; border-radius: var(--r-sm); border: 1px solid var(--fg); background: var(--fg); color: var(--bg); font-size: .85rem; }
 .pd-okbtn:active { filter: brightness(.92); }
 .pd-swapimg { position: relative; flex: none; width: 56px; height: 56px; padding: 0; border: 0; background: none; display: block; }
 button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
+.pd-mark2 { top: 60px; }
 .pd-swapbadge { position: absolute; right: -6px; bottom: -6px; width: 20px; height: 20px; border-radius: 50%; display: grid; place-items: center; background: var(--fg); color: var(--bg); box-shadow: 0 0 0 2px var(--card); }
 .pd-swapbadge svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .pd-right { position: relative; }
@@ -188,12 +190,13 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 
 /* ===== memo marker (beside the cell button, never inside it) ===== */
 .pd-cellwrap { position: relative; display: block; width: 72px; }
-.pd-memo { position: absolute; top: 68px; right: 0; }
-.pd-memobtn { width: 16px; height: 16px; padding: 0; border: 0; border-radius: 50%; background: var(--card); color: var(--dim); display: grid; place-items: center; }
-.pd-memobtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
-.pd-memobtn:hover { color: var(--fg); }
+.pd { --memo: #e0a100; --memofg: #2a2208; --r-pill: 999px; }
+.pd[data-theme="dark"] { --memo: #f2c230; }
+.pd-memo { position: absolute; top: 11px; left: -1px; }
+.pd .pd-memobtn { width: 17px; height: 17px; padding: 0; border: 0; border-radius: 50%; background: var(--memo); color: var(--memofg); display: grid; place-items: center; box-shadow: 0 0 0 2px var(--card); }
+.pd-memobtn svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
 .pd-memobtn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.pd-memotip { display: none; position: absolute; z-index: 17; bottom: 22px; right: -8px; width: max-content; max-width: 200px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--fg); color: var(--bg); font-size: .8rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
+.pd-memotip { display: none; position: absolute; z-index: 17; top: 24px; left: -1px; width: max-content; max-width: 200px; padding: 8px 10px; border-radius: var(--r-sm); background: var(--fg); color: var(--bg); font-size: .8rem; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; text-align: left; }
 .pd-memo[data-open="1"] .pd-memotip, .pd-memo:focus-within .pd-memotip { display: block; }
 @media (hover: hover) { .pd-memo:hover .pd-memotip { display: block; } }
 
@@ -203,3 +206,10 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-pickboss[aria-pressed="true"] { outline: 2px solid var(--fg); outline-offset: 2px; }
 .pd-pickboss img { width: 50px; height: 50px; image-rendering: pixelated; }
 @media (max-width: 559px) { .pd-applybar { gap: 8px; padding: 8px 10px; } .pd-applyhint { display: none; } }
+
+/* ===== leave-edit modal ===== */
+.pd-modalbg { position: fixed; inset: 0; z-index: 40; display: grid; place-items: center; background: color-mix(in srgb, var(--bg) 70%, transparent); }
+.pd-modal { width: min(320px, calc(100vw - 32px)); display: grid; gap: 10px; padding: 18px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.18); }
+.pd-modal p { margin: 0 0 4px; font-weight: 800; }
+.pd-modal button { min-height: 44px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--tile); }
+.pd .pd-modal button.pd-primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }

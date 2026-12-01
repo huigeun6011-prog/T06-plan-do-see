@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { CatalogRow } from "../../lib/catalog";
 import { applyChanges } from "../../lib/ui/apply-client";
 import { afterApply, changeCount, emptyDraft, toChanges, type Draft } from "../../lib/ui/draft";
+import { leaveAfter, shouldAskLeave, type LeaveChoice } from "../../lib/ui/leave";
 import { koMessage } from "../../lib/ui/messages";
 import { applyDraftToWeek, baselineOf } from "../../lib/ui/week-draft";
 import type { RegistrationData } from "../register/types";
@@ -32,9 +33,9 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
     return () => window.removeEventListener("beforeunload", warn);
   }, [count]);
 
-  async function apply() {
+  async function apply(): Promise<boolean> {
     const keyed = toChanges(draft, base);
-    if (!keyed.length || busy) return;
+    if (!keyed.length || busy) return false;
     setBusy(true);
     setToast(null);
     const r = await applyChanges(keyed.map((k) => k.change));
@@ -42,7 +43,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
     if (!r.ok) {
       setToast(koMessage(undefined, r.message));
       router.refresh();
-      return;
+      return false;
     }
     const okKeys: string[] = [];
     const ids: Record<string, string> = {};
@@ -61,6 +62,25 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
     const bad = Object.keys(fails).length;
     setToast(bad ? `${bad}개는 반영하지 못했습니다: ${Object.values(fails)[0]}` : "반영했습니다");
     router.refresh();
+    return bad === 0;
+  }
+
+  // Leaving edit mode through the header switch with unapplied changes: ask first.
+  const [asking, setAsking] = useState(false);
+  useEffect(() => {
+    if (!edit || !shouldAskLeave(count)) return;
+    const click = (ev: MouseEvent) => {
+      const a = (ev.target as Element).closest?.('.pd-modesw a[href="/"]');
+      if (a) { ev.preventDefault(); ev.stopPropagation(); setAsking(true); }
+    };
+    document.addEventListener("click", click, true);
+    return () => document.removeEventListener("click", click, true);
+  }, [edit, count]);
+  async function choose(c: LeaveChoice) {
+    setAsking(false);
+    const ok = c === "apply" ? await apply() : undefined;
+    if (c === "discard") revert();
+    if (leaveAfter(c, ok) === "leave") router.push("/");
   }
 
   const revert = () => { setDraft(emptyDraft()); setFailed({}); setToast(null); };
@@ -75,6 +95,16 @@ export function HomeScreen({ week, reg, catalog, icons, edit }: { week: WeekData
         <EditView reg={reg} base={base} draft={draft} setDraft={setD} catalog={catalog} icons={icons} failed={failed} />
       ) : (
         <WeekView data={view} edits={{ base, setDraft: setD, failed }} />
+      )}
+      {asking && (
+        <div className="pd-modalbg" onClick={() => setAsking(false)}>
+          <div className="pd-modal" role="dialog" aria-modal="true" aria-label="반영 안 된 변경" onClick={(e) => e.stopPropagation()}>
+            <p>반영 안 된 변경 {count}개</p>
+            <button type="button" className="pd-primary" autoFocus onClick={() => choose("apply")}>반영하고 나가기</button>
+            <button type="button" onClick={() => choose("discard")}>버리고 나가기</button>
+            <button type="button" onClick={() => choose("stay")}>계속 수정</button>
+          </div>
+        </div>
       )}
       {toast && <p className="pd-toast" role="status">{toast}</p>}
       {(count > 0 || busy) && (
