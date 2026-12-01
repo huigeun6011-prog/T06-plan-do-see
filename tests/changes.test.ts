@@ -98,6 +98,61 @@ describe("edit mode changes", () => {
     expect(week.summary.weekly.totals.doneMinutes).toBe(60);
   }, 30_000);
 
+  it.each([
+    { minutes: null, expectedMinutes: null },
+    { minutes: 10, expectedMinutes: 60 },
+  ])("syncs a progressed counter's estimate when registration minutes become $minutes", async ({ minutes, expectedMinutes }) => {
+    const character = await createCharacter(sql, "Owner");
+    const { results } = await applyChanges(sql, [
+      { op: "entry.add", tempId: "hunt", characterId: character.id, fields: { ...mission, minutes: 30, targetCount: 6 } },
+      { op: "todo.units", todoId: "hunt", units: 2, runDate: today },
+      { op: "todo.minutes", todoId: "hunt", runDate: today, minutes: 45 },
+    ], now);
+    expect(results.map(({ ok }) => ok)).toEqual([true, true, true]);
+    const [entry] = await listEntries(sql);
+    const [todo] = await listTodos(sql, {}, now);
+    const runs = await listRuns(sql, todo.id);
+    expect(todo).toMatchObject({ expected_minutes: 180, target_count: 6, done_n: 2, is_done: false });
+    expect(runs).toMatchObject([{ done: true, units: 2, actual_minutes: 45 }]);
+
+    const edited = await applyChanges(sql, [
+      { op: "entry.edit", rootId: entry.root_id, expectedVersion: entry.id, fields: { minutes, targetCount: 4 } },
+    ], now);
+    expect(edited.results).toEqual([{ index: 0, ok: true }]);
+    await expect(getActiveEntry(sql, entry.root_id)).resolves.toMatchObject({ clear_minutes: minutes, target_count: 4 });
+    await expect(getTodo(sql, todo.id)).resolves.toEqual({ ...todo, expected_minutes: expectedMinutes });
+    await expect(listRuns(sql, todo.id)).resolves.toEqual(runs);
+  }, 30_000);
+
+  it("keeps a completed boss's title and version when editing its difficulty and time", async () => {
+    const character = await createCharacter(sql, "Owner");
+    const { results } = await applyChanges(sql, [
+      {
+        op: "entry.add", tempId: "boss", characterId: character.id,
+        fields: { ...mission, kind: "boss", title: "Normal Lotus", minutes: 15 },
+      },
+      { op: "todo.done", todoId: "boss", runDate: today, done: true },
+    ], now);
+    expect(results.map(({ ok }) => ok)).toEqual([true, true]);
+    const [entry] = await listEntries(sql);
+    const [todo] = await listTodos(sql, {}, now);
+    expect(todo).toMatchObject({ title: "Normal Lotus", entry_version_id: entry.id, expected_minutes: 15, is_done: true });
+
+    const renamed = await applyChanges(sql, [
+      { op: "entry.edit", rootId: entry.root_id, expectedVersion: entry.id, fields: { title: "Hard Lotus" } },
+    ], now);
+    expect(renamed.results).toEqual([{ index: 0, ok: true }]);
+    const [current] = await listEntries(sql);
+    expect(current.title).toBe("Hard Lotus");
+    await expect(getTodo(sql, todo.id)).resolves.toEqual(todo);
+
+    const timed = await applyChanges(sql, [
+      { op: "entry.edit", rootId: entry.root_id, expectedVersion: current.id, fields: { minutes: 25 } },
+    ], now);
+    expect(timed.results).toEqual([{ index: 0, ok: true }]);
+    await expect(getTodo(sql, todo.id)).resolves.toEqual({ ...todo, expected_minutes: 25 });
+  }, 30_000);
+
   it("locks all three todo operations at midnight and keeps the previous records unchanged", async () => {
     const character = await createCharacter(sql, "Owner");
     await applyChanges(sql, [
