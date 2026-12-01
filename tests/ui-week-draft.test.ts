@@ -52,13 +52,23 @@ describe("rules", () => {
 
 import { canPickBoss } from "../lib/ui/week-draft";
 describe("canPickBoss", () => {
+  const W = { boss: "스우", cycle: "weekly" as const }, M = { boss: "검은 마법사", cycle: "monthly" as const };
+  const ctx = (weeklyCount: number, taken: string[] = [], replacing: { boss: string; cycle: "weekly" | "monthly" } | null = null) => ({ weeklyCount, taken: new Set(taken), replacing });
   it("weekly stops at 12, monthly never does", () => {
-    expect(canPickBoss({ cycle: "weekly" }, 11)).toBe(true);
-    expect(canPickBoss({ cycle: "weekly" }, 12)).toBe(false);
-    expect(canPickBoss({ cycle: "monthly" }, 12)).toBe(true);
+    expect(canPickBoss(W, ctx(11))).toBe(true);
+    expect(canPickBoss(W, ctx(12))).toBe(false);
+    expect(canPickBoss(M, ctx(12))).toBe(true);
   });
-  it("a swap from a weekly boss keeps its slot; from a monthly one does not", () => {
-    expect(canPickBoss({ cycle: "weekly" }, 12, { cycle: "weekly" })).toBe(true);
-    expect(canPickBoss({ cycle: "weekly" }, 12, { cycle: "monthly" })).toBe(false);
+  it("a registered boss is closed for every difficulty, weekly or monthly", () => {
+    expect(canPickBoss(W, ctx(3, ["스우"]))).toBe(false);
+    expect(canPickBoss(M, ctx(3, ["검은 마법사"]))).toBe(false);
+    expect(canPickBoss(W, ctx(3, ["자쿰"]))).toBe(true);
+  });
+  it("swap: own boss stays open, others stay closed, weekly keeps its slot at 12", () => {
+    const own = { boss: "스우", cycle: "weekly" as const };
+    expect(canPickBoss(W, ctx(12, ["스우", "자쿰"], own))).toBe(true);
+    expect(canPickBoss({ boss: "자쿰", cycle: "weekly" }, ctx(12, ["스우", "자쿰"], own))).toBe(false);
+    expect(canPickBoss({ boss: "윌", cycle: "weekly" }, ctx(12, ["스우"], own))).toBe(true);
+    expect(canPickBoss({ boss: "윌", cycle: "weekly" }, ctx(12, ["검은 마법사"], { boss: "검은 마법사", cycle: "monthly" }))).toBe(false);
   });
 });

@@ -74,8 +74,16 @@ export function validateFields(f: EntryFields, maxParty: number | null, timer = 
   return null;
 }
 
-// Can this catalog boss be picked? Only weekly bosses count toward the limit; a swap frees the slot of the boss it replaces.
-export function canPickBoss(cand: { cycle: "weekly" | "monthly" }, weeklyCount: number, replacing: { cycle: "weekly" | "monthly" } | null = null): boolean {
+export type PickCtx = {
+  weeklyCount: number; // live weekly bosses of the character
+  taken: ReadonlySet<string>; // boss names (without difficulty) the character already has, live entries only
+  replacing?: { boss: string; cycle: "weekly" | "monthly" } | null; // swap mode: the entry being replaced
+};
+
+// Can this catalog row be picked? A boss is cleared once a week: any registered boss is closed for all its difficulties
+// (except the one being swapped). Only weekly bosses count toward the limit; a swap keeps the slot of a weekly boss.
+export function canPickBoss(cand: { boss: string; cycle: "weekly" | "monthly" }, c: PickCtx): boolean {
+  if (c.taken.has(cand.boss) && cand.boss !== c.replacing?.boss) return false;
   if (cand.cycle !== "weekly") return true;
-  return weeklyCount - (replacing?.cycle === "weekly" ? 1 : 0) < MAX_WEEKLY_BOSSES_PER_CHARACTER;
+  return c.weeklyCount - (c.replacing?.cycle === "weekly" ? 1 : 0) < MAX_WEEKLY_BOSSES_PER_CHARACTER;
 }
