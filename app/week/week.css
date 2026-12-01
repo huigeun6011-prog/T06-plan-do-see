@@ -97,10 +97,6 @@
 .pd-sb[data-k="w"] i { background: var(--done); } .pd-sb[data-k="m"] i { background: var(--doneM); }
 .pd-mv { min-width: 3.6em; text-align: right; font-size: .95rem; font-weight: 800; }
 .pd-cell[data-cut="1"] .pd-ico { border-style: dashed; opacity: .55; }
-@media (prefers-reduced-motion: reduce) {
-  .pd-editor { animation: none !important; }
-  .pd-prg, .pd-rbase, .pd-tbar, .pd-cubar, .pd-fill, .pd-td, .pd-cs2 i, .pd-st i, .pd-stick, .pd-applybar { transition: none !important; }
-}
 
 
 /* ===== shared form bits (were in register.css) ===== */
@@ -251,12 +247,10 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-wtile[data-dragging="1"] { position: relative; }
 .pd-wtile[data-dragging="1"]::before { content: ""; position: absolute; top: 20px; left: 8px; width: 56px; height: 56px; box-sizing: border-box; border-radius: 4px; border: 2px dashed var(--line); }
 .pd-lift { cursor: grabbing; transform: scale(1.05); filter: drop-shadow(0 8px 14px rgba(20,24,32,.28)); background: var(--card); border-radius: var(--r-sm); }
-@media (prefers-reduced-motion: reduce) { .pd-lift { transform: none; } }
 
 /* a selected boss candidate dims all the others */
 .pd-pickboss { transition: opacity .2s var(--bar-ease); }
 .pd .pd-picker [data-sel="1"] .pd-pickboss:not([aria-pressed="true"]), .pd .pd-picker [data-sel="1"] .pd-pickboss:not([aria-pressed="true"]):disabled { opacity: var(--pick-dim); }
-@media (prefers-reduced-motion: reduce) { .pd-pickboss { transition: none; } }
 
 .pd-busyw { display: contents; }
 
@@ -279,7 +273,6 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 /* ===== spinner (apply button, image import button) ===== */
 .pd .pd-spin { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; animation: pd-turn .8s linear infinite; }
 @keyframes pd-turn { to { transform: rotate(360deg); } }
-@media (prefers-reduced-motion: reduce) { .pd .pd-spin { animation: none; } }
 
 /* a cell with a change mark (top-right) keeps its memo marker on the top-left; the tooltip opens inward */
 .pd-memo[data-left="1"] { right: auto; left: -1px; }
