@@ -71,3 +71,12 @@ export function draftProblem(d: Draft, reg: RegistrationData, catalog: CatalogRo
 }
 
 export { bossLimitReached };
+
+// Problem with a typed new-character name, or null. `active` = names of the characters that are not scheduled for deletion.
+export function newCharProblem(name: string, active: string[]): string | null {
+  const n = name.trim();
+  if (!n) return "직업명을 입력하세요";
+  if ([...n].length > 30) return "직업명은 30자 이하";
+  if (active.some((a) => a.trim() === n)) return "이미 있는 이름";
+  return null;
+}
