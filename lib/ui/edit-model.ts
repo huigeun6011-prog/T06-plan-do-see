@@ -2,6 +2,7 @@ import type { EntryFields } from "../changes";
 import type { CatalogRow } from "../catalog";
 import { findCatalogRow } from "../catalog";
 import type { RegistrationData } from "../../db/register";
+import { MAX_WEEKLY_BOSSES_PER_CHARACTER } from "../limits";
 import { moveInList, type Draft } from "./draft";
 import { bossLimitReached, entryFields, validateFields } from "./week-draft";
 
@@ -47,7 +48,7 @@ export const liveFields = (entries: EEntry[]): EntryFields[] => entries.filter((
 export function ownerProblem(entries: EEntry[], catalog: CatalogRow[]): string | null {
   const live = entries.filter((e) => !e.deleted);
   const weeklyBosses = live.filter((e) => e.fields.kind === "boss" && e.fields.cycle === "weekly").length;
-  if (weeklyBosses > 12) return "주간 보스는 12개까지";
+  if (weeklyBosses > MAX_WEEKLY_BOSSES_PER_CHARACTER) return `주간 보스는 ${MAX_WEEKLY_BOSSES_PER_CHARACTER}개까지`;
   const seen = new Set<string>();
   for (const e of live) {
     const t = e.fields.title.trim();
