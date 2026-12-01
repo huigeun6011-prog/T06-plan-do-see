@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { CHARACTER_COLORS } from "../lib/character-colors";
 import { contrast } from "../lib/ui/contrast";
 
 const css = readFileSync("app/preview/preview.css", "utf8");
@@ -65,5 +66,17 @@ describe("filled buttons", () => {
   });
   it.each(["--fg"])("%s on --bg is readable in both themes", (fg) => {
     for (const t of [light, dark]) expect(contrast(hex(t[fg], fg), hex(t["--bg"], "--bg"))).toBeGreaterThanOrEqual(7);
+  });
+});
+
+describe("character color pill", () => {
+  const week = readFileSync("app/week/week.css", "utf8");
+  const pill = week.match(/\.pd-char \.pd-job \{([^}]*)\}/)?.[1] ?? "";
+  const fg = hex(decl(pill, "color"), ".pd-job color");
+  it("the pill paints the character color behind a fixed dark text", () => {
+    expect(pill).toMatch(/background: var\(--cc/);
+  });
+  it.each(CHARACTER_COLORS.map((c) => [c]))("dark text on %s", (c) => {
+    expect(contrast(fg, hex(c, "character color"))).toBeGreaterThanOrEqual(4.5);
   });
 });
