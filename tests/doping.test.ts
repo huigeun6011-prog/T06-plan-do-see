@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { DOPING_LEVELS, dopingLevel, dopingStored, usesChampionCoin } from "../lib/doping";
+import { DOPING_LEVELS, dopingLevel, dopingTag, dopingStored, usesChampionCoin } from "../lib/doping";
 
 it("the two higher names are exact; base, empty, null and legacy text all read as 쌀먹", () => {
   expect(dopingLevel("콜렉터")).toBe("콜렉터");
@@ -16,4 +16,11 @@ it("storing 쌀먹 writes the old default so no row needs a migration", () => {
 
 it("only 콜렉터 and 풀도핑 use the champion coin", () => {
   expect(DOPING_LEVELS.map(usesChampionCoin)).toEqual([false, true, true]);
+});
+
+it("the cell label mentions only 콜렉터 and 풀도핑", () => {
+  expect(dopingTag("base")).toBe("");
+  expect(dopingTag(null)).toBe("");
+  expect(dopingTag("콜렉터")).toBe("콜렉터");
+  expect(dopingTag("풀도핑")).toBe("풀도핑");
 });

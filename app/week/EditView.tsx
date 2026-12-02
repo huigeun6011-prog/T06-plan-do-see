@@ -15,6 +15,7 @@ import { canPickBoss, hasPickableBoss, weeklyBossCount, type PickCtx } from "../
 import { allCharacterColors } from "../../lib/ui/summary-chart";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { EDITOR_GAP, EDITOR_WIDTH, placeEditor, type Place } from "../../lib/ui/editor-place";
+import { DOPING_LEVELS, dopingLevel, dopingStored, dopingTag } from "../../lib/doping";
 import { noticeText, planSchedulerImport, type ImportNotice } from "../../lib/ui/scheduler-import";
 import { recognizeScheduler } from "../../lib/recognition/scheduler";
 import type { RegistrationData } from "../register/types";
@@ -146,7 +147,14 @@ function Editor({ e, max, price, imageUrl, move, onChange, onToggleDelete, onSwa
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="11" r="6.5" /><path d="M10 11V7.5M7.5 2.5h5" /></svg>
         </button>
       </span>
-      {isBoss && <><label className="pd-lbl" htmlFor="pd-e-doping">도핑</label><input id="pd-e-doping" value={f.doping} maxLength={100} onChange={(ev) => onChange({ doping: ev.target.value })} /></>}
+      {isBoss && (
+        <>
+          <span className="pd-lbl">도핑</span>
+          <span className="pd-seg3 pd-neutral" role="group" aria-label="도핑">
+            {DOPING_LEVELS.map((l) => <button type="button" key={l} aria-pressed={dopingLevel(f.doping) === l} onClick={() => onChange({ doping: dopingStored(l) })}>{l}</button>)}
+          </span>
+        </>
+      )}
       {!isBoss && (
         <>
           <span className="pd-lbl">주기</span>
@@ -379,10 +387,10 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader 
     return (
       <>
         <BossCell
-          title={f.title} label={[ownerName, f.title, f.minutes ? `${f.minutes}분` : "", f.partySize > 1 ? `${f.partySize}인` : "", e.deleted ? "삭제 예정" : "", err ?? ""].filter(Boolean).join(", ")}
+          title={f.title} label={[ownerName, f.title, f.minutes ? `${f.minutes}분` : "", f.partySize > 1 ? `${f.partySize}인` : "", f.kind === "boss" ? dopingTag(f.doping) : "", e.deleted ? "삭제 예정" : "", err ?? ""].filter(Boolean).join(", ")}
           kind={f.kind} monthly={monthly} done={false} minutes={f.minutes} times={counter ? f.targetCount : undefined}
           reward={f.kind === "boss" ? { meso: f.rewardMeso, gold: row?.gold ?? 0, silver: row?.silver ?? 0, bronze: row?.bronze ?? 0 } : null}
-          imageUrl={f.kind === "boss" ? bossImageUrl(iconMap, f.title) : null} pizza={counter ? { target: f.targetCount, floor: 0, units: 0 } : undefined} memo={f.memo} party={f.kind === "boss" ? f.partySize : undefined}
+          imageUrl={f.kind === "boss" ? bossImageUrl(iconMap, f.title) : null} pizza={counter ? { target: f.targetCount, floor: 0, units: 0 } : undefined} memo={f.memo} party={f.kind === "boss" ? f.partySize : undefined} doping={f.kind === "boss" ? f.doping : null}
           mark={err ? "del" : mark} expanded={open === e.id} onClick={() => { if (picker) { setPicker(null); setOpen(e.id); } else setOpen(open === e.id ? null : e.id); }}
         />
         {e.deleted && <span className="pd-del">삭제 예정</span>}

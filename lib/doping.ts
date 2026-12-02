@@ -11,3 +11,6 @@ export const dopingStored = (level: DopingLevel): string => (level === "쌀먹" 
 
 // 챔피언의 가호 (monthly 유챔 budget) is used by 콜렉터 and 풀도핑.
 export const usesChampionCoin = (level: DopingLevel): boolean => level !== "쌀먹";
+
+// Text for a cell's label/title: the level for the two higher ones, nothing for 쌀먹.
+export const dopingTag = (text: string | null | undefined): string => (dopingLevel(text) === "쌀먹" ? "" : dopingLevel(text));
