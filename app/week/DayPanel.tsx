@@ -21,6 +21,7 @@ export type DayLoad = { items: DopingItem[] | null; itemsProblem: string | null;
 const MINUTES_MIN = 1;
 const MINUTES_MAX = 1440;
 const MINUTES_DEFAULT = 60;
+const PIN_CONFLICT = "고정 순서가 맞지 않습니다";
 const QUICK_MINUTES = [30, 60, 90, 120];
 
 type Timers = {
@@ -106,7 +107,7 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
   const recommendNow = () => {
     const r = recommendWithMustDos(runs, items, minutes, active, monthly);
     if (!r.ok) {
-      if ("pinConflict" in r) setError("고정 순서가 맞지 않습니다");
+      if ("pinConflict" in r) setError(PIN_CONFLICT);
       else if ("requiredMinutes" in r) setError(`최소 ${r.requiredMinutes}분`);
       else { setPins(activePins(active, new Set(runs.map((x) => x.todoId).filter((id) => !r.unavailableTodoIds.includes(id))))); setError("고를 수 없는 항목이 있습니다"); }
       return;
@@ -188,17 +189,21 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, c
   const [historyError, setHistoryError] = useState(false);
   const storedId = stored?.plan.id;
   const loadingHistory = useRef(false);
-  useEffect(() => { setHistory(null); setHistoryOpen(false); }, [storedId]); // a new version: reload on the next look
+  const currentId = useRef(storedId);
+  currentId.current = storedId;
+  useEffect(() => { setHistory(null); setHistoryOpen(false); setHistoryError(false); loadingHistory.current = false; }, [storedId]); // a new version: reload on the next look
   const toggleHistory = async () => {
     if (historyOpen) { setHistoryOpen(false); return; }
     setHistoryOpen(true);
     if (history || !data || loadingHistory.current) return; // a second tap while loading must not send a second request
     loadingHistory.current = true;
+    const asked = storedId; // a reply for an older version must not fill a newer one
     setHistoryError(false);
     try {
       const r = await loadDayPlanHistoryAction(data.today);
+      if (currentId.current !== asked) return;
       if (r.ok) setHistory(r.history); else setHistoryError(true);
-    } catch { setHistoryError(true); } finally { loadingHistory.current = false; }
+    } catch { if (currentId.current === asked) setHistoryError(true); } finally { if (currentId.current === asked) loadingHistory.current = false; }
   };
   const summary = showStored ? chipText(stored, todoById) : pl.hasPicks ? `오늘 ${minutes}분` : "";
   const revenue = formatMesoOk(total);
@@ -289,9 +294,9 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, c
         {data?.itemsProblem && <p className="pd-err" role="status">{data.itemsProblem}</p>}
         {pl.hasPicks && segments.length > 0 && cards}
         {!pl.hasPicks && rec && warn?.kind === "shortest-run" && <p className="pd-dim" role="status">{`가장 짧은 항목 ${warn.title} ${warn.minutes}분`}</p>}
-        {pl.conflict && <p className="pd-err" role="status">고정 순서가 맞지 않습니다</p>}
+        {pl.conflict && pl.error !== PIN_CONFLICT && <p className="pd-err" role="status">{PIN_CONFLICT}</p>}
         {!!pl.need && <p className="pd-err" role="status">{`최소 ${pl.need}분`}</p>}
-        {rec && !pl.hasPicks && !warn && <p className="pd-dim" role="status">{`${minutes}분 안에 넣을 항목이 없습니다`}</p>}
+        {rec && !pl.hasPicks && !warn && !pl.conflict && pl.error !== PIN_CONFLICT && <p className="pd-dim" role="status">{`${minutes}분 안에 넣을 항목이 없습니다`}</p>}
         <div className="pd-dayact">
           {pl.revising && (
             <button type="button" className="pd-ab" aria-label="취소" title="취소" onClick={pl.cancelRevise}>

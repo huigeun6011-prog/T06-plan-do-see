@@ -352,8 +352,6 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-hseghead { display: flex; align-items: center; gap: 8px; }
 .pd-hseghead:empty { display: none; }
 .pd-segname { font-weight: 800; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9em; }
-.pd-hdrinks { display: inline-flex; gap: 2px; }
-.pd-hdrinks img { display: block; }
 .pd-hruns { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 10px; }
 .pd-hrun { flex: none; display: grid; justify-items: center; align-content: start; gap: 6px; }
 .pd-hrun .pd-wtile, .pd-hrun .pd-cellwrap { width: max-content; justify-items: start; }
@@ -404,6 +402,7 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-wtile > .pd-pin svg { width: 16px; height: 16px; }
 .pd-wtile:has(.pd-pin) .pd-memo { top: 34px; }
 .pd-wtile:has(.pd-pin) .pd-memotip { top: 47px; }
+.pd .pd-hrun .pd-wtile:has(.pd-pin) .pd-memobtn { top: 34px; }
 .pd .pd-charbtn[disabled] { opacity: .45; }
 .pd-charbtn .pd-icon { width: 28px; height: 28px; }
 .pd-snaplabel { font-weight: 800; font-size: .8rem; }
