@@ -1,0 +1,130 @@
+import { describe, expect, it } from "vitest";
+import type { DayPlanPick } from "../db/day-plan";
+import type { WeekData, WeekTodo } from "../db/week";
+import { arrange, recommend } from "../lib/day-planner";
+import type { DopingItem } from "../lib/doping-items";
+import { buildDayRuns, confirmPayload, cyclePick, pickSource, picksFromPlan, planOrder, runsFromPicks, segmentsFromPicks, segmentView, toConfirmInput } from "../lib/ui/day";
+
+const z = { gold: 0, silver: 0, bronze: 0 };
+const todo = (o: Partial<WeekTodo>): WeekTodo => ({
+  id: "t", entry_id: "e", title: "하드 스우", tags: [], party_size: 1, memo: "", actual_minutes: 0, kind: "boss", due_at: "", meso: 100, cubes: z, bossImageUrl: null, doping: "base",
+  expected_minutes: 10, target_count: 1, done_n: 0, is_done: false, today_units: 0, today_done: false, other_days_units: 0, last_run_date: null, last_run_minutes: null, ...o,
+} as WeekTodo);
+const group = (id: string, todos: WeekTodo[]) => ({ character: { id, name: id, color: null }, bosses: todos.filter((t) => t.kind === "boss"), missions: todos.filter((t) => t.kind === "mission"), others: [], totals: {} });
+const week = (weekly: WeekTodo[], cutIds: string[] = []): WeekData => ({
+  today: "2026-12-02", weekly: { plan: {}, groups: [group("c1", weekly)] }, monthly: { plan: {}, groups: [] },
+  summary: { weekly: { cutEntryIds: cutIds }, monthly: { cutEntryIds: [] } },
+} as unknown as WeekData);
+
+describe("buildDayRuns", () => {
+  it("undone items with minutes become runs; done and no-minutes ones are skipped", () => {
+    const w = week([
+      todo({ id: "a", doping: "풀도핑", meso: 300 }),
+      todo({ id: "done", is_done: true, done_n: 1 }),
+      todo({ id: "nomin", expected_minutes: null }),
+      todo({ id: "hunt", kind: "mission", entry_id: "e2", expected_minutes: 180, target_count: 6, done_n: 2, meso: 0 }),
+    ]);
+    const { runs } = buildDayRuns(w);
+    expect(runs.map((r) => r.todoId)).toEqual(["a", "hunt"]);
+    expect(runs[0]).toMatchObject({ unitMinutes: 10, units: 1, mesoPerUnit: 300, level: "풀도핑", kind: "boss" });
+    expect(runs[1]).toMatchObject({ unitMinutes: 30, units: 4, mesoPerUnit: 0, level: "쌀먹", kind: "mission" });
+  });
+  it("legacy doping text reads as 쌀먹 and a cut entry counts 0 meso", () => {
+    const { runs } = buildDayRuns(week([todo({ id: "a", doping: "아무 글자", entry_id: "cut", meso: 500 })], ["cut"]));
+    expect(runs[0]).toMatchObject({ level: "쌀먹", mesoPerUnit: 0 });
+  });
+});
+
+describe("cyclePick", () => {
+  it("a boss toggles", () => {
+    const on = cyclePick({}, "a", 1);
+    expect(on).toEqual({ a: 1 });
+    expect(cyclePick(on, "a", 1)).toEqual({});
+  });
+  it("a counter adds one unit per tap and wraps to 0 after the remaining ones", () => {
+    let p = cyclePick({}, "h", 3);
+    p = cyclePick(p, "h", 3);
+    expect(p).toEqual({ h: 2 });
+    p = cyclePick(cyclePick(p, "h", 3), "h", 3);
+    expect(p).toEqual({});
+  });
+});
+
+const items: DopingItem[] = [
+  { name: "가호", icon: "g.png", level: "콜렉터", durationMinutes: 30, note: "", row: 2 },
+  { name: "영약", icon: "y.png", level: "콜렉터", durationMinutes: 8, note: "", row: 3 },
+];
+const bossRun = (id: string, minutes: number, meso: number, level: "쌀먹" | "콜렉터" | "풀도핑" = "콜렉터", characterId = "c1") =>
+  ({ todoId: id, characterId, title: id, unitMinutes: minutes, units: 1, mesoPerUnit: meso, level, kind: "boss" as const });
+
+describe("plan to picks, order, source and confirm payload", () => {
+  const runs = [bossRun("a", 15, 5), bossRun("b", 15, 4), bossRun("x", 20, 1, "쌀먹", "c2"), { ...bossRun("m", 5, 0, "쌀먹"), kind: "mission" as const, units: 2 }];
+  const plan = recommend(runs, items, 70);
+  it("picks come back from the plan; order and payload follow the segments", () => {
+    const picks = picksFromPlan(plan);
+    expect(picks.a).toBe(1);
+    const order = planOrder(plan);
+    expect(new Set(order)).toEqual(new Set(Object.keys(picks)));
+    const payload = confirmPayload(plan, 70, "recommended");
+    expect(payload.budgetMinutes).toBe(70);
+    expect(payload.picks.map((p) => p.todoId)).toEqual(order);
+    expect(payload.picks.map((p) => p.position)).toEqual(order.map((_, i) => i + 1));
+    expect(payload.picks.find((p) => p.todoId === "a")).toMatchObject({ plannedUnits: 1, blockLevel: 2, blockNo: 1 });
+    expect(payload.picks.find((p) => p.todoId === "x")).toMatchObject({ blockNo: null, blockLevel: null });
+    // only ids, units, order and block go over: minutes, title and doping come from the database
+    expect(Object.keys(payload.picks[0]).sort()).toEqual(["blockLevel", "blockNo", "plannedUnits", "position", "todoId"]);
+  });
+  it("recommended only while the picks equal the recommendation", () => {
+    const rec = picksFromPlan(plan);
+    expect(pickSource(rec, rec)).toBe("recommended");
+    expect(pickSource({ ...rec, a: 2 }, rec)).toBe("own");
+    expect(pickSource(rec, null)).toBe("own");
+    const { a: _a, ...less } = rec;
+    void _a;
+    expect(pickSource(less, rec)).toBe("own");
+  });
+  it("own picks are arranged from the runs that were picked", () => {
+    const own = arrange(runsFromPicks(runs, { b: 1, m: 1 }), items);
+    expect(picksFromPlan(own)).toEqual({ b: 1, m: 1 });
+  });
+});
+
+describe("toConfirmInput", () => {
+  it("passes a well-formed object and refuses the rest", () => {
+    expect(toConfirmInput({ budgetMinutes: 60, pickSource: "own", picks: [] }).budgetMinutes).toBe(60);
+    for (const bad of [null, undefined, 3, "x", {}, { picks: "no" }]) expect(() => toConfirmInput(bad)).toThrow();
+  });
+});
+
+describe("segment view and the stored plan", () => {
+  const plan = recommend([bossRun("a", 15, 5), bossRun("b", 15, 4)], items, 30);
+  it("start drinks and the block fill of a segment", () => {
+    const v = segmentView(plan.segments[0], items);
+    expect(v.start.map((i) => i.name)).toEqual(expect.arrayContaining(["가호", "영약"]));
+    expect(v.rail.every((r) => r.pct > 0 && r.pct < 100)).toBe(true);
+    expect(v.blocks[0]).toMatchObject({ level: 2, label: "30/30", underfilled: false });
+  });
+  it("the stored picks rebuild the same segments and blocks", () => {
+    const stored: DayPlanPick[] = confirmPayload(plan, 30, "recommended").picks.map((p, i) => ({
+      id: String(i), plan_id: "p", todo_id: p.todoId, position: p.position, block_no: p.blockNo ?? null, block_level: p.blockLevel ?? null,
+      planned_units: p.plannedUnits, units_before: 0, planned_minutes: 15 * p.plannedUnits, doping: "콜렉터", title: p.todoId, character_id: "c1", miss_reason: null,
+      created_at: "", entry_id: null, tags: [], done_n: 0, target_count: 1, units_today: 0,
+    }));
+    const segs = segmentsFromPicks(stored, () => 4.5);
+    expect(segs).toHaveLength(1);
+    expect(segs[0]).toMatchObject({ startMinute: 0, minutes: 30 });
+    expect(segs[0].blocks).toHaveLength(1);
+    expect(segs[0].blocks[0]).toMatchObject({ level: 2, minutes: 30, capacityMinutes: 30, underfilled: false });
+    expect(segmentView(segs[0], items).start.length).toBeGreaterThan(0);
+  });
+});
+
+import { readFileSync } from "node:fs";
+import { parseDopingItems } from "../lib/doping-items";
+it("the real doping table parses and the planner runs with it", () => {
+  const real = parseDopingItems(readFileSync("data/doping-items.csv", "utf8"));
+  expect(real.length).toBeGreaterThan(5);
+  const plan = recommend([bossRun("a", 15, 5), bossRun("b", 15, 4, "풀도핑")], real, 60);
+  expect(plan.segments.length).toBeGreaterThan(0);
+  expect(segmentView(plan.segments[0], real).start.length).toBeGreaterThan(0);
+});

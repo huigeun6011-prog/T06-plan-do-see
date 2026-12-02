@@ -16,6 +16,8 @@ import type { RegistrationData } from "../register/types";
 import { allCharacterColors } from "../../lib/ui/summary-chart";
 import { draftProblem, entriesOf, ownersOf } from "../../lib/ui/edit-model";
 import { Spinner } from "../components/Spinner";
+import { DayView, type DayLoad } from "./DayView";
+import { loadDayAction } from "./day-actions";
 import { EditView } from "./EditView";
 import { useDraft } from "./useDraft";
 import { WeekView } from "./WeekView";
@@ -24,11 +26,22 @@ import type { WeekData } from "./types";
 const TOAST_MS = 3000;
 
 // One screen, two modes. Nothing is sent until `반영`; every change waits in the draft.
-export function HomeScreen({ week, reg, catalog, icons, edit: editProp }: { week: WeekData; reg: RegistrationData; catalog: CatalogRow[]; icons: Record<string, string>; edit: boolean }) {
+export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: dayProp = false }: { week: WeekData; reg: RegistrationData; catalog: CatalogRow[]; icons: Record<string, string>; edit: boolean; day?: boolean }) {
   const router = useRouter();
   // The mode is client state: the URL only gives its first value (and follows back/forward).
-  const [mode, setMode] = useState<Mode>(editProp ? "edit" : "view");
+  const [mode, setMode] = useState<Mode>(editProp ? "edit" : dayProp ? "day" : "view");
   const edit = mode === "edit";
+  // The day screen's own data (doping table, today's stored plan): fetched when the mode is entered, so the home gets no extra round trip.
+  const [dayData, setDayData] = useState<DayLoad | null>(null);
+  const [dayLoading, setDayLoading] = useState(false);
+  useEffect(() => {
+    if (mode !== "day") return;
+    let live = true;
+    setDayLoading(true);
+    loadDayAction().then((r) => { if (live && r.ok) setDayData({ items: r.items, itemsProblem: r.itemsProblem, stored: r.stored, today: r.today }); })
+      .catch(() => {}).finally(() => { if (live) setDayLoading(false); });
+    return () => { live = false; };
+  }, [mode]);
   useEffect(() => {
     const pop = () => setMode((m) => modeOnPop(location.pathname, location.search, m));
     window.addEventListener("popstate", pop);
@@ -182,6 +195,11 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp }: { week
       <div className="pd-busyw" inert={locked}>{/* nothing can be edited while a request is in flight */}
         {edit ? (
           <EditView reg={reg} base={base} draft={draft} setDraft={setD} catalog={catalog} icons={icons} failed={failed} reader={reader} />
+        ) : mode === "day" ? (
+          <DayView
+            view={view} edits={{ base, setDraft: setD, failed }} colors={colors} rank={rank} data={dayData} loading={dayLoading} hasDraft={count > 0}
+            onStored={(d) => setDayData((cur) => ({ items: cur?.items ?? null, itemsProblem: cur?.itemsProblem ?? null, today: cur?.today ?? "", stored: d }))} onEdit={() => goMode("edit")}
+          />
         ) : (
           <WeekView data={view} edits={{ base, setDraft: setD, failed }} colors={colors} rank={rank} onEdit={() => goMode("edit")} />
         )}

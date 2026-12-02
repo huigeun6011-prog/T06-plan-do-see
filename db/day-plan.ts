@@ -114,11 +114,11 @@ export async function confirmDayPlan(
         todo_id bigint, position int, planned_units int, block_no int, block_level smallint
       )
       JOIN todo_state t ON t.id = pick.todo_id
-      JOIN plan weekly ON weekly.root_id = t.plan_id AND weekly.use_yn = 'Y' AND weekly.period_kind = 'weekly'
+      JOIN plan cur ON cur.root_id = t.plan_id AND cur.use_yn = 'Y' AND cur.period_kind IN ('weekly', 'monthly')
       LEFT JOIN entry e ON e.root_id = t.entry_id AND e.use_yn = 'Y'
       LEFT JOIN game_character c ON c.id = t.character_id AND c.use_yn = 'Y'
       LEFT JOIN run_record r ON r.todo_id = t.id AND r.run_date = ${day} AND r.use_yn = 'Y' AND r.done
-      WHERE weekly.starts_at <= ${instant} AND weekly.ends_at > ${instant}
+      WHERE cur.starts_at <= ${instant} AND cur.ends_at > ${instant}
         AND NOT t.is_done AND pick.planned_units <= t.target_count - t.done_n
         AND (t.character_id IS NULL OR c.id IS NOT NULL)
     ), totals AS (
@@ -151,7 +151,7 @@ export async function confirmDayPlan(
   // A concurrent winner can be invisible to the insert statement's snapshot.
   const stored = await readDayPlan(sql, startsAt);
   if (stored) return { alreadyConfirmed: true, plan: stored };
-  throw new ValidationError("picks", "Choose active, unfinished todos from the current week with valid units and minutes.");
+  throw new ValidationError("picks", "고른 항목을 확인하세요: 이번 주·달의 끝나지 않은 항목이어야 하고 남은 횟수를 넘을 수 없습니다");
 }
 
 export async function getDayPlan(sql: SqlClient, seoulDate: string): Promise<DayPlanDetail | null> {

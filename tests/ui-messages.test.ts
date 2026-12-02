@@ -35,3 +35,9 @@ describe("koMessage", () => {
     expect(koMessage("unknown", "Something broke", "입력값을 확인하세요.")).toBe("입력값을 확인하세요.");
   });
 });
+
+it("day plan errors map to Korean hints, and a Korean server message is shown as it is", () => {
+  expect(koMessage("picks", "Use each todo and position only once.")).toBe("고른 항목을 확인하세요");
+  expect(koMessage("budget_minutes", "Use an integer from 1 to 1440.")).toBe("분은 1~1440 사이 숫자입니다");
+  expect(koMessage("picks", "고른 항목이 없습니다")).toBe("고른 항목이 없습니다");
+});

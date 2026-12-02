@@ -20,6 +20,13 @@ const HINTS: Record<string, string> = {
   run_date: "기록 날짜를 올바른 YYYY-MM-DD 형식으로 입력하세요",
   units: "완료 횟수는 0~1000 사이의 정수로 입력하세요",
   actual_minutes: "소요 시간은 0~10000분 사이의 정수로 입력하세요",
+  picks: "고른 항목을 확인하세요",
+  budget_minutes: "분은 1~1440 사이 숫자입니다",
+  pick_source: "계획 방식을 확인하세요",
+  position: "고른 순서를 확인하세요",
+  planned_units: "횟수를 확인하세요",
+  block_no: "블록을 확인하세요",
+  block_level: "블록을 확인하세요",
   boss_limit: "보스는 캐릭터당 최대 개수를 넘을 수 없습니다",
 };
 

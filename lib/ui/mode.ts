@@ -1,10 +1,13 @@
-export type Mode = "view" | "edit";
+export type Mode = "view" | "edit" | "day";
 
-// The home page mode a URL asks for: only `?edit=1` opens the edit mode.
-export const modeOfSearch = (search: string): Mode => (new URLSearchParams(search).get("edit") === "1" ? "edit" : "view");
+// The home page mode a URL asks for: `?edit=1` opens the edit mode, `?day=1` the day screen.
+export function modeOfSearch(search: string): Mode {
+  const q = new URLSearchParams(search);
+  return q.get("edit") === "1" ? "edit" : q.get("day") === "1" ? "day" : "view";
+}
 
 // The address shown for each mode (the same URLs the switch used to link to).
-export const urlOfMode = (mode: Mode): string => (mode === "edit" ? "/?edit=1" : "/");
+export const urlOfMode = (mode: Mode): string => (mode === "edit" ? "/?edit=1" : mode === "day" ? "/?day=1" : "/");
 
 // A click on the switch: the new URL to push, or null when the mode is already shown.
 export const switchTo = (current: Mode, next: Mode): string | null => (current === next ? null : urlOfMode(next));

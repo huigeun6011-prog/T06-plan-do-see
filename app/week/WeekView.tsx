@@ -13,9 +13,17 @@ import { Section } from "../components/Shell";
 import { SummaryPanel } from "../components/SummaryPanel";
 import type { WeekData, WeekGroup, WeekTodo } from "./types";
 
+// Day mode: a tap picks the cell for the daily plan instead of marking it done.
+export type PickMode = {
+  picks: Record<string, number>; // todo id -> planned units
+  order: ReadonlyMap<string, number>; // todo id -> number badge (1-based, plan order)
+  pickable: ReadonlySet<string>; // todos that can be picked (undone, with minutes)
+  readOnly: boolean; // a stored plan: nothing to change
+  toggle: (todo: WeekTodo) => void;
+};
 export type Edits = { base: Baseline; setDraft: (f: (d: Draft) => Draft) => void; failed: Record<string, string> };
 type Item = { t: WeekTodo; monthly: boolean };
-type Ctx = Edits & { today: string; cut: Set<string>; rank: ReadonlyMap<string, number> };
+type Ctx = Edits & { today: string; cut: Set<string>; rank: ReadonlyMap<string, number>; pick?: PickMode };
 
 function WeekTile({ todo, monthly, owner, ctx }: { todo: WeekTodo; monthly: boolean; owner: string; ctx: Ctx }) {
   const target = todo.target_count;
@@ -23,12 +31,14 @@ function WeekTile({ todo, monthly, owner, ctx }: { todo: WeekTodo; monthly: bool
   const floor = todo.other_days_units;
   const count = Math.min(target, floor + todo.today_units);
   const done = todo.is_done;
-  const locked = !counter && isLockedDone(todo);
+  const pk = ctx.pick;
+  const planned = pk?.picks[todo.id] ?? 0;
+  const locked = pk ? pk.readOnly || !pk.pickable.has(todo.id) : !counter && isLockedDone(todo);
   const state = counter ? `${count}/${target}` : done ? "완료" : "";
   const unit = counter && todo.expected_minutes ? Math.round(todo.expected_minutes / target) : todo.expected_minutes; // the cell shows the time of ONE unit
   const party = todo.party_size && todo.party_size > 1 ? todo.party_size : 0;
   const label = [owner, todo.title, unit ? `${unit}분` : "", party ? `${party}인` : "", dopingTag(todo.kind === "boss" ? todo.doping : null), state, locked ? "이전 날 기록" : ""].filter(Boolean).join(", ");
-  const click = () =>
+  const click = pk ? () => pk.toggle(todo) : () =>
     ctx.setDraft((d) => setTodo(d, ctx.base, todo.id, counter ? { units: unitsToSend(floor, cycleCount(floor, count, target)) } : { done: !done }));
   const err = ctx.failed[todo.id];
 
@@ -36,10 +46,10 @@ function WeekTile({ todo, monthly, owner, ctx }: { todo: WeekTodo; monthly: bool
     <div className="pd-wtile">
       <BossCell
         title={todo.title} label={err ? `${label}. ${err}` : label} kind={todo.kind === "boss" ? "boss" : todo.kind === "mission" ? "mission" : "other"} monthly={monthly}
-        minutes={unit} done={done} count={counter ? `${count}/${target}` : undefined}
+        minutes={unit} done={done} count={counter ? `${count}/${target}${planned ? ` +${planned}` : ""}` : undefined}
         reward={todo.kind === "boss" ? { meso: todo.meso, ...todo.cubes } : null} imageUrl={todo.bossImageUrl} cut={!!todo.entry_id && ctx.cut.has(todo.entry_id)}
         pizza={counter ? { target, floor, units: todo.today_units } : undefined} memo={todo.memo} party={party} doping={todo.doping} locked={locked} earlier={counter && done && todo.today_units === 0}
-        pressed={counter ? undefined : done} mark={err ? "del" : undefined} onClick={click}
+        pressed={pk ? undefined : counter ? undefined : done} mark={err ? "del" : undefined} picked={planned > 0} pickNo={planned > 0 ? pk?.order.get(todo.id) : undefined} onClick={click}
       />
     </div>
   );
@@ -99,7 +109,7 @@ function CharacterCardView({ card, color, ctx }: { card: Card; color?: string; c
 }
 
 // `data` already has the draft applied (checks, counters, minutes, recomputed summary).
-export function WeekView({ data, edits, colors, rank, onEdit }: { data: WeekData; edits: Edits; colors: Map<string, string>; rank: ReadonlyMap<string, number>; onEdit: () => void }) {
+export function WeekView({ data, edits, colors, rank, onEdit, pick }: { data: WeekData; edits: Edits; colors: Map<string, string>; rank: ReadonlyMap<string, number>; onEdit: () => void; pick?: PickMode }) {
   if (!hasAnyTodos([data.weekly, data.monthly])) {
     return (
       <Section no="01" title="주간">
@@ -110,10 +120,10 @@ export function WeekView({ data, edits, colors, rank, onEdit }: { data: WeekData
       </Section>
     );
   }
-  const ctx: Ctx = { ...edits, rank, today: data.today, cut: new Set([...data.summary.weekly.cutEntryIds, ...data.summary.monthly.cutEntryIds]) };
+  const ctx: Ctx = { ...edits, rank, pick, today: data.today, cut: new Set([...data.summary.weekly.cutEntryIds, ...data.summary.monthly.cutEntryIds]) };
   return (
     <>
-      <SummaryPanel summary={data.summary} colors={colors} />
+      {!pick && <SummaryPanel summary={data.summary} colors={colors} />}
       {mergeCards(data).map((c) => <CharacterCardView key={c.key} card={c} color={colors.get(c.key)} ctx={ctx} />)}
     </>
   );
