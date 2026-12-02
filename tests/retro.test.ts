@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
-import { createCharacter, setCharacterOrder } from "../db/characters";
+import { createCharacter, hideCharacter, setCharacterOrder } from "../db/characters";
 import { createEventPlan, editPlan, ensurePeriodPlan } from "../db/plans";
 import {
-  getOverview, getRetro, getRetroByGroup, listRetroHistory,
+  getOverview, getRetro, getRetroByGroup, getRetroEvidence, listRetroHistory,
   type Retro, type RetroGroupKind, type RetroTotals,
 } from "../db/retro";
 import { completeTodo, deleteRun, setMissReason, uncompleteTodo } from "../db/runs";
@@ -26,6 +26,24 @@ function historyRow({ drill, done_without_minutes, ...row }: Retro) {
 
 describe("retro and overview", () => {
   const sql = useTestDatabase();
+
+  it("keeps hidden characters and recorded run reasons in the matching evidence", async () => {
+    const weekly = await ensurePeriodPlan(sql, "weekly", now);
+    const character = await createCharacter(sql, "Historical character");
+    const todo = await createTodo(sql, weekly.root_id, {
+      title: "Historical boss", expected_minutes: 10, character_id: character.id,
+    });
+    await completeTodo(sql, todo.id, now, { actual_minutes: 13 });
+    await hideCharacter(sql, character.id);
+    const retro = await getRetro(sql, weekly.root_id, now);
+    expect(retro).toMatchObject({ plan_count: 1, done_count: 1, blocked_count: 1, diff_minutes: 3 });
+    await expect(getRetroEvidence(sql, weekly.root_id, "blocked", now)).resolves.toEqual([{
+      id: todo.id, title: todo.title, character_name: character.name,
+      expected_minutes: 10, actual_minutes: 13, reasons: ["지연 +3분"],
+    }]);
+    await expect(getRetroEvidence(sql, weekly.root_id, "late", now)).resolves.toEqual([]);
+  });
+
   const event = () => createEventPlan(sql, {
     ...planFields, starts_at: new Date("2026-11-05T15:00:00Z"), ends_at: now,
   });

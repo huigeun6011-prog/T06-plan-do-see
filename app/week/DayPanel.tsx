@@ -10,7 +10,7 @@ import { formatMesoOk } from "../../lib/ui/meso";
 import { remainingUnits } from "../../lib/week-logic";
 import { Spinner } from "../components/Spinner";
 import { setTodo, type Baseline, type Draft } from "../../lib/ui/draft";
-import { actualMinutes, clearTimesPatch, diffText, parseMinutesInput, reasonText, recordedToday, startPatch, stopPatch, timerState, withReason } from "../../lib/ui/exec";
+import { actualMinutes, clearTimesPatch, diffText, parseMinutesInput, recordedToday, startPatch, stopPatch, timerState } from "../../lib/ui/exec";
 import { confirmDayPlanAction } from "./day-actions";
 import type { WeekData, WeekTodo } from "./types";
 import type { PickMode } from "./WeekView";
@@ -180,7 +180,7 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, e
         <Timeline segments={segs} items={items} todos={todos} names={names} colors={colors} extra={(g) => {
           const p = stored.picks.find((x) => x.todo_id === g.run.todoId);
           const t = pl.todoById.get(g.run.todoId);
-          return p && t ? <ExecControls p={p} t={t} planId={stored.plan.root_id} exec={exec} /> : null;
+          return p && t ? <ExecControls p={p} t={t} exec={exec} /> : null;
         }} />
       </>
     );
@@ -245,8 +245,8 @@ function ClockIcon() {
   return <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" /><path d="M10 6.5V10l2.5 1.5" /></svg>;
 }
 
-// The execution controls under a boss of a confirmed plan: start/stop, typed minutes, expected -> actual, and a reason when not done.
-function ExecControls({ p, t, planId, exec }: { p: DayPlanPick; t: WeekTodo; planId: string; exec: { draft: Draft; base: Baseline; setDraft: (f: (d: Draft) => Draft) => void } }) {
+// Start and stop the timer or enter the actual minutes for a confirmed pick.
+function ExecControls({ p, t, exec }: { p: DayPlanPick; t: WeekTodo; exec: { draft: Draft; base: Baseline; setDraft: (f: (d: Draft) => Draft) => void } }) {
   const { draft, base, setDraft } = exec;
   const patch = (p2: Parameters<typeof setTodo>[3]) => setDraft((d) => setTodo(d, base, p.todo_id, p2));
   const dt = draft.todos[p.todo_id];
@@ -272,10 +272,6 @@ function ExecControls({ p, t, planId, exec }: { p: DayPlanPick; t: WeekTodo; pla
       </span>
       <input className="pd-exmin" aria-label="걸린 분" inputMode="numeric" value={shown} onChange={(e) => { const v = parseMinutesInput(e.target.value); if (v !== "ignore") patch({ minutes: v }); }} />
       {diff && <span className="pd-exdiff">{diff}</span>}
-      {!done && (
-        <input className="pd-exwhy" aria-label="사유" placeholder="사유" maxLength={200} value={reasonText(draft, p.todo_id, p.miss_reason)}
-          onChange={(e) => setDraft((d) => withReason(d, planId, p.todo_id, e.target.value))} />
-      )}
     </div>
   );
 }

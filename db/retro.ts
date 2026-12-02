@@ -36,6 +36,38 @@ type MissingMinutes = { done_without_minutes: number };
 const DRILL = Object.freeze({ all: "all", done: "done", late: "late", blocked: "blocked" } as const);
 const scopes = TODO_SCOPE_PREDICATES;
 
+type RetroEvidence = {
+  id: string;
+  title: string;
+  character_name: string | null;
+  expected_minutes: number | null;
+  actual_minutes: number;
+  reasons: string[];
+};
+
+export async function getRetroEvidence(
+  sql: SqlClient, planRootId: string, scope: keyof typeof DRILL, now: Date,
+): Promise<RetroEvidence[]> {
+  const root = validateId(planRootId, "plan_id");
+  const instant = validateDate(now, "now");
+  if (!Object.hasOwn(DRILL, scope)) throw new ValidationError("scope", "Choose a retro evidence scope.");
+  // Match the totals, including a historical todo whose character was later hidden.
+  return await sql.query(
+    `SELECT t.id, t.title, c.name AS character_name, t.expected_minutes, t.actual_minutes,
+       ARRAY(SELECT DISTINCT reason FROM (
+         SELECT t.miss_reason AS reason
+         UNION ALL
+         SELECT r.miss_reason FROM run_record r WHERE r.todo_id = t.id AND r.use_yn = 'Y'
+       ) AS reasons WHERE reason IS NOT NULL ORDER BY reason) AS reasons
+     FROM todo_state t
+     LEFT JOIN game_character c ON c.id = t.character_id
+     CROSS JOIN (SELECT $2::timestamptz AS as_of) AS clock
+     WHERE t.plan_id = $1 AND (${scopes[scope]})
+     ORDER BY t.due_at, t.id`,
+    [root, instant],
+  ) as RetroEvidence[];
+}
+
 // Counting IDs keeps the left-join row for an empty plan out of all counts.
 export const RETRO_TOTALS_SQL = `
   count(t.id) FILTER (WHERE ${scopes.all})::int AS plan_count,

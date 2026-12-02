@@ -18,6 +18,9 @@ import { draftProblem, entriesOf, ownersOf } from "../../lib/ui/edit-model";
 import { Spinner } from "../components/Spinner";
 import { DayPanel, useDayPlanner, type DayLoad } from "./DayPanel";
 import { loadDayAction } from "./day-actions";
+import { loadPendingRetroAction } from "./retro-actions";
+import { RetroCard } from "./RetroCard";
+import type { PendingRetro } from "../../lib/ui/retro";
 import { EditView } from "./EditView";
 import { useDraft } from "./useDraft";
 import { WeekView } from "./WeekView";
@@ -31,6 +34,16 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: day
   // The mode is client state: the URL only gives its first value (and follows back/forward).
   const [mode, setMode] = useState<Mode>(editProp ? "edit" : "view");
   const edit = mode === "edit";
+  const [pendingRetro, setPendingRetro] = useState<PendingRetro | null>(null);
+  const [retroBusy, setRetroBusy] = useState(false);
+  const retroFetched = useRef(false);
+  useEffect(() => {
+    if (edit || retroFetched.current) return;
+    retroFetched.current = true;
+    void loadPendingRetroAction().then((result) => {
+      if (result.ok) setPendingRetro(result.retro);
+    }).catch(() => {});
+  }, [edit]);
   // The day panel's own data (doping table, today's stored plan) is fetched AFTER the home has rendered, once: the home gets no blocking extra round trip.
   const [dayData, setDayData] = useState<DayLoad | null>(null);
   const [dayLoading, setDayLoading] = useState(false);
@@ -72,7 +85,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: day
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false); // a screenshot is being read: locked like during `반영`
   const tokens = useRef(createRequestTokens()).current;
-  const locked = busy || reading;
+  const locked = busy || reading || retroBusy;
   const reader = useMemo(() => ({ begin: () => { setReading(true); return tokens.begin(); }, isCurrent: tokens.isCurrent, end: () => setReading(false) }), [tokens]);
   useEffect(() => () => tokens.cancel(), [tokens]); // unmounted: a late result is discarded
   useEffect(() => { tokens.cancel(); }, [edit, tokens]); // the mode changed: so is the draft's context
@@ -106,7 +119,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: day
 
   async function apply(): Promise<boolean> {
     const keyed = toChanges(draft, base);
-    if (!keyed.length || busy || reading || problem) return false; // the same check as the bottom button
+    if (!keyed.length || locked || problem) return false; // the same check as the bottom button
     setBusy(true);
     setToast(null);
     const r = await applyChanges(keyed.map((k) => k.change));
@@ -196,9 +209,15 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: day
   }, [restored]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <Shell wide notice={NOTICE} mode={mode} onMode={goMode}>
+    <Shell wide notice={NOTICE} mode={mode} onMode={goMode} retroLocked={retroBusy}>
       {staleNote > 0 && (
         <p className="pd-banner" role="status">지난 날짜의 체크 {staleNote}개는 버렸습니다. <button type="button" className="pd-link2" onClick={() => setStaleNote(0)}>확인</button></p>
+      )}
+      {!edit && pendingRetro && (
+        <RetroCard key={pendingRetro.planId} retro={pendingRetro} locked={busy || reading} onBusy={setRetroBusy} onDone={() => {
+          setPendingRetro(null);
+          router.refresh();
+        }} />
       )}
       <div className="pd-busyw" inert={locked}>{/* nothing can be edited while a request is in flight */}
         {edit ? (

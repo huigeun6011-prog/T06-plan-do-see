@@ -11,5 +11,6 @@ export default {
   outputFileTracingIncludes: {
     "/": ["./data/boss-catalog.csv", "./public/maple/boss-icons/index.csv", "./data/doping-items.csv"],
     "/register": ["./data/boss-catalog.csv"],
+    "/retro": ["./public/maple/boss-icons/index.csv"],
   },
 };

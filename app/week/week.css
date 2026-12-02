@@ -360,7 +360,6 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-xc .pd-ib svg { width: 14px; height: 14px; }
 .pd .pd-xc input { min-height: 28px; padding: 0 6px; font-size: .8rem; }
 .pd .pd-xc input.pd-exmin { width: 52px; text-align: center; }
-.pd .pd-xc input.pd-exwhy { width: 88px; }
 .pd-exdiff { color: var(--dim); font-size: .72rem; white-space: nowrap; }
 .pd .pd-extimer .pd-ib[aria-pressed="true"] { background: var(--line); border-color: var(--dim); }
 @media (max-width: 559px) {
