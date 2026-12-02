@@ -361,3 +361,12 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-daychip { font-size: .95rem; }
 .pd-cell[data-done="true"] .pd-pickno { opacity: .45; }
 @media (prefers-reduced-motion: reduce) { .pd-daybar .pd-chev { transition: none; } }
+
+/* ===== execution list of a confirmed plan ===== */
+.pd-exec { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.pd-exrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
+.pd-extimer { display: inline-flex; gap: 4px; }
+.pd .pd-extimer .pd-ib[aria-pressed="true"] { background: var(--line); border-color: var(--dim); }
+.pd-exrow input.pd-exmin { width: 64px; min-height: 40px; text-align: center; }
+.pd-exdiff { color: var(--dim); font-size: .85rem; white-space: nowrap; }
+.pd-exrow input.pd-exwhy { flex: 1 1 160px; min-width: 0; min-height: 40px; }

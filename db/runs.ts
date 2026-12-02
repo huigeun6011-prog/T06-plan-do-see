@@ -1,3 +1,4 @@
+import { minutesFromTimes } from "../lib/run-minutes";
 import type { NeonQueryFunctionInTransaction } from "@neondatabase/serverless";
 import { type SqlClient, violatesConstraint } from "./client";
 import { serializeTodo, type TodoState, type TodoStateRow } from "./todos";
@@ -199,7 +200,7 @@ export async function setRunTimes(
   if (end !== undefined && end > now.getTime() + 2 * minute) {
     throw new ValidationError("ended_at", "종료 시각이 서버 시간보다 2분 넘게 앞서 있습니다. 기기의 시계를 확인하세요.");
   }
-  const minutes = start !== undefined && end !== undefined ? Math.max(0, Math.round((end - start) / minute)) : null;
+  const minutes = minutesFromTimes(started, ended); // the same rule as the browser (lib/run-minutes.ts)
   const [result] = await sql`
     WITH target AS (
       SELECT r.id FROM run_record r

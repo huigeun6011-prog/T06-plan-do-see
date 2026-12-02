@@ -1,7 +1,8 @@
 import type { Change, EntryFields } from "../changes";
 
 // The browser-side draft: nothing is sent until `반영`. Pure helpers, no React.
-export type TodoDraft = { done?: boolean; units?: number; minutes?: number | null };
+// startedAt/endedAt: run times typed with the start/stop buttons (null = clear); they are sent only together with the check.
+export type TodoDraft = { done?: boolean; units?: number; minutes?: number | null; startedAt?: string | null; endedAt?: string | null };
 export type NewChar = { tempId: string; name: string; color: string | null };
 export type NewEntry = { tempId: string; ownerId: string; fields: EntryFields };
 
@@ -13,6 +14,7 @@ export type Draft = {
   // What each change was made against (set on the first change; older drafts have none and fall back to the current base):
   editVer?: Record<string, string>; // entry root id -> the entry version it was edited against
   todoDate?: Record<string, string>; // todo id -> the Seoul date its check was made on
+  pickMiss?: Record<string, { planId: string; reason: string | null }>; // todo id -> the reason a planned pick was not done
 };
 
 export const DRAFT_KEY = "pd-draft-v1";
@@ -28,6 +30,7 @@ export type Baseline = {
   chars: { id: string; name: string; color: string | null }[]; // in server order
   entries: BaseEntry[]; // in server order
   todos: Record<string, BaseTodo>;
+  day?: { planId: string; miss: Record<string, string | null> }; // today's stored plan (root id) and its saved reasons, once loaded
 };
 
 export type Keyed = { change: Change; key: string };
@@ -79,7 +82,17 @@ export function toChanges(draft: Draft, base: Baseline): Keyed[] {
     const runDate = draft.todoDate?.[todoId] ?? base.today;
     if (t.done !== undefined && t.done !== b.is_done) push(`todo.done:${todoId}`, { op: "todo.done", todoId, done: t.done, runDate });
     if (t.units !== undefined && t.units !== b.today_units) push(`todo.units:${todoId}`, { op: "todo.units", todoId, units: t.units, runDate });
-    if (t.minutes !== undefined && t.minutes !== b.minutes) push(`todo.minutes:${todoId}`, { op: "todo.minutes", todoId, runDate, minutes: t.minutes });
+    // Times and typed minutes need a run record: they go out only when the todo is (being) recorded today.
+    const recorded = t.done === true || (t.units ?? b.today_units) > 0 || (t.done === undefined && b.is_done);
+    if (recorded && (t.startedAt !== undefined || t.endedAt !== undefined)) {
+      push(`run.times:${todoId}`, { op: "run.times", todoId, runDate, startedAt: t.startedAt ?? null, endedAt: t.endedAt ?? null });
+    }
+    if (recorded && t.minutes !== undefined && t.minutes !== b.minutes) push(`todo.minutes:${todoId}`, { op: "todo.minutes", todoId, runDate, minutes: t.minutes });
+  }
+  // Reasons for planned picks that were not done (only against today's stored plan, and only when the text changed).
+  for (const [todoId, m] of Object.entries(draft.pickMiss ?? {})) {
+    if (!base.day || m.planId !== base.day.planId || (m.reason ?? null) === (base.day.miss[todoId] ?? null)) continue;
+    push(`pick.miss:${todoId}`, { op: "pick.miss", planId: m.planId, todoId, reason: m.reason });
   }
   return out;
 }
@@ -152,6 +165,16 @@ export function afterApply(draft: Draft, applied: Keyed[], ids: Record<string, s
         if (cur && same(cur.filter((x) => !gone.has(x)), c.rootIds)) delete d.entries.order[c.characterId];
         break;
       }
+      case "run.times": {
+        const t = d.todos[c.todoId];
+        if (!t) break;
+        if ((t.startedAt ?? null) === c.startedAt && (t.endedAt ?? null) === c.endedAt) { delete t.startedAt; delete t.endedAt; }
+        if (!Object.keys(t).length) delete d.todos[c.todoId];
+        break;
+      }
+      case "pick.miss":
+        if (d.pickMiss?.[c.todoId] && (d.pickMiss[c.todoId].reason ?? null) === c.reason) delete d.pickMiss[c.todoId];
+        break;
       case "todo.done": case "todo.units": case "todo.minutes": {
         const t = d.todos[c.todoId];
         if (!t) break;
@@ -164,6 +187,7 @@ export function afterApply(draft: Draft, applied: Keyed[], ids: Record<string, s
     }
   }
   pruneStamps(d);
+  if (d.pickMiss && !Object.keys(d.pickMiss).length) delete d.pickMiss;
   let json = JSON.stringify(d);
   for (const [temp, real] of Object.entries(ids)) json = json.replaceAll(`"${temp}"`, `"${real}"`);
   const out: Draft = JSON.parse(json);
@@ -184,6 +208,7 @@ export function setTodo(draft: Draft, base: Baseline, todoId: string, patch: Tod
   const b = base.todos[todoId];
   const stale = isStaleTodo(draft, todoId, base.today); // an earlier day's check is replaced by today's click
   const t: TodoDraft = { ...(stale ? {} : draft.todos[todoId]), ...patch };
+  for (const k of Object.keys(t) as (keyof TodoDraft)[]) if (t[k] === undefined) delete t[k]; // an undefined value removes the key
   if (b) {
     if (t.done === b.is_done) delete t.done;
     if (t.units === b.today_units) delete t.units;
@@ -241,6 +266,13 @@ export function normalizeDraft(draft: Draft, base: Baseline): Draft {
     if (!knownChars.has(owner) || same(ids, saved) || same(ids, appended)) delete d.entries.order[owner];
     else d.entries.order[owner] = ids;
   }
+  if (d.pickMiss) {
+    for (const [id, m] of Object.entries(d.pickMiss)) {
+      // Against a loaded plan: a different plan (another day) or an unchanged text is no change. Not loaded yet: keep.
+      if (base.day && (m.planId !== base.day.planId || (m.reason ?? null) === (base.day.miss[id] ?? null))) delete d.pickMiss[id];
+    }
+    if (!Object.keys(d.pickMiss).length) delete d.pickMiss;
+  }
   // Remember what the surviving changes were made against (first change wins).
   for (const id of Object.keys(d.entries.edit)) {
     const v = baseEntry.get(id)?.version;
@@ -288,7 +320,9 @@ const FIELD_CHECKS: Record<keyof EntryFields, (v: unknown) => boolean> = {
 const keysOk = (o: Record<string, unknown>) => Object.entries(o).every(([k, v]) => Object.hasOwn(FIELD_CHECKS, k) && FIELD_CHECKS[k as keyof EntryFields](v));
 const fieldsOk = (x: unknown) => isObj(x) && Object.keys(FIELD_CHECKS).every((k) => k in x) && keysOk(x);
 const patchOk = (x: unknown) => isObj(x) && keysOk(x);
-const todoOk = (x: unknown) => isObj(x) && (x.done === undefined || typeof x.done === "boolean") && (x.units === undefined || num(x.units)) && (x.minutes === undefined || x.minutes === null || num(x.minutes));
+const todoOk = (x: unknown) => isObj(x) && (x.done === undefined || typeof x.done === "boolean") && (x.units === undefined || num(x.units)) && (x.minutes === undefined || x.minutes === null || num(x.minutes))
+  && (x.startedAt === undefined || strOrNull(x.startedAt)) && (x.endedAt === undefined || strOrNull(x.endedAt));
+const missOk = (x: unknown) => isObj(x) && isStr(x.planId) && strOrNull(x.reason);
 
 // Strict shape check for a draft read back from storage: anything off and the whole draft is dropped.
 export function isDraft(x: unknown): x is Draft {
@@ -299,7 +333,7 @@ export function isDraft(x: unknown): x is Draft {
     && mapOf(chars.rename, isStr) && mapOf(chars.color, strOrNull) && strArray(chars.hidden) && (chars.order === null || strArray(chars.order))
     && Array.isArray(entries.added) && entries.added.every((e) => isObj(e) && isStr(e.tempId) && isStr(e.ownerId) && fieldsOk(e.fields))
     && mapOf(entries.edit, patchOk) && strArray(entries.deleted) && mapOf(entries.order, strArray)
-    && (x.editVer === undefined || mapOf(x.editVer, isStr)) && (x.todoDate === undefined || mapOf(x.todoDate, isStr));
+    && (x.editVer === undefined || mapOf(x.editVer, isStr)) && (x.todoDate === undefined || mapOf(x.todoDate, isStr)) && (x.pickMiss === undefined || mapOf(x.pickMiss, missOk));
 }
 
 export function parseDraft(text: string | null): Draft | null {

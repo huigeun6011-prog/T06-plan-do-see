@@ -36,13 +36,13 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: day
   const [dayLoading, setDayLoading] = useState(false);
   const [dayOpen, setDayOpen] = useState(dayProp && !editProp); // old `/?day=1` links open it expanded
   const dayFetched = useRef(false);
+  const fetchDay = () => loadDayAction().then((r) => { if (r.ok) setDayData({ items: r.items, itemsProblem: r.itemsProblem, stored: r.stored, today: r.today }); });
   useEffect(() => {
     if (mode !== "view" || dayFetched.current) return;
     dayFetched.current = true;
     setDayLoading(true);
-    loadDayAction().then((r) => { if (r.ok) setDayData({ items: r.items, itemsProblem: r.itemsProblem, stored: r.stored, today: r.today }); })
-      .catch(() => { dayFetched.current = false; }).finally(() => setDayLoading(false));
-  }, [mode]);
+    fetchDay().catch(() => { dayFetched.current = false; }).finally(() => setDayLoading(false));
+  }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const pop = () => setMode((m) => modeOnPop(location.pathname, location.search, m));
     window.addEventListener("popstate", pop);
@@ -57,7 +57,12 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: day
     if (shouldRefreshOnSwitch(mode, next)) router.refresh(); // background: the screen has already switched
   };
   const { draft, setDraft, restored } = useDraft();
-  const base = useMemo(() => baselineOf(week, reg), [week, reg]);
+  // The baseline also knows today's stored plan and its saved reasons (for the `pick.miss` changes).
+  const base = useMemo(() => {
+    const b = baselineOf(week, reg);
+    const st = dayData?.stored;
+    return st ? { ...b, day: { planId: st.plan.root_id, miss: Object.fromEntries(st.picks.map((p) => [p.todo_id, p.miss_reason])) } } : b;
+  }, [week, reg, dayData]);
   const view = useMemo(() => applyDraftToWeek(week, draft), [week, draft]);
   const rank = useMemo(() => new Map(reg.characters.flatMap((g) => g.entries).map((e, i) => [e.root_id, i] as const)), [reg]); // saved entry order
   const colors = useMemo(() => allCharacterColors(reg.characters.map((g) => g.character)), [reg]);
@@ -140,6 +145,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: day
     const bad = Object.keys(fails).length;
     setToast(bad ? null : "반영했습니다");
     router.refresh();
+    if (dayData?.stored) void fetchDay().catch(() => {}); // the saved reasons and times come back with the stored plan
     return bad === 0;
   }
 
@@ -200,7 +206,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: day
         ) : (
           <WeekView
             data={view} edits={{ base, setDraft: setD, failed }} colors={colors} rank={rank} onEdit={() => goMode("edit")} pick={planner.pickMode(dayOpen)}
-            panel={<DayPanel planner={planner} data={dayData} loading={dayLoading} open={dayOpen} onToggle={() => setDayOpen((o) => !o)} colors={colors} />}
+            panel={<DayPanel planner={planner} data={dayData} loading={dayLoading} open={dayOpen} onToggle={() => setDayOpen((o) => !o)} colors={colors} exec={{ draft, base, setDraft: setD }} />}
           />
         )}
       </div>
