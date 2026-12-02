@@ -75,7 +75,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: day
   const base = useMemo(() => {
     const b = baselineOf(week, reg);
     const st = dayData?.stored;
-    return st ? { ...b, day: { planId: st.plan.root_id, miss: Object.fromEntries(st.picks.map((p) => [p.todo_id, p.miss_reason])) } } : b;
+    return st ? { ...b, day: { planId: st.plan.id, miss: Object.fromEntries(st.picks.map((p) => [p.todo_id, p.miss_reason])) } } : b;
   }, [week, reg, dayData]);
   const view = useMemo(() => applyDraftToWeek(week, draft), [week, draft]);
   const rank = useMemo(() => new Map(reg.characters.flatMap((g) => g.entries).map((e, i) => [e.root_id, i] as const)), [reg]); // saved entry order

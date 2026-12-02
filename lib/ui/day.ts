@@ -1,7 +1,7 @@
 import type { WeekData, WeekTodo } from "../../db/week";
-import type { ConfirmDayPlanInput, DayPlanPick, DayPlanSource } from "../../db/day-plan";
-import { simulate, transitionMinutesFor, type Plan, type Run, type Segment } from "../day-planner";
-import { dopingLevel } from "../doping";
+import type { ConfirmDayPlanInput, DayPlanPick, DayPlanSource, ReviseDayPlanInput } from "../../db/day-plan";
+import { sequencePlan, simulate, transitionMinutesFor, type MustDoPosition, type MustDos, type Plan, type Run, type Segment } from "../day-planner";
+import { DOPING_LEVELS, dopingLevel } from "../doping";
 import type { DopingItem } from "../doping-items";
 import { DAY_PLAN } from "../limits";
 import { classifyWeekTodo, remainingUnits } from "../week-logic";
@@ -41,6 +41,14 @@ export function buildDayRuns(week: WeekData): { runs: Run[]; todos: Map<string, 
 // The recommendation only plans weekly items: monthly ones (the monthly boss) are done whenever the human likes. A hand pick may still take them.
 export const recommendRuns = (runs: readonly Run[], monthly: ReadonlySet<string>): Run[] => runs.filter((r) => !monthly.has(r.todoId));
 
+export function remainingMustDos(picks: readonly DayPlanPick[], runs: readonly Run[]): MustDos {
+  const eligible = new Set(runs.filter((run) => run.kind === "boss" && run.units > 0 && run.unitMinutes > 0).map((run) => run.todoId));
+  return Object.fromEntries(picks.flatMap((pick): [string, MustDoPosition][] =>
+    pick.must_do && eligible.has(pick.todo_id) && pick.units_today - pick.units_before < pick.planned_units
+      ? [[pick.todo_id, pick.must_do]] : [],
+  ));
+}
+
 // ---- pick mode ------------------------------------------------------------------------------------
 
 export type Picks = Record<string, number>; // todo id -> planned units (>= 1)
@@ -61,7 +69,7 @@ const unitsOf = (plan: Plan) => [...plan.segments.flatMap((s) => [...s.blocks.fl
 
 export function picksFromPlan(plan: Plan): Picks {
   const out: Picks = {};
-  for (const r of unitsOf(plan)) out[r.todoId] = (out[r.todoId] ?? 0) + 1;
+  for (const r of unitsOf(plan)) out[r.todoId] = (out[r.todoId] ?? 0) + (r.batchUnits ?? 1);
   return out;
 }
 
@@ -81,28 +89,44 @@ export const pickSource = (picks: Picks, recommended: Picks | null): DayPlanSour
 // ---- confirm ---------------------------------------------------------------------------------------
 
 // The server takes minutes, doping and title from the database: only ids, units, order and block go over.
-export function confirmPayload(plan: Plan, budgetMinutes: number, source: DayPlanSource): ConfirmDayPlanInput {
+export function confirmPayload(plan: Plan, budgetMinutes: number, source: DayPlanSource, today?: string): ConfirmDayPlanInput {
   const picks: ConfirmDayPlanInput["picks"] = [];
   const seen = new Set<string>();
   const counts = picksFromPlan(plan);
   let blockNo = 0;
-  for (const seg of plan.segments) {
-    const place = (todoId: string, no: number | null, level: 2 | 3 | null) => {
+  for (const [i, seg] of plan.segments.entries()) {
+    const place = (run: UnitRun, no: number | null, level: 2 | 3 | null) => {
+      const { todoId } = run;
       if (seen.has(todoId)) return;
       seen.add(todoId);
-      picks.push({ todoId, position: picks.length + 1, plannedUnits: counts[todoId], blockNo: no, blockLevel: level });
+      picks.push({
+        todoId, position: picks.length + 1, plannedUnits: counts[todoId], blockNo: no, blockLevel: level,
+        ...(plan.mustDos && {
+          mustDo: Object.hasOwn(plan.mustDos, todoId) ? plan.mustDos[todoId] : null,
+          sequence: {
+            segment: i + 1, characterId: run.characterId, unitMinutes: run.unitMinutes / (run.batchUnits ?? 1),
+            level: run.level, kind: run.kind === "boss" ? "boss" : "mission",
+          },
+        }),
+      });
     };
-    for (const b of seg.blocks) { blockNo++; for (const r of b.runs) place(r.todoId, blockNo, b.level); }
-    for (const r of seg.freeRuns) place(r.todoId, null, null);
+    for (const b of seg.blocks) { blockNo++; for (const r of b.runs) place(r, blockNo, b.level); }
+    for (const r of seg.freeRuns) place(r, null, null);
   }
-  return { budgetMinutes, pickSource: source, picks };
+  return { budgetMinutes, pickSource: source, picks, ...(today !== undefined && { today }) };
 }
 
 // Shape guard for the server action (values are validated by confirmDayPlan itself).
 export function toConfirmInput(raw: unknown): ConfirmDayPlanInput {
   const o = raw as Partial<ConfirmDayPlanInput> | null;
   if (!o || typeof o !== "object" || !Array.isArray(o.picks)) throw new TypeError("bad confirm input");
-  return { budgetMinutes: o.budgetMinutes as number, pickSource: o.pickSource as DayPlanSource, picks: o.picks };
+  return { budgetMinutes: o.budgetMinutes as number, pickSource: o.pickSource as DayPlanSource, picks: o.picks, today: o.today };
+}
+
+export function toReviseInput(raw: unknown): ReviseDayPlanInput {
+  const input = toConfirmInput(raw);
+  const { expectedVersionId } = raw as ReviseDayPlanInput;
+  return { ...input, today: input.today as string, expectedVersionId };
 }
 
 // ---- timeline display model ------------------------------------------------------------------------
@@ -131,8 +155,8 @@ export function groupUnits(runs: readonly UnitRun[]): RunGroup[] {
   const out: RunGroup[] = [];
   for (const run of runs) {
     const last = out[out.length - 1];
-    if (last && last.run.todoId === run.todoId) last.count++;
-    else out.push({ run, count: 1 });
+    if (last && last.run.todoId === run.todoId) last.count += run.batchUnits ?? 1;
+    else out.push({ run, count: run.batchUnits ?? 1 });
   }
   return out;
 }
@@ -169,21 +193,26 @@ export function segmentView(seg: Segment, items: readonly DopingItem[]): Segment
 
 // The stored plan back into segments (same renderer as a fresh recommendation): consecutive picks of one character make a segment.
 export function segmentsFromPicks(picks: readonly DayPlanPick[], mesoOf: (todoId: string) => number): Segment[] {
-  const { BLOCK_MINUTES, MIN_BLOCK_FILL, SWITCH_MINUTES } = DAY_PLAN;
+  const { BLOCK_MINUTES, MIN_BLOCK_FILL } = DAY_PLAN;
   const sorted = [...picks].sort((a, b) => a.position - b.position);
   const segments: Segment[] = [];
-  for (const p of sorted) {
+  for (const [i, p] of sorted.entries()) {
     const character = p.character_id ?? "";
     let seg = segments[segments.length - 1];
-    if (!seg || seg.characterId !== character) {
+    const sequenced = p.segment_no != null;
+    if (!seg || seg.characterId !== character || (sequenced && p.segment_no !== sorted[i - 1]?.segment_no)) {
       seg = { characterId: character, startMinute: 0, minutes: 0, transitionMinutes: 0, slackMinutes: 0, meso: 0, blocks: [], freeRuns: [] };
       segments.push(seg);
     }
-    const unitMinutes = p.planned_units ? p.planned_minutes / p.planned_units : 0;
-    const level = p.block_level ?? 1;
-    const kind = classifyWeekTodo(p) === "boss" ? "boss" : "mission";
-    const units: UnitRun[] = Array.from({ length: p.planned_units }, () => ({
-      todoId: p.todo_id, characterId: character, title: p.title, unitMinutes, units: 1, mesoPerUnit: mesoOf(p.todo_id), level, kind,
+    const kind = (p.is_boss ?? (classifyWeekTodo(p) === "boss")) ? "boss" : "mission";
+    const level = sequenced
+      ? (kind === "boss" ? DOPING_LEVELS.indexOf(dopingLevel(p.doping)) + 1 : 1) as UnitRun["level"]
+      : p.block_level ?? 1;
+    const batchUnits = sequenced && kind === "boss" ? p.planned_units : 1;
+    const unitMinutes = p.planned_units ? p.planned_minutes / p.planned_units * batchUnits : 0;
+    const units: UnitRun[] = Array.from({ length: p.planned_units / batchUnits }, () => ({
+      todoId: p.todo_id, characterId: character, title: p.title, unitMinutes, units: 1, mesoPerUnit: mesoOf(p.todo_id) * batchUnits, level, kind,
+      ...(batchUnits > 1 && { batchUnits }),
     }));
     seg.minutes += p.planned_minutes;
     seg.meso += units.reduce((s, u) => s + u.mesoPerUnit, 0);
@@ -192,9 +221,7 @@ export function segmentsFromPicks(picks: readonly DayPlanPick[], mesoOf: (todoId
     if (last && last.no === p.block_no) { last.runs.push(...units); }
     else seg.blocks.push({ level: (p.block_level ?? 2) as 2 | 3, runs: units, minutes: 0, transitionMinutes: 0, slackMinutes: 0, capacityMinutes: BLOCK_MINUTES, blockCount: 1, fill: 0, underfilled: false, no: p.block_no } as Segment["blocks"][number]);
   }
-  let startMinute = 0;
   for (const seg of segments) {
-    seg.startMinute = startMinute;
     seg.transitionMinutes = transitionMinutesFor(seg.freeRuns);
     for (const b of seg.blocks) {
       b.minutes = b.runs.reduce((s, r) => s + r.unitMinutes, 0);
@@ -208,8 +235,8 @@ export function segmentsFromPicks(picks: readonly DayPlanPick[], mesoOf: (todoId
       seg.transitionMinutes += b.transitionMinutes;
     }
     seg.slackMinutes = seg.transitionMinutes;
-    startMinute += seg.minutes + seg.transitionMinutes + SWITCH_MINUTES;
   }
+  sequencePlan(segments);
   return segments;
 }
 

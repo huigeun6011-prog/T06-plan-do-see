@@ -113,6 +113,7 @@ describe("segment view and the stored plan", () => {
   it("the stored picks rebuild the same segments and blocks", () => {
     const stored: DayPlanPick[] = confirmPayload(plan, 30, "recommended").picks.map((p, i) => ({
       id: String(i), plan_id: "p", todo_id: p.todoId, position: p.position, block_no: p.blockNo ?? null, block_level: p.blockLevel ?? null,
+      segment_no: null, must_do: null, is_boss: null,
       planned_units: p.plannedUnits, units_before: 0, planned_minutes: 15 * p.plannedUnits, doping: "콜렉터", title: p.todoId, character_id: "c1", miss_reason: null,
       created_at: "", entry_id: p.todoId, tags: ["boss"], done_n: 0, target_count: 1, units_today: 0,
     }));
@@ -154,6 +155,7 @@ describe("the day panel on the home", () => {
 
   const pk = (todo_id: string, o: Partial<DayPlanPick> = {}): DayPlanPick => ({
     id: todo_id, plan_id: "p", todo_id, position: 1, block_no: null, block_level: null, planned_units: 1, units_before: 0, planned_minutes: 10, doping: "base",
+    segment_no: null, must_do: null, is_boss: null,
     title: todo_id, character_id: "c1", miss_reason: null, created_at: "", entry_id: null, tags: [], done_n: 0, target_count: 1, units_today: 0, ...o,
   });
 

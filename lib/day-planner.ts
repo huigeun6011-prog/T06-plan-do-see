@@ -14,6 +14,7 @@ export type Run = {
   mesoPerUnit: number;
   level: Level | DopingLevel | "base";
   kind?: "boss" | "mission"; // Counters must be marked as missions to stay out of blocks.
+  batchUnits?: number; // Counted bosses in a must-do plan are kept together at one position.
 };
 
 type UnitRun = Omit<Run, "level" | "units"> & { level: Level; units: 1 };
@@ -46,11 +47,19 @@ export type Plan = {
   transitionMinutes: number;
   meso: number;
   segments: Segment[];
+  mustDos?: MustDos;
   warnings: (
     | { kind: "shortest-run"; title: string; minutes: number }
     | { kind: "underfilled-block"; characterId: string; fill: number }
   )[];
 };
+
+export type MustDoPosition = "first" | "any" | "last";
+export type MustDos = Readonly<Record<string, MustDoPosition>>;
+export type MustDoPlanResult =
+  | { ok: true; plan: Plan }
+  | { ok: false; requiredMinutes: number }
+  | { ok: false; unavailableTodoIds: string[] };
 
 export type DrinkStep = { minute: number; item: DopingItem };
 
@@ -83,6 +92,19 @@ export function transitionMinutesFor(runs: readonly Pick<Run, "kind">[]): number
     if (runs[i - 1].kind !== "mission" && runs[i].kind !== "mission") gaps++;
   }
   return gaps * DAY_PLAN.TRANSITION_MINUTES;
+}
+
+// A boundary resets the doping sequence even if the next stretch uses the same character.
+export function sequencePlan(segments: Segment[]): { minutes: number; transitionMinutes: number } {
+  let minutes = 0;
+  let transitionMinutes = 0;
+  for (const [i, segment] of segments.entries()) {
+    if (i && segments[i - 1].characterId !== segment.characterId) minutes += SWITCH_MINUTES;
+    segment.startMinute = minutes + transitionMinutes;
+    minutes += segment.minutes;
+    transitionMinutes += segment.transitionMinutes;
+  }
+  return { minutes, transitionMinutes };
 }
 
 function groupRuns(runs: readonly Run[]): CharacterRuns[] {
@@ -551,4 +573,68 @@ export function recommend(runs: readonly Run[], items: readonly DopingItem[], mi
   }));
   addFillers(characters, packings, budget);
   return finish(characters, packings, items);
+}
+
+export const mustDoCandidates = (runs: readonly Run[], characterId: string): Run[] =>
+  runs.filter((run) => run.characterId === characterId && run.kind === "boss" && run.units > 0 && run.unitMinutes > 0);
+
+function batchBoss(run: Run): Run {
+  if (run.kind !== "boss" || run.units <= 1) return run;
+  return { ...run, units: 1, batchUnits: run.units, unitMinutes: run.unitMinutes * run.units, mesoPerUnit: run.mesoPerUnit * run.units };
+}
+
+// Pack each stretch independently so a pin cannot move a run away from its previewed block.
+// The middle recommendation can spend only the budget left by the required stretches.
+export function recommendWithMustDos(
+  runs: readonly Run[], items: readonly DopingItem[], minutes: number, mustDos: MustDos,
+  monthly: ReadonlySet<string> = new Set(),
+): MustDoPlanResult {
+  const optional = runs.filter((run) => !Object.hasOwn(mustDos, run.todoId) && !monthly.has(run.todoId));
+  return planWithMustDos(runs, optional, items, minutes, mustDos, "recommended");
+}
+
+export function arrangeWithMustDos(
+  runs: readonly Run[], selected: readonly Run[], items: readonly DopingItem[], minutes: number, mustDos: MustDos,
+): MustDoPlanResult {
+  const optional = selected.filter((run) => !Object.hasOwn(mustDos, run.todoId));
+  return planWithMustDos(runs, optional, items, minutes, mustDos, "own");
+}
+
+function planWithMustDos(
+  runs: readonly Run[], optional: readonly Run[], items: readonly DopingItem[],
+  minutes: number, mustDos: MustDos, source: "recommended" | "own",
+): MustDoPlanResult {
+  const middlePlan = source === "recommended" ? recommend : arrange;
+  const ids = Object.keys(mustDos);
+  if (!ids.length) return { ok: true, plan: middlePlan(optional, items, minutes) };
+  const byId = new Map(runs.filter((run) => run.kind === "boss" && run.units > 0 && run.unitMinutes > 0).map((run) => [run.todoId, run]));
+  const unavailableTodoIds = ids.filter((id) => !byId.has(id));
+  if (unavailableTodoIds.length) return { ok: false, unavailableTodoIds };
+
+  const required = ids.map((id) => batchBoss(byId.get(id)!));
+  const stretch = (position: MustDoPosition) => arrange(required.filter((run) => mustDos[run.todoId] === position), items);
+  const first = stretch("first");
+  const any = stretch("any");
+  const last = stretch("last");
+  const requiredMinutes = sequencePlan([...first.segments, ...any.segments, ...last.segments]).minutes;
+  const budget = Math.min(MAX_BUDGET_MINUTES, Math.max(0, Math.floor(minutes)));
+  if (requiredMinutes > budget) return { ok: false, requiredMinutes };
+
+  const optionalBatches = optional.map(batchBoss);
+  let middleBudget = budget - requiredMinutes;
+  let middle = middlePlan(optionalBatches, items, middleBudget);
+  let segments = [...first.segments, ...any.segments, ...middle.segments, ...last.segments];
+  let totals = sequencePlan(segments);
+  if (source === "own" && totals.minutes > budget) return { ok: false, requiredMinutes: totals.minutes };
+  while (totals.minutes > budget) {
+    middleBudget = Math.max(0, middleBudget - (totals.minutes - budget));
+    middle = recommend(optionalBatches, items, middleBudget);
+    segments = [...first.segments, ...any.segments, ...middle.segments, ...last.segments];
+    totals = sequencePlan(segments);
+  }
+  return { ok: true, plan: {
+    ...totals, segments, mustDos: { ...mustDos },
+    meso: segments.reduce((sum, segment) => sum + segment.meso, 0),
+    warnings: [...first.warnings, ...any.warnings, ...middle.warnings.filter((w) => w.kind !== "shortest-run"), ...last.warnings],
+  } };
 }
