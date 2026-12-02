@@ -64,6 +64,27 @@ describe("daily plans", () => {
     await expect(getDayPlan(sql, "2026-12-04")).resolves.toBeNull();
   });
 
+  it("accepts the payload the day screen sends: a doping boss, a monthly boss and a counter in one plan", async () => {
+    const character = await createCharacter(sql, "Hero");
+    const base = { character_id: character.id, reward_meso: 0, party_size: 1, target_count: 1 };
+    await createEntry(sql, { ...base, period_kind: "weekly", title: "하드 스우", clear_minutes: 15, doping: "풀도핑" });
+    await createEntry(sql, { ...base, period_kind: "weekly", title: "사냥", clear_minutes: 30, target_count: 6, doping: "", tags: ["mission"] });
+    await createEntry(sql, { ...base, period_kind: "monthly", title: "하드 검은 마법사", clear_minutes: 10, doping: "콜렉터" });
+    const weekly = await ensurePeriodPlan(sql, "weekly", now);
+    const monthly = await ensurePeriodPlan(sql, "monthly", now);
+    const byTitle = async (root: string) => new Map((await listTodos(sql, { planRootId: root }, now)).map((t) => [t.title, t.id]));
+    const w = await byTitle(weekly.root_id);
+    const m = await byTitle(monthly.root_id);
+    const created = await confirm([
+      { todoId: w.get("하드 스우")!, position: 1, plannedUnits: 1, blockNo: 1, blockLevel: 3 },
+      { todoId: m.get("하드 검은 마법사")!, position: 2, plannedUnits: 1, blockNo: 1, blockLevel: 3 },
+      { todoId: w.get("사냥")!, position: 3, plannedUnits: 2, blockNo: null, blockLevel: null },
+    ]);
+    expect(created.plan).toMatchObject({ expected_minutes: 15 + 10 + 60, success_criteria: "계획한 3개 완료" });
+    const stored = await getDayPlan(sql, day);
+    expect(stored?.picks.map((p) => [p.title, p.planned_units, p.block_level])).toEqual([["하드 스우", 1, 3], ["하드 검은 마법사", 1, 3], ["사냥", 2, null]]);
+  });
+
   it("rejects empty picks without taking the day's plan slot", async () => {
     const { boss } = await setup();
     await expect(confirm([])).rejects.toMatchObject({
