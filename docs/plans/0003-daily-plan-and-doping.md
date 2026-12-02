@@ -1,6 +1,6 @@
 # 0003 — Daily plan, `오늘 N분`, doping timeline
 
-- **Status:** Draft by the Planner (2026-12-02), waiting for the human's answers to A1-A6 (section 8) and the order of chunks. Nothing is built.
+- **Status:** Accepted as the design (2026-12-02): route chosen, A1 answered, A2-A5 on their defaults, A6 done in the table; ADR 0009 and 0010 record the decisions. Chunks D0 and D2 are done; D1 (`feat/day-planner`) and D3 (`feat/day-plan-server`) are in flight.
 - **Date:** 2026-12-02
 - **Author:** Planner, saved by the Orchestrator
 - **Related decisions:** STATUS decision log 2026-12-02 (daily plan), `data/doping-items.csv`

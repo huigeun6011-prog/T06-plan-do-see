@@ -23,14 +23,15 @@ In scope (confirmed, see STATUS decision log):
 - Weekly entries (reset Thursday 00:00 KST) and monthly entries (reset 1st 00:00 KST), including one account-level monthly entry with no character.
 - Overview of what is left per character, with remaining minutes.
 - "Today" suggestion: input minutes and party availability, get the set with the highest net meso that fits. Advisory, never enforced.
-- Monthly doping-coin forecast.
+- Monthly doping-coin forecast (recorded, not built: only the Champion's Blessing costs coins, about 1,200 per 30-minute block).
+- Daily plan (`오늘 N분`): a recommendation over all characters, confirmed once per day, with a daily retro (ADR 0009, ADR 0010, plan 0003).
 - Retro improvement by an AI recap (button, server-side key, built last).
 
 Planned later (not started): automatic clear-time measurement from a browser screen share, analysed in the browser (see STATUS decision log). Manual entry stays as the fallback.
 
 Non-goals (explicitly out of scope):
 - Letting the AI compute retro numbers or change registrations directly.
-- Choosing doping for the user, simulating doping timers, damage-efficiency calculation, doping swap advice.
+- Choosing doping prices or market values, damage-efficiency calculation, doping swap advice, live buff timers. (Changed 2026-12-02: the plan MAY list which doping to drink in a timeline for the human's own doping levels; the human assigns the level of each boss, see ADR 0010.)
 - Boss price or market tracking.
 - Predicting whether the week can be completed.
 - Reading game memory, hooking the process or intercepting game traffic.

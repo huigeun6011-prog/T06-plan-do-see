@@ -60,6 +60,8 @@ ALEPH task 6: a Plan-Do-See diary for the owner's weekly MapleStory (KR) boss ro
 
 ## In flight
 
+**2026-12-02 daily plan chunks:** D0 docs done (ADR 0009, ADR 0010, PROJECT.md scope edit). IN FLIGHT: D1 `feat/day-planner` (Implementer: doping CSV parser, `DAY_PLAN` constants, `lib/day-planner.ts`, pure, worktree `../T06-planner`) and D3 `feat/day-plan-server` (Implementer: additive schema, `confirmDayPlan`, guards, export and contract, dev/test DB only, worktree `../T06-dayplan`). Production is NOT touched; the schema step needs the human's OK and a fresh `/export`. Next after both return: D4 (the `오늘` screen), D5, D6.
+
 Nothing is running. Everything launched on 2026-12-01 returned, was checked (full DB suite 492 tests green on `dev/local`, 288 non-DB tests and the build on `main`) and is pushed. Workers of that day and their branches: QHD recognizer `feat/recognizer-qhd`, mode switch and catalog cache `feat/edit-switch-fast`, cheap week load `feat/load-week-fast`, 24 colors `feat/colors-24-data` and `feat/colors-24-ui`, time sync `fix/sync-time-with-progress`, done badge and refresh `feat/done-badge-refresh`. Details: the decision log and `docs/ARCHITECTURE.md`. Earlier work (2026-11-26 to 30): `docs/history/decision-log-2026-11.md`.
 
 ## Decision log
