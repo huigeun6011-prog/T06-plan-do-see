@@ -88,13 +88,12 @@ type SequencePick = {
   planned_units: number; block_no: number | null; block_level: number | null; must_do: MustDoPosition | null;
 };
 
-function validateSequence(picks: SequencePick[], budget: number): void {
+function validateSequence(picks: SequencePick[]): void {
   if (!picks.some((pick) => pick.segment_no !== null)) return;
   const invalid = () => new ValidationError("picks", INVALID_PICKS);
   const rank = (pick: SequencePick) => pick.must_do === "first" ? 0 : pick.must_do === "last" ? 2 : 1;
   const ordered = [...picks].sort((a, b) => a.position - b.position);
   const blocks = new Map<number, SequencePick[]>();
-  let minutes = 0;
   for (const [i, pick] of ordered.entries()) {
     const prev = ordered[i - 1];
     if (pick.position !== i + 1 || !pick.segment_no || rank(pick) < (prev ? rank(prev) : 0)) throw invalid();
@@ -103,9 +102,7 @@ function validateSequence(picks: SequencePick[], budget: number): void {
           (prev.block_no === null && pick.block_no !== null)) throw invalid();
     } else {
       if (pick.segment_no !== (prev?.segment_no ?? 0) + 1) throw invalid();
-      if (prev && pick.preview_character_id !== prev.preview_character_id) minutes += DAY_PLAN.SWITCH_MINUTES;
     }
-    minutes += pick.preview_unit_minutes! * pick.planned_units;
     if (pick.block_no === null) {
       if (pick.block_level !== null || pick.preview_level !== 1) throw invalid();
       continue;
@@ -127,7 +124,6 @@ function validateSequence(picks: SequencePick[], budget: number): void {
     if (Math.max(0, ...high.map((p) => p.preview_level!)) !== block[0].block_level ||
         (longest > DAY_PLAN.BLOCK_MINUTES && high.length > 1) || used > capacity) throw invalid();
   }
-  if (minutes > budget) throw new ValidationError("budget_minutes", `최소 ${minutes}분이 필요합니다.`);
 }
 
 async function readDayPlan(sql: SqlClient, startsAt: Date): Promise<DayPlan | null> {
@@ -186,9 +182,10 @@ async function writeDayPlan(
       new Set(picks.map((pick) => pick.position)).size !== picks.length) {
     throw new ValidationError("picks", "Use each todo and position only once.");
   }
-  validateSequence(picks, budget);
+  validateSequence(picks);
+  const enforceBudget = expectedVersion !== null || picks.some((pick) => pick.segment_no !== null);
 
-  const [, , [inserted]] = await sql.transaction((tx) => [
+  const [, [checked], [inserted]] = await sql.transaction((tx) => [
     // Run and registration writes use this same todo lock. Read remaining units after the lock.
     tx`SELECT id FROM todo WHERE id = ANY(${picks.map((pick) => pick.todo_id)}::bigint[]) ORDER BY id FOR UPDATE`,
     tx`
@@ -210,15 +207,25 @@ async function writeDayPlan(
           AND NOT t.is_done AND pick.planned_units <= t.target_count - t.done_n
           AND (t.character_id IS NULL OR c.id IS NOT NULL)
       ), eligible AS (
-        SELECT *, unit_minutes * planned_units AS planned_minutes FROM candidates
-        WHERE (must_do IS NULL OR (boss AND planned_units = remaining_units))
-          AND (segment_no IS NULL OR (
+        SELECT *, unit_minutes * planned_units AS planned_minutes,
+          character_id IS DISTINCT FROM lag(character_id, 1, character_id) OVER (ORDER BY position) AS switched,
+          (segment_no IS NULL OR (
             is_boss = boss AND preview_character_id = character_id AND preview_unit_minutes = unit_minutes
             AND preview_level = CASE WHEN boss THEN COALESCE(array_position(${[...DOPING_LEVELS]}::text[], doping), 1) ELSE 1 END
-          ))
+          )) IS TRUE AS matches_preview
+        FROM candidates
+        WHERE must_do IS NULL OR (boss AND planned_units = remaining_units)
+      ), totals AS (
+        -- Between-boss transitions are display/retro slack. Fit uses registered run minutes and character switches.
+        SELECT COALESCE(jsonb_agg(to_jsonb(eligible)), '[]'::jsonb)::text AS picks,
+          COALESCE(bool_and(matches_preview), true) AS matches_preview,
+          COALESCE(sum(planned_minutes), 0) AS run_minutes,
+          COALESCE(sum(planned_minutes), 0) + count(*) FILTER (WHERE switched) * ${DAY_PLAN.SWITCH_MINUTES}::int AS fit_minutes
+        FROM eligible
+        HAVING count(*) = ${picks.length}
       ), valid AS (
-        SELECT COALESCE(jsonb_agg(to_jsonb(eligible)), '[]'::jsonb)::text AS picks FROM eligible
-        HAVING count(*) = ${picks.length} AND COALESCE(sum(planned_minutes), 0) <= ${MAX_SQL_INT}
+        SELECT picks FROM totals WHERE matches_preview AND run_minutes <= ${MAX_SQL_INT}
+          AND (NOT ${enforceBudget}::boolean OR fit_minutes <= ${budget})
       ), retired AS (
         UPDATE plan SET use_yn = 'N'
         WHERE id = ${expectedVersion} AND period_kind = 'daily' AND starts_at = ${startsAt} AND use_yn = 'Y'
@@ -226,7 +233,8 @@ async function writeDayPlan(
         RETURNING root_id
       )
       SELECT set_config('pds.daily_picks', COALESCE((SELECT picks FROM valid), ''), true),
-        set_config('pds.daily_root', COALESCE((SELECT root_id::text FROM retired), ''), true)
+        set_config('pds.daily_root', COALESCE((SELECT root_id::text FROM retired), ''), true),
+        (SELECT fit_minutes::text FROM totals WHERE ${enforceBudget}::boolean AND fit_minutes > ${budget}) AS required_minutes
     `,
     // Separate statements keep the active-plan unique indexes safe when retiring a version.
     tx`
@@ -255,11 +263,12 @@ async function writeDayPlan(
         RETURNING *
       ), new_picks AS (
         INSERT INTO plan_pick (plan_id, todo_id, position, block_no, block_level, planned_units,
-          units_before, planned_minutes, doping, title, character_id, created_at, segment_no, must_do, is_boss)
+          units_before, planned_minutes, doping, title, character_id, created_at, segment_no, must_do, is_boss, miss_reason)
         SELECT p.id, e.todo_id, e.position, e.block_no, e.block_level, e.planned_units,
           e.units_before, e.planned_minutes, e.doping, e.title, e.character_id, p.created_at,
-          e.segment_no, e.must_do, e.is_boss
+          e.segment_no, e.must_do, e.is_boss, old_pick.miss_reason
         FROM new_plan p CROSS JOIN eligible e
+        LEFT JOIN plan_pick old_pick ON old_pick.plan_id = ${expectedVersion} AND old_pick.todo_id = e.todo_id
       )
       SELECT * FROM new_plan
     `,
@@ -268,8 +277,10 @@ async function writeDayPlan(
 
   const stored = await readDayPlan(sql, startsAt);
   if (expectedVersion !== null && stored?.id !== expectedVersion) return { conflict: true };
-  if (expectedVersion !== null) throw new ValidationError("picks", INVALID_PICKS);
-  if (stored) return { alreadyConfirmed: true, plan: stored };
+  if (expectedVersion === null && stored) return { alreadyConfirmed: true, plan: stored };
+  if (typeof checked?.required_minutes === "string") {
+    throw new ValidationError("budget_minutes", `최소 ${checked.required_minutes}분이 필요합니다.`);
+  }
   throw new ValidationError("picks", INVALID_PICKS);
 }
 

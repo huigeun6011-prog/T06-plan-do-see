@@ -14,7 +14,7 @@ export type Run = {
   mesoPerUnit: number;
   level: Level | DopingLevel | "base";
   kind?: "boss" | "mission"; // Counters must be marked as missions to stay out of blocks.
-  batchUnits?: number; // Counted bosses in a must-do plan are kept together at one position.
+  batchUnits?: number; // A saved todo has one position and block, so counted bosses share one stretch.
 };
 
 type UnitRun = Omit<Run, "level" | "units"> & { level: Level; units: 1 };
@@ -620,6 +620,8 @@ function planWithMustDos(
   const budget = Math.min(MAX_BUDGET_MINUTES, Math.max(0, Math.floor(minutes)));
   if (requiredMinutes > budget) return { ok: false, requiredMinutes };
 
+  // In a must-do recommendation an optional counted boss is one batch of all remaining units.
+  // A manual selection can pass fewer units, which are still kept in one saved position.
   const optionalBatches = optional.filter((run) => run.units > 0 && run.unitMinutes > 0).map(batchBoss);
   let middleBudget = budget - requiredMinutes;
   let middle = middlePlan(optionalBatches, items, middleBudget);

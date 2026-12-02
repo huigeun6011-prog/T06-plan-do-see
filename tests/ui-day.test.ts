@@ -94,6 +94,20 @@ describe("must-do recommendations", () => {
     expect(arrangeWithMustDos(runs, [weekly], items, 40, pins)).toEqual({ ok: false, requiredMinutes: 48 });
   });
 
+  it("keeps an optional counted boss at one position, including when manually picking fewer units", () => {
+    const counted = { ...bossRun("counted", 10, 10, "쌀먹"), units: 3 };
+    const runs = [first, counted];
+    const mustDos = { first: "first" } as const;
+    const recommended = recommendWithMustDos(runs, items, 15, mustDos);
+    expect(recommended.ok && picksFromPlan(recommended.plan)).toEqual({ first: 1 });
+    const manual = arrangeWithMustDos(runs, [{ ...counted, units: 1 }], items, 15, mustDos);
+    if (!manual.ok) throw new Error("Expected a plan");
+    expect(confirmPayload(manual.plan, 15, "own").picks).toMatchObject([
+      { todoId: "first", position: 1, plannedUnits: 1 },
+      { todoId: "counted", position: 2, plannedUnits: 1 },
+    ]);
+  });
+
   it("reopens adjacent stretches of one character in the same visible order with the same block timing", () => {
     const opt = bossRun("opt", 5, 0, "쌀먹");
     const result = arrangeWithMustDos([first, weekly, opt, last], [weekly, opt], items, 50, { first: "first", last: "last" });

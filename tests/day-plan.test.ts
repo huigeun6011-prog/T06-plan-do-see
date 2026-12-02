@@ -3,7 +3,7 @@ import { createCharacter, hideCharacter } from "../db/characters";
 import { confirmDayPlan, getDayPlan, getDayPlanHistory, reviseDayPlan, setPickMissReason, type DayPlanPickInput } from "../db/day-plan";
 import { createEntry } from "../db/entries";
 import { listPlansNeedingRetro } from "../db/improvement";
-import { editPlan, ensurePeriodPlan, listPlans } from "../db/plans";
+import { editPlan, ensurePeriodPlan, generateTodos, listPlans } from "../db/plans";
 import { getRetro, listRetroHistory } from "../db/retro";
 import { completeTodo } from "../db/runs";
 import { createTodo, deleteTodo, listTodos } from "../db/todos";
@@ -135,6 +135,7 @@ describe("daily plans", () => {
   it("revises the budget twice, keeps each snapshot and its annotations, and leaves runs untouched", async () => {
     const { boss, task } = await setup();
     const { plan: first } = await confirm([pick(boss.id, 1, 3), pick(task.id, 2)]);
+    await setPickMissReason(sql, first.id, boss.id, "First boss reason");
     await setPickMissReason(sql, first.id, task.id, "Original reason");
     await completeTodo(sql, boss.id, now, { units: 1, actual_minutes: 8 });
     const runs = await sql`SELECT * FROM run_record`;
@@ -142,6 +143,7 @@ describe("daily plans", () => {
     const change = { today: day, expectedVersionId: first.id, budgetMinutes: 20, pickSource: "own" as const, picks: [pick(boss.id, 1, 2)] };
     const second = await reviseDayPlan(sql, change, now);
     if ("conflict" in second) throw new Error("Unexpected conflict");
+    expect((await getDayPlan(sql, day))?.picks[0].miss_reason).toBe("First boss reason");
     await expect(reviseDayPlan(sql, change, now)).resolves.toEqual({ conflict: true });
     await expect(setPickMissReason(sql, first.id, task.id, null)).rejects.toMatchObject({ field: "plan_id" });
     await setPickMissReason(sql, second.plan.id, boss.id, "Revision reason");
@@ -157,9 +159,32 @@ describe("daily plans", () => {
     ]);
     expect(history[0].picks).toEqual(firstSnapshot?.picks);
     expect(history[1].picks).toMatchObject([{ plan_id: second.plan.id, todo_id: boss.id, units_before: 1, planned_units: 2, miss_reason: "Revision reason" }]);
-    expect(history[2].picks).toMatchObject([{ todo_id: task.id, miss_reason: null }, { todo_id: boss.id, miss_reason: null }]);
+    expect(history[2].picks).toMatchObject([{ todo_id: task.id, miss_reason: null }, { todo_id: boss.id, miss_reason: "Revision reason" }]);
     expect(history[2]).toEqual(await getDayPlan(sql, day));
     await expect(sql`SELECT * FROM run_record`).resolves.toEqual(runs);
+  });
+
+  it("checks revision fit using registered minutes even without a preview and leaves transition minutes as slack", async () => {
+    const { character, boss, weekly } = await setup();
+    await createEntry(sql, {
+      character_id: character.id, period_kind: "weekly", title: "Another boss",
+      clear_minutes: 5, doping: "base", reward_meso: 0, party_size: 1, target_count: 1,
+    });
+    await generateTodos(sql, weekly.root_id);
+    const second = (await listTodos(sql, { planRootId: weekly.root_id }, now)).find((todo) => todo.title === "Another boss")!;
+    const picks = [pick(boss.id), pick(second.id, 2)];
+    const input = { today: day, budgetMinutes: 11, pickSource: "own" as const, picks };
+    const { plan } = await confirmDayPlan(sql, input, now);
+    expect(plan.expected_minutes).toBe(12); // Existing first confirmations may save an over-budget own plan.
+    const revision = { ...input, expectedVersionId: plan.id };
+    await expect(reviseDayPlan(sql, revision, now)).rejects.toMatchObject({
+      field: "budget_minutes", message: "최소 12분이 필요합니다.",
+    });
+    expect(await getDayPlanHistory(sql, day)).toHaveLength(1);
+    await sql`UPDATE todo SET expected_minutes = 18 WHERE id = ${boss.id}`; // 6 min per boss unit
+    await expect(reviseDayPlan(sql, revision, now)).resolves.toMatchObject({ plan: { budget_minutes: 11, expected_minutes: 11 } });
+    const reopened = segmentsFromPicks((await getDayPlan(sql, day))!.picks, () => 0);
+    expect(reopened.map((segment) => [segment.minutes, segment.transitionMinutes])).toEqual([[11, 1]]);
   });
 
   it("keeps the active version when a replan is stale or ineligible, and accepts an empty remainder", async () => {
