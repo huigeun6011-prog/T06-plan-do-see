@@ -353,7 +353,7 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-hseghead:empty { display: none; }
 .pd-segname { font-weight: 800; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9em; }
 .pd-hruns { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 10px; }
-.pd-hrun { flex: none; display: grid; justify-items: center; align-content: start; gap: 6px; }
+.pd-hrun { flex: none; display: grid; justify-items: start; align-content: start; gap: 6px; }
 .pd-hrun .pd-wtile, .pd-hrun .pd-cellwrap { width: max-content; justify-items: start; }
 .pd-hrun .pd-timer, .pd-hrun .pd-timer * { white-space: nowrap; }
 .pd-hrun .pd-timer { flex: none; max-width: none; }
