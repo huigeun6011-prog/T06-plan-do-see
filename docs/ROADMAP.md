@@ -27,7 +27,6 @@ Screens are wired to the real data one at a time: the UI profile builds the scre
 - [ ] W5 event plans: create, missions, own retro
 - [ ] Doping catalog (on hold, human decision 2026-12-01: the free-text field stays for now; the Planner's design is kept in STATUS; the human gives rules and the item table), then net meso, "today" suggestion and the monthly coin forecast
 - [ ] Phone layout pass: the desktop screens are finished, so make the edit mode, the floating editor, drag and drop (long press) and the import usable on a phone
-- [ ] Tell completed and not completed apart more clearly (human, 2026-12-01; the details are to be decided with the human, for example the look of done cells or a done/open grouping)
 - [ ] Chunk 11 AI recap (ADR 0005): needs the API key in the server environment; built with a fake model first
 
 ## Finish
