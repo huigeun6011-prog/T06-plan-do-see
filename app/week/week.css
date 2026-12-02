@@ -360,7 +360,9 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-hrun .pd-memo { display: contents; }
 .pd .pd-hrun .pd-memobtn { position: absolute; top: 11px; left: 56px; }
 .pd .pd-hrun .pd-memo[data-left="1"] .pd-memobtn { left: -1px; }
-.pd-hrun .pd-memotip { position: static; box-sizing: border-box; width: 150px; margin-top: 4px; }
+/* out of flow: opening a memo must not reflow the plan (pin, confirm); anchored to the tile, text scrolls when long */
+.pd-hrun .pd-memotip { position: absolute; z-index: 17; top: 20px; left: 0; right: auto; box-sizing: border-box; width: 150px; max-height: 96px; overflow-y: auto; margin: 0; }
+.pd-hrun:last-child .pd-memotip { left: auto; right: 0; }
 
 .pd-timer { --timer-tone: var(--dim); display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 3px 0 0; border-radius: var(--r-sm); color: var(--timer-tone); background: color-mix(in srgb, var(--timer-tone) 13%, var(--card)); }
 .pd-timer[data-tone="running"] { --timer-tone: #186c42; }
