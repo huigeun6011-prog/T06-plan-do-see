@@ -64,6 +64,8 @@ Nothing is running. Everything launched on 2026-12-01 returned, was checked (ful
 
 ## Decision log
 
+- 2026-12-02: `npm run dev` refuses to start in a folder whose `.env.local` is not marked `NEON_BRANCH=dev` (`predev` runs `scripts/guard-dev.mjs`; a missing `.env.local` is allowed; it prints no values). Why: the main folder of computer B holds the production address for schema steps and a dev server there would write real data. Limits: it reads only `.env.local` of the current folder (not other `.env*` files or shell variables); `next build` and `npm start` are not guarded.
+
 - 2026-12-02: the 24-color CHECK was applied to `production` (see Next step 1). Production already had 4 characters, so before the apply the Orchestrator read their colors (all NULL) to make sure the DROP then ADD of the constraint could not leave the table without a constraint.
 
 - 2026-12-01: crawlers are asked to stay away: `app/robots.ts` (Disallow /), `robots: noindex, nofollow` metadata and an `X-Robots-Tag` header on every route incl. `/export` (`0f1d5d7` on `dev/local`, not merged). It only stops bots that obey; real access control (login) is task 7. The human asked whether 'return nothing to visitors' is possible: not without a gate, which would break T06-C01 and T06-C82 for the task 6 submission, so it waits for task 7.
