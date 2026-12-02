@@ -64,6 +64,17 @@ describe("daily plans", () => {
     await expect(getDayPlan(sql, "2026-12-04")).resolves.toBeNull();
   });
 
+  it("rejects empty picks without taking the day's plan slot", async () => {
+    const { boss } = await setup();
+    await expect(confirm([])).rejects.toMatchObject({
+      field: "picks", message: "고른 항목이 없습니다",
+    });
+    await expect(sql`SELECT id FROM plan WHERE period_kind = 'daily'`).resolves.toEqual([]);
+    await expect(confirm([pick(boss.id)])).resolves.toEqual({
+      plan: expect.objectContaining({ title: "12/3 일간", period_kind: "daily" }),
+    });
+  });
+
   it("returns the stored result on repeat confirmation even if the original todo is done", async () => {
     const { boss, task } = await setup();
     const { plan } = await confirm([pick(boss.id)]);

@@ -84,6 +84,7 @@ export async function confirmDayPlan(
     throw new ValidationError("pick_source", "Choose recommended or own.");
   }
   if (!Array.isArray(input.picks)) throw new ValidationError("picks", "Provide a list of picks.");
+  if (input.picks.length === 0) throw new ValidationError("picks", "고른 항목이 없습니다");
   const picks = input.picks.map((pick) => {
     if (!pick || typeof pick !== "object") throw new ValidationError("picks", "Provide valid picks.");
     const level = pick.blockLevel ?? null;
