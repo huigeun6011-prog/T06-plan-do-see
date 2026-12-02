@@ -1,10 +1,10 @@
 "use client";
 import { useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import type { DayPlanDetail } from "../../db/day-plan";
+import type { DayPlanDetail, DayPlanPick } from "../../db/day-plan";
 import { arrange, recommend, type Plan, type Segment } from "../../lib/day-planner";
 import type { DopingItem } from "../../lib/doping-items";
 import { difficultyKey, cellLetters } from "../../lib/ui/boss-cell";
-import { buildDayRuns, chipText, pickDone, recommendRuns, confirmPayload, cyclePick, pickSource, picksFromPlan, planOrder, runsFromPicks, samePicks, segmentsFromPicks, segmentView, storedPickState, tapMeaning, type Picks, type SegmentView } from "../../lib/ui/day";
+import { buildDayRuns, chipText, pickDone, recommendRuns, confirmPayload, cyclePick, pickSource, picksFromPlan, planOrder, runsFromPicks, samePicks, segmentsFromPicks, segmentTotal, segmentView, storedPickState, tapMeaning, type Picks, type RunGroup } from "../../lib/ui/day";
 import { koMessage } from "../../lib/ui/messages";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { remainingUnits } from "../../lib/week-logic";
@@ -35,44 +35,48 @@ function RunTile({ todo, title, count, minutes }: { todo?: WeekTodo; title: stri
   );
 }
 
-// The timeline: a vertical list of segments (one character each). Everything is rendered as text or an <img> (no HTML from data).
-function Timeline({ segments, items, todos, names, colors }: {
+// The plan lays out horizontally: time runs left to right in 30-minute columns, each with a doping band above it, the bosses side by side.
+// Everything is rendered as text or an <img> (no HTML from data). `extra` adds controls under a boss (the execution list).
+function Timeline({ segments, items, todos, names, colors, extra }: {
   segments: Segment[]; items: readonly DopingItem[]; todos: ReadonlyMap<string, WeekTodo>; names: ReadonlyMap<string, string>; colors: ReadonlyMap<string, string>;
+  extra?: (g: RunGroup) => ReactNode;
 }) {
-  const tile = (g: SegmentView["free"][number]) => (
-    <RunTile key={`${g.run.todoId}-${g.count}`} todo={todos.get(g.run.todoId)} title={g.run.title ?? g.run.todoId} count={g.count} minutes={Math.round(g.run.unitMinutes)} />
+  const tile = (g: RunGroup) => (
+    <div key={`${g.run.todoId}-${g.count}`} className="pd-hrun">
+      <RunTile todo={todos.get(g.run.todoId)} title={g.run.title ?? g.run.todoId} count={g.count} minutes={Math.round(g.run.unitMinutes)} />
+      {extra?.(g)}
+    </div>
   );
   return (
-    <ol className="pd-tl">
+    <div className="pd-hl" role="region" aria-label="계획" tabIndex={0}>
       {segments.map((seg, i) => {
         const v = segmentView(seg, items);
         const color = colors.get(seg.characterId);
+        const total = segmentTotal(seg);
         return (
-          <li key={i} className="pd-seg" style={color ? ({ "--cc": color } as CSSProperties) : undefined}>
-            <span className="pd-gut" aria-label={`${seg.startMinute}분`}>{seg.startMinute}</span>
-            <div className="pd-segbody">
-              <div className="pd-seghead">
-                <span className="pd-segname">{names.get(seg.characterId) ?? ""}</span>
-                <span className="pd-segdrinks">{v.start.map((it) => <img key={it.name} src={doping(it.icon)} alt="" title={it.name} width={22} height={22} />)}</span>
-                <span className="pd-segmeso">{formatMesoOk(seg.meso)}</span>
-              </div>
-              {v.blocks.map((b, j) => (
-                <div key={j} className="pd-blk" data-level={b.level}>
-                  <span className="pd-fillno" data-low={b.underfilled ? "1" : undefined} title="블록 채움">{b.label}</span>
-                  <div className="pd-runs">{b.runs.map(tile)}</div>
+          <section key={i} className="pd-hseg" style={color ? ({ "--cc": color } as CSSProperties) : undefined}>
+            <div className="pd-hseghead">
+              <span className="pd-segname">{names.get(seg.characterId) ?? ""}</span>
+              <span className="pd-segmin" title="분">{seg.startMinute}–{seg.startMinute + total}</span>
+              <span className="pd-segmeso">{formatMesoOk(seg.meso)}</span>
+            </div>
+            <div className="pd-hcols">
+              {v.cols.map((c, j) => (
+                <div key={j} className="pd-hcol" data-level={c.level ?? undefined}>
+                  <div className="pd-hband">
+                    {c.label && <span className="pd-fillno" data-low={c.underfilled ? "1" : undefined} title="블록 채움">{c.label}</span>}
+                    <span className="pd-hdrinks">
+                      {c.drinks.map((d, k) => <img key={k} src={doping(d.item.icon)} alt="" title={`${Math.round(d.minute)}분 ${d.item.name}`} width={16} height={16} />)}
+                    </span>
+                  </div>
+                  <div className="pd-hruns">{c.runs.map(tile)}</div>
                 </div>
               ))}
-              {v.free.length > 0 && <div className="pd-runs">{v.free.map(tile)}</div>}
-              {v.rail.length > 0 && (
-                <div className="pd-rail" aria-hidden="true">
-                  {v.rail.map((r, k) => <img key={k} src={doping(r.item.icon)} alt="" title={`${Math.round(r.minute)}분 ${r.item.name}`} style={{ left: `${r.pct}%` }} width={14} height={14} />)}
-                </div>
-              )}
             </div>
-          </li>
+          </section>
         );
       })}
-    </ol>
+    </div>
   );
 }
 
@@ -152,8 +156,6 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, e
       <svg className="pd-i pd-chev" viewBox="0 0 20 20" aria-hidden="true"><path d="M5 8l5 5 5-5" /></svg>
     </button>
   );
-  if (!open) return header;
-
   let body: ReactNode;
   if (loading && !data) body = <p className="pd-dim" role="status"><Spinner /></p>;
   else if (stored) {
@@ -173,8 +175,11 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, e
           <span className="pd-fixed" title="확정된 계획은 바꿀 수 없습니다">확정</span>
           <span className="pd-daytotal">{formatMesoOk(total)}</span>
         </div>
-        <Timeline segments={segs} items={items} todos={todos} names={names} colors={colors} />
-        <ExecList stored={stored} todos={pl.todoById} exec={exec} />
+        <Timeline segments={segs} items={items} todos={todos} names={names} colors={colors} extra={(g) => {
+          const p = stored.picks.find((x) => x.todo_id === g.run.todoId);
+          const t = pl.todoById.get(g.run.todoId);
+          return p && t ? <ExecControls p={p} t={t} planId={stored.plan.root_id} exec={exec} /> : null;
+        }} />
       </>
     );
   } else {
@@ -221,11 +226,16 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, e
       </>
     );
   }
+  // The panel expands downward (grid rows 0fr -> 1fr), so nothing jumps; closed, it is out of the tab order.
   return (
-    <>
+    <div className="pd-daywrap">
       {header}
-      <section id="pd-daypanel" className="pd-day" aria-label="오늘 계획">{body}</section>
-    </>
+      <div className="pd-dayx" data-open={open ? "1" : undefined} inert={!open} aria-hidden={!open}>
+        <div className="pd-dayxin">
+          <section id="pd-daypanel" className="pd-day" aria-label="오늘 계획">{body}</section>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -233,46 +243,37 @@ function ClockIcon() {
   return <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" /><path d="M10 6.5V10l2.5 1.5" /></svg>;
 }
 
-// The execution list of a confirmed plan: start/stop, typed minutes, expected -> actual, and a reason for what was not done.
-function ExecList({ stored, todos, exec }: { stored: DayPlanDetail; todos: ReadonlyMap<string, WeekTodo>; exec: { draft: Draft; base: Baseline; setDraft: (f: (d: Draft) => Draft) => void } }) {
+// The execution controls under a boss of a confirmed plan: start/stop, typed minutes, expected -> actual, and a reason when not done.
+function ExecControls({ p, t, planId, exec }: { p: DayPlanPick; t: WeekTodo; planId: string; exec: { draft: Draft; base: Baseline; setDraft: (f: (d: Draft) => Draft) => void } }) {
   const { draft, base, setDraft } = exec;
-  const patch = (id: string, p: Parameters<typeof setTodo>[3]) => setDraft((d) => setTodo(d, base, id, p));
+  const patch = (p2: Parameters<typeof setTodo>[3]) => setDraft((d) => setTodo(d, base, p.todo_id, p2));
+  const dt = draft.todos[p.todo_id];
+  const state = timerState(dt);
+  const done = pickDone(p, t);
+  const actual = actualMinutes({ typed: dt?.minutes, startedAt: dt?.startedAt, endedAt: dt?.endedAt, recorded: recordedToday(t, base.today) });
+  const diff = diffText(p.planned_minutes, actual);
+  const shown = dt?.minutes != null ? String(dt.minutes) : actual !== null ? String(actual) : "";
   return (
-    <ul className="pd-exec" aria-label="실행">
-      {stored.picks.map((p) => {
-        const t = todos.get(p.todo_id);
-        if (!t) return null;
-        const dt = draft.todos[p.todo_id];
-        const state = timerState(dt);
-        const done = pickDone(p, t);
-        const actual = actualMinutes({ typed: dt?.minutes, startedAt: dt?.startedAt, endedAt: dt?.endedAt, recorded: recordedToday(t, base.today) });
-        const diff = diffText(p.planned_minutes, actual);
-        const shown = dt?.minutes != null ? String(dt.minutes) : actual !== null ? String(actual) : "";
-        return (
-          <li key={p.todo_id} className="pd-exrow" data-done={done ? "1" : undefined}>
-            <RunTile todo={t} title={p.title} count={p.planned_units} minutes={Math.round(p.planned_minutes / Math.max(1, p.planned_units))} />
-            <span className="pd-extimer" role="group" aria-label="시간 재기">
-              <button type="button" className="pd-ib" aria-label="시작" title="시작" aria-pressed={state === "running"} onClick={() => patch(p.todo_id, startPatch(new Date()))}>
-                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5l8 5-8 5z" /></svg>
-              </button>
-              <button type="button" className="pd-ib" aria-label="끝" title="끝" disabled={state !== "running"} onClick={() => patch(p.todo_id, stopPatch(new Date(), t, p))}>
-                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="6" width="8" height="8" rx="1" /></svg>
-              </button>
-              {(dt?.startedAt || dt?.endedAt) && (
-                <button type="button" className="pd-ib" aria-label="시간 지우기" title="시간 지우기" onClick={() => patch(p.todo_id, clearTimesPatch())}>
-                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>
-                </button>
-              )}
-            </span>
-            <input className="pd-exmin" aria-label="걸린 분" inputMode="numeric" value={shown} onChange={(e) => { const v = parseMinutesInput(e.target.value); if (v !== "ignore") patch(p.todo_id, { minutes: v }); }} />
-            {diff && <span className="pd-exdiff">{diff}</span>}
-            {!done && (
-              <input className="pd-exwhy" aria-label="사유" placeholder="사유" maxLength={200} value={reasonText(draft, p.todo_id, p.miss_reason)}
-                onChange={(e) => setDraft((d) => withReason(d, stored.plan.root_id, p.todo_id, e.target.value))} />
-            )}
-          </li>
-        );
-      })}
-    </ul>
+    <div className="pd-xc" data-done={done ? "1" : undefined}>
+      <span className="pd-extimer" role="group" aria-label="시간 재기">
+        <button type="button" className="pd-ib" aria-label="시작" title="시작" aria-pressed={state === "running"} onClick={() => patch(startPatch(new Date()))}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5l8 5-8 5z" /></svg>
+        </button>
+        <button type="button" className="pd-ib" aria-label="끝" title="끝" disabled={state !== "running"} onClick={() => patch(stopPatch(new Date(), t, p))}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="6" width="8" height="8" rx="1" /></svg>
+        </button>
+        {(dt?.startedAt || dt?.endedAt) && (
+          <button type="button" className="pd-ib" aria-label="시간 지우기" title="시간 지우기" onClick={() => patch(clearTimesPatch())}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>
+          </button>
+        )}
+      </span>
+      <input className="pd-exmin" aria-label="걸린 분" inputMode="numeric" value={shown} onChange={(e) => { const v = parseMinutesInput(e.target.value); if (v !== "ignore") patch({ minutes: v }); }} />
+      {diff && <span className="pd-exdiff">{diff}</span>}
+      {!done && (
+        <input className="pd-exwhy" aria-label="사유" placeholder="사유" maxLength={200} value={reasonText(draft, p.todo_id, p.miss_reason)}
+          onChange={(e) => setDraft((d) => withReason(d, planId, p.todo_id, e.target.value))} />
+      )}
+    </div>
   );
 }

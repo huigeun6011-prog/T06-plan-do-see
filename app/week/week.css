@@ -334,24 +334,51 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-dayact { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .pd-hint { display: inline-flex; color: var(--dim); }
 .pd .pd-confirm { min-height: 44px; min-width: 88px; padding: 0 20px; border-radius: var(--r-sm); border: 1px solid var(--fg); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; }
-.pd-tl { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.pd-seg { display: grid; grid-template-columns: 36px 1fr; gap: 8px; }
-.pd-gut { text-align: right; color: var(--dim); font-size: .8rem; padding-top: 8px; }
-.pd-segbody { min-width: 0; display: grid; gap: 8px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--tile); border-left: 4px solid var(--cc, var(--line)); }
-.pd-seghead { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.pd-segname { font-weight: 800; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 40%; }
-.pd-segdrinks { display: inline-flex; flex-wrap: wrap; gap: 3px; }
-.pd-segdrinks img { display: block; }
-.pd-segmeso { margin-left: auto; font-weight: 800; }
-.pd-blk { display: grid; gap: 4px; padding-top: 6px; border-top: 1px dashed var(--line); }
-.pd-fillno { justify-self: start; font-size: .75rem; color: var(--dim); }
+/* horizontal plan: time runs left to right; each segment (one character) has its 30-minute columns, a band above each column, bosses side by side */
+.pd-hl { display: flex; gap: 12px; align-items: flex-start; overflow-x: auto; padding-bottom: 6px; }
+.pd-hseg { flex: none; display: grid; gap: 8px; padding: 10px 12px; border-radius: var(--r-sm); background: var(--tile); border-top: 4px solid var(--cc, var(--line)); }
+.pd-hseghead { display: flex; align-items: center; gap: 8px; }
+.pd-segname { font-weight: 800; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9em; }
+.pd-segmin { color: var(--dim); font-size: .8rem; white-space: nowrap; }
+.pd-segmeso { margin-left: auto; font-weight: 800; padding-left: 8px; }
+.pd-hcols { display: flex; gap: 8px; align-items: flex-start; }
+.pd-hcol { display: grid; gap: 6px; padding: 6px 8px 8px; border-radius: var(--r-sm); background: var(--card); border: 1px solid var(--line); }
+.pd-hband { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-height: 22px; padding: 0 6px; border-radius: 6px; background: color-mix(in srgb, var(--dim) 12%, transparent); }
+.pd-hcol[data-level="3"] .pd-hband { background: color-mix(in srgb, var(--dim) 28%, transparent); }
+.pd-hcol:not([data-level]) .pd-hband { background: none; padding: 0; }
+.pd-hdrinks { display: inline-flex; flex-wrap: wrap; gap: 2px; justify-content: flex-end; }
+.pd-hdrinks img { display: block; }
+.pd-fillno { font-size: .75rem; color: var(--dim); }
 .pd-fillno[data-low="1"] { color: var(--err); }
-.pd-runs { display: flex; flex-wrap: wrap; gap: 8px 10px; }
+.pd-hruns { display: flex; align-items: flex-start; gap: 8px 10px; }
+.pd-hrun { display: grid; justify-items: center; gap: 4px; min-width: 62px; }
 .pd-rt { display: grid; justify-items: center; gap: 2px; width: 62px; }
 .pd-rm { font-size: .72rem; color: var(--dim); white-space: nowrap; }
-.pd-rail { position: relative; height: 16px; border-top: 2px solid var(--line); }
-.pd-rail img { position: absolute; top: 2px; transform: translateX(-50%); }
-@media (max-width: 559px) { .pd-seg { grid-template-columns: 24px 1fr; } .pd-gut { font-size: .7rem; } .pd-segname { max-width: 30%; } }
+.pd-xc { display: grid; justify-items: center; gap: 3px; width: 88px; }
+.pd-xc .pd-extimer { gap: 2px; }
+.pd .pd-xc .pd-ib { width: 28px; height: 28px; }
+.pd-xc .pd-ib svg { width: 14px; height: 14px; }
+.pd .pd-xc input { min-height: 28px; padding: 0 6px; font-size: .8rem; }
+.pd .pd-xc input.pd-exmin { width: 52px; text-align: center; }
+.pd .pd-xc input.pd-exwhy { width: 88px; }
+.pd-exdiff { color: var(--dim); font-size: .72rem; white-space: nowrap; }
+.pd .pd-extimer .pd-ib[aria-pressed="true"] { background: var(--line); border-color: var(--dim); }
+@media (max-width: 559px) {
+  /* on a phone the columns wrap into rows instead of scrolling sideways */
+  .pd-hl { display: grid; overflow: visible; }
+  .pd-hseg { flex: 1 1 auto; }
+  .pd-hcols { flex-wrap: wrap; }
+  .pd-hseg, .pd-hcol { min-width: 0; }
+  .pd-hruns { flex-wrap: wrap; }
+}
+
+/* the panel expands downward without a jump */
+.pd-daywrap { display: grid; }
+.pd-dayx { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s var(--bar-ease); }
+.pd-dayx[data-open="1"] { grid-template-rows: 1fr; }
+.pd-dayxin { min-height: 0; overflow: hidden; }
+.pd-day { margin-top: 12px; }
+@media (prefers-reduced-motion: reduce) { .pd-dayx { transition: none; } }
 
 /* ===== day panel on the home ===== */
 .pd .pd-daybar { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 44px; padding: 0 14px; border-radius: var(--r-card); border: 1px solid var(--line); background: var(--card); }
@@ -362,11 +389,6 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-cell[data-done="true"] .pd-pickno { opacity: .45; }
 @media (prefers-reduced-motion: reduce) { .pd-daybar .pd-chev { transition: none; } }
 
-/* ===== execution list of a confirmed plan ===== */
-.pd-exec { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
-.pd-exrow { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding-top: 10px; border-top: 1px dashed var(--line); }
-.pd-extimer { display: inline-flex; gap: 4px; }
-.pd .pd-extimer .pd-ib[aria-pressed="true"] { background: var(--line); border-color: var(--dim); }
-.pd-exrow input.pd-exmin { width: 64px; min-height: 40px; text-align: center; }
-.pd-exdiff { color: var(--dim); font-size: .85rem; white-space: nowrap; }
-.pd-exrow input.pd-exwhy { flex: 1 1 160px; min-width: 0; min-height: 40px; }
+/* the plan number: one neutral dark circle with a white digit and a white ring (readable on any art; the party badge is the blue one at the bottom-right) */
+.pd { --planno-bg: #17181a; --planno-fg: #fff; }
+.pd .pd-pickno { background: var(--planno-bg); color: var(--planno-fg); box-shadow: 0 0 0 1.5px #fff, 0 1px 3px rgba(0, 0, 0, .35); }
