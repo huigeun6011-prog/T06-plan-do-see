@@ -14,6 +14,7 @@ const HINTS: Record<string, string> = {
   character: "캐릭터를 확인하세요",
   root_id: "항목을 확인하세요",
   entry: "등록 항목을 확인하세요",
+  entry_id: "수정할 보스 등록을 확인하세요",
   id: "캐릭터를 확인하세요",
   period_kind: "주기에서 주간 또는 월간을 선택하세요",
   todo_id: "할 일을 확인하세요",

@@ -13,6 +13,7 @@ type RunRow = RunDetails & {
   todo_id: string;
   run_date: string;
   units: number;
+  miss_reason: string | null;
   done: boolean;
   use_yn: "Y" | "N";
   created_at: Date;
@@ -94,7 +95,7 @@ export async function completeTodo(
           actual_minutes = COALESCE(EXCLUDED.actual_minutes, run_record.actual_minutes),
           started_at = COALESCE(EXCLUDED.started_at, run_record.started_at),
           ended_at = COALESCE(EXCLUDED.ended_at, run_record.ended_at)
-        RETURNING id, todo_id, run_date::text, units, actual_minutes, started_at, ended_at, done, use_yn, created_at
+        RETURNING id, todo_id, run_date::text, units, actual_minutes, started_at, ended_at, miss_reason, done, use_yn, created_at
       `,
       tx`SELECT * FROM todo_state WHERE id = ${id}`,
     ], { isolationLevel: "ReadCommitted" });
@@ -163,7 +164,7 @@ export async function setRunMinutes(
         SELECT 1 FROM todo t LEFT JOIN game_character c ON c.id = t.character_id
         WHERE t.id = run_record.todo_id AND t.use_yn = 'Y' AND (t.character_id IS NULL OR c.use_yn = 'Y')
       ))
-    RETURNING id, todo_id, run_date::text, units, actual_minutes, started_at, ended_at, done, use_yn, created_at
+    RETURNING id, todo_id, run_date::text, units, actual_minutes, started_at, ended_at, miss_reason, done, use_yn, created_at
   ` as RunRow[];
   return row ? serializeRun(row) : null;
 }
@@ -233,7 +234,7 @@ export async function setRunDetails(
     UPDATE run_record SET actual_minutes = ${details.actual_minutes},
       started_at = ${details.started_at}, ended_at = ${details.ended_at}
     WHERE todo_id = ${id} AND run_date = ${day} AND use_yn = 'Y'
-    RETURNING id, todo_id, run_date::text, units, actual_minutes, started_at, ended_at, done, use_yn, created_at
+    RETURNING id, todo_id, run_date::text, units, actual_minutes, started_at, ended_at, miss_reason, done, use_yn, created_at
   ` as RunRow[];
   return row ? serializeRun(row) : null;
 }
@@ -252,7 +253,7 @@ export async function deleteRun(sql: SqlClient, todoId: string, runDate: string)
 export async function listRuns(sql: SqlClient, todoId: string): Promise<Run[]> {
   const id = validateId(todoId, "todo_id");
   const rows = await sql`
-    SELECT id, todo_id, run_date::text, units, actual_minutes, started_at, ended_at, done, use_yn, created_at
+    SELECT id, todo_id, run_date::text, units, actual_minutes, started_at, ended_at, miss_reason, done, use_yn, created_at
     FROM run_record WHERE todo_id = ${id} AND use_yn = 'Y' ORDER BY run_date
   ` as RunRow[];
   return rows.map(serializeRun);

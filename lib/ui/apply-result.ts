@@ -43,6 +43,7 @@ export function describeFailure(key: string, change: Change, serverMessage: stri
     case "entries.order": label = `${ctx.charName(change.characterId)} (순서)`; break;
     case "run.times": label = "시간 기록"; break;
     case "pick.miss": label = "사유"; break;
+    case "retro.decide": label = "주간 회고"; break;
     default: label = "체크";
   }
   const specific = !GENERIC.test(serverMessage);

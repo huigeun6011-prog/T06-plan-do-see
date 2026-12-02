@@ -65,8 +65,24 @@ function directHost(value) {
 /** @param {import("@neondatabase/serverless").NeonQueryFunction<false, false>} sql */
 export async function applySchema(sql) {
   const source = await readFile(new URL("../db/schema.sql", import.meta.url), "utf8");
-  // Each statement ends with a semicolon at the end of a line.
-  const statements = source.split(/;[ \t]*$/m).map((statement) => statement.trim()).filter(Boolean);
+  // A line-ending semicolon ends a statement unless it is inside a dollar-quoted function body.
+  const statements = [];
+  let start = 0;
+  let dollarQuote = null;
+  for (const match of source.matchAll(/\$\w*\$|;[ \t]*$/gm)) {
+    const token = match[0];
+    if (dollarQuote !== null) {
+      if (token === dollarQuote) dollarQuote = null;
+    } else if (token.startsWith("$")) {
+      dollarQuote = token;
+    } else {
+      const statement = source.slice(start, match.index).trim();
+      if (statement) statements.push(statement);
+      start = match.index + token.length;
+    }
+  }
+  const trailing = source.slice(start).trim();
+  if (trailing) statements.push(trailing);
   try {
     await sql.transaction(statements.map((statement) => sql.query(statement)));
   } catch (error) {
