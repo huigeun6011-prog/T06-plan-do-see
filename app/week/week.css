@@ -330,6 +330,17 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd .pd-chip { min-height: 36px; padding: 0 12px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--tile); }
 .pd .pd-chip[aria-pressed="true"] { background: var(--line); border-color: var(--dim); }
 .pd-daytotal { font-weight: 800; white-space: nowrap; }
+/* narrowing: character icon row and must-do pins */
+.pd-charrow { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.pd .pd-charbtn { width: 36px; height: 36px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--tile); display: grid; place-items: center; padding: 0; }
+.pd .pd-charbtn[aria-pressed="true"] { background: var(--line); border-color: var(--dim); }
+.pd-pin { width: 28px; height: 28px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--tile); display: grid; place-items: center; padding: 0; }
+.pd-pin[data-pin] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.pd-pin svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* snapshot/replan icon buttons reuse .pd-ab; the snapshot list is a compact horizontal strip */
+.pd-snaps { display: flex; gap: 10px; overflow-x: auto; }
+.pd-snap { flex: none; display: grid; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--tile); }
+.pd-snap[aria-current="true"] { border-color: var(--dim); }
 .pd-dayact { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .pd-hint { display: inline-flex; color: var(--dim); }
 .pd .pd-confirm { min-height: 44px; min-width: 88px; padding: 0 20px; border-radius: var(--r-sm); border: 1px solid var(--fg); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; }
