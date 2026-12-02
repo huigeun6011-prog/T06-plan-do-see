@@ -366,7 +366,7 @@ Existing ops are reused: `todo.done`, `todo.units`, `todo.minutes`.
 
 ## 8. Open questions (defaults in brackets)
 
-- **A1.** Are 쌀먹 and `base` the same for planning (both need nothing)? *[yes]*
+- **A1.** (ANSWERED by the human, 2026-12-02) Every boss has a doping level and the default is 쌀먹; `base` MEANS 쌀먹; there is no level 'none'. A 쌀먹 boss still needs nothing in the planner (it uses whatever is active).
 - **A2.** How full must a started block be (θ)? *[80%, 24 of 30 minutes; a lower value gives more block plans, 100% almost never fits]*
 - **A3.** Must a boss run fit entirely inside one block, with no straddling? *[yes]*
 - **A4.** The recommendation includes hunting missions only as leftover filler. *[yes]*
