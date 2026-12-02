@@ -230,7 +230,7 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, e
   }
   // The panel expands downward (grid rows 0fr -> 1fr), so nothing jumps; closed, it is out of the tab order.
   return (
-    <div className="pd-daywrap">
+    <div className="pd-fold" data-open={open ? "1" : undefined}>
       {header}
       <div className="pd-dayx" data-open={open ? "1" : undefined} inert={!open} aria-hidden={!open}>
         <div className="pd-dayxin">

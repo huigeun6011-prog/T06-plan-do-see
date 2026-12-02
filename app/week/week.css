@@ -320,7 +320,7 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-pickno { position: absolute; top: 12px; left: 0; min-width: 17px; height: 17px; padding: 0 3px; box-sizing: border-box; border-radius: 9px; display: grid; place-items: center; background: var(--cc, var(--fg)); color: #17181a; font-size: .68rem; font-weight: 800; line-height: 1; box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
 
 /* ===== day screen ===== */
-.pd-day { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); padding: 16px; display: grid; gap: 14px; }
+.pd-day { padding: 4px 16px 16px; display: grid; gap: 14px; } /* inside the fold: no box of its own */
 .pd .pd-i, .pd-i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .pd-dayctl { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .pd-dayctl .pd-stepper input { width: 64px; min-height: 44px; text-align: center; }
@@ -373,15 +373,15 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 }
 
 /* the panel expands downward without a jump */
-.pd-daywrap { display: grid; }
+/* a collapsible is ONE rounded container: the bar is its top part and opening makes it grow downward */
+.pd-fold { display: grid; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); overflow: hidden; }
 .pd-dayx { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .3s var(--bar-ease); }
 .pd-dayx[data-open="1"] { grid-template-rows: 1fr; }
 .pd-dayxin { min-height: 0; overflow: hidden; }
-.pd-day { margin-top: 12px; }
 @media (prefers-reduced-motion: reduce) { .pd-dayx { transition: none; } }
 
 /* ===== day panel on the home ===== */
-.pd .pd-daybar { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 44px; padding: 0 14px; border-radius: var(--r-card); border: 1px solid var(--line); background: var(--card); }
+.pd .pd-daybar { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 44px; padding: 0 14px; border-radius: 0; border: 0; background: none; }
 .pd-daybar:hover { background: var(--tile); }
 .pd-daybar .pd-chev { margin-left: auto; transition: transform .2s var(--bar-ease); }
 .pd-daybar[aria-expanded="true"] .pd-chev { transform: rotate(180deg); }
