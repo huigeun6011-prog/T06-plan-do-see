@@ -74,7 +74,8 @@ describe("pds-schema-v2 contract", () => {
       return [...(definition ?? "").matchAll(/'([^']+)'/g)].map((match) => match[1]);
     };
     expect(checkValues("plan_period_kind_check")).toEqual(contract.enums.period_kind);
-    expect(checkValues("entry_period_kind_check")).toEqual(contract.enums.period_kind.filter((kind) => kind !== "event"));
+    expect(checkValues("entry_period_kind_check")).toEqual(contract.enums.period_kind.filter((kind) => kind === "weekly" || kind === "monthly"));
+    expect(checkValues("plan_pick_source_check")).toEqual(contract.enums.pick_source);
     for (const name of ["game_character", "entry", "plan", "todo", "run_record"]) {
       expect(checkValues(`${name}_use_yn_check`)).toEqual(contract.enums.use_yn);
     }
@@ -88,9 +89,15 @@ describe("pds-schema-v2 contract", () => {
     await expect(sql`
       WITH n AS (SELECT nextval(pg_get_serial_sequence('plan', 'id')) AS id)
       INSERT INTO plan (id, root_id, period_kind, starts_at, ends_at, success_criteria)
-      SELECT id, id, ${"daily"}, ${"2026-12-01T00:00:00Z"}::timestamptz, ${"2026-12-02T00:00:00Z"}::timestamptz, ${"Ok"}
+      SELECT id, id, ${"unsupported"}, ${"2026-12-01T00:00:00Z"}::timestamptz, ${"2026-12-02T00:00:00Z"}::timestamptz, ${"Ok"}
       FROM n
     `).rejects.toMatchObject({ code: "23514", constraint: "plan_period_kind_check" });
+    await expect(sql`
+      WITH n AS (SELECT nextval(pg_get_serial_sequence('plan', 'id')) AS id)
+      INSERT INTO plan (id, root_id, period_kind, starts_at, ends_at, success_criteria)
+      SELECT id, id, 'daily', '2026-12-01T15:00:00Z', '2026-12-02T15:00:00Z', 'Ok'
+      FROM n
+    `).rejects.toMatchObject({ code: "23514", constraint: "plan_daily_fields" });
     await expect(sql`
       WITH n AS (SELECT nextval(pg_get_serial_sequence('entry', 'id')) AS id)
       INSERT INTO entry (id, root_id, period_kind, title, clear_minutes, use_yn)
