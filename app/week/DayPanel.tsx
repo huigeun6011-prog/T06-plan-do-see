@@ -4,11 +4,13 @@ import type { DayPlanDetail } from "../../db/day-plan";
 import { arrange, recommend, type Plan, type Segment } from "../../lib/day-planner";
 import type { DopingItem } from "../../lib/doping-items";
 import { difficultyKey, cellLetters } from "../../lib/ui/boss-cell";
-import { buildDayRuns, chipText, recommendRuns, confirmPayload, cyclePick, pickSource, picksFromPlan, planOrder, runsFromPicks, samePicks, segmentsFromPicks, segmentView, storedPickState, tapMeaning, type Picks, type SegmentView } from "../../lib/ui/day";
+import { buildDayRuns, chipText, pickDone, recommendRuns, confirmPayload, cyclePick, pickSource, picksFromPlan, planOrder, runsFromPicks, samePicks, segmentsFromPicks, segmentView, storedPickState, tapMeaning, type Picks, type SegmentView } from "../../lib/ui/day";
 import { koMessage } from "../../lib/ui/messages";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { remainingUnits } from "../../lib/week-logic";
 import { Spinner } from "../components/Spinner";
+import { setTodo, type Baseline, type Draft } from "../../lib/ui/draft";
+import { actualMinutes, clearTimesPatch, diffText, parseMinutesInput, reasonText, recordedToday, startPatch, stopPatch, timerState, withReason } from "../../lib/ui/exec";
 import { confirmDayPlanAction } from "./day-actions";
 import type { WeekData, WeekTodo } from "./types";
 import type { PickMode } from "./WeekView";
@@ -136,8 +138,9 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
 export type DayPlanner = ReturnType<typeof useDayPlanner>;
 
 // The collapsible `오늘 계획` panel between the summary and the character cards.
-export function DayPanel({ planner: pl, data, loading, open, onToggle, colors }: {
+export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, exec }: {
   planner: DayPlanner; data: DayLoad | null; loading: boolean; open: boolean; onToggle: () => void; colors: Map<string, string>;
+  exec: { draft: Draft; base: Baseline; setDraft: (f: (d: Draft) => Draft) => void };
 }) {
   const { stored, items, todos, names, plan, picks, rec, minutes } = pl;
   const chip = chipText(stored, pl.todoById);
@@ -171,6 +174,7 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors }:
           <span className="pd-daytotal">{formatMesoOk(total)}</span>
         </div>
         <Timeline segments={segs} items={items} todos={todos} names={names} colors={colors} />
+        <ExecList stored={stored} todos={pl.todoById} exec={exec} />
       </>
     );
   } else {
@@ -227,4 +231,48 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors }:
 
 function ClockIcon() {
   return <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" /><path d="M10 6.5V10l2.5 1.5" /></svg>;
+}
+
+// The execution list of a confirmed plan: start/stop, typed minutes, expected -> actual, and a reason for what was not done.
+function ExecList({ stored, todos, exec }: { stored: DayPlanDetail; todos: ReadonlyMap<string, WeekTodo>; exec: { draft: Draft; base: Baseline; setDraft: (f: (d: Draft) => Draft) => void } }) {
+  const { draft, base, setDraft } = exec;
+  const patch = (id: string, p: Parameters<typeof setTodo>[3]) => setDraft((d) => setTodo(d, base, id, p));
+  return (
+    <ul className="pd-exec" aria-label="실행">
+      {stored.picks.map((p) => {
+        const t = todos.get(p.todo_id);
+        if (!t) return null;
+        const dt = draft.todos[p.todo_id];
+        const state = timerState(dt);
+        const done = pickDone(p, t);
+        const actual = actualMinutes({ typed: dt?.minutes, startedAt: dt?.startedAt, endedAt: dt?.endedAt, recorded: recordedToday(t, base.today) });
+        const diff = diffText(p.planned_minutes, actual);
+        const shown = dt?.minutes != null ? String(dt.minutes) : actual !== null ? String(actual) : "";
+        return (
+          <li key={p.todo_id} className="pd-exrow" data-done={done ? "1" : undefined}>
+            <RunTile todo={t} title={p.title} count={p.planned_units} minutes={Math.round(p.planned_minutes / Math.max(1, p.planned_units))} />
+            <span className="pd-extimer" role="group" aria-label="시간 재기">
+              <button type="button" className="pd-ib" aria-label="시작" title="시작" aria-pressed={state === "running"} onClick={() => patch(p.todo_id, startPatch(new Date()))}>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M7 5l8 5-8 5z" /></svg>
+              </button>
+              <button type="button" className="pd-ib" aria-label="끝" title="끝" disabled={state !== "running"} onClick={() => patch(p.todo_id, stopPatch(new Date(), t, p))}>
+                <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="6" y="6" width="8" height="8" rx="1" /></svg>
+              </button>
+              {(dt?.startedAt || dt?.endedAt) && (
+                <button type="button" className="pd-ib" aria-label="시간 지우기" title="시간 지우기" onClick={() => patch(p.todo_id, clearTimesPatch())}>
+                  <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg>
+                </button>
+              )}
+            </span>
+            <input className="pd-exmin" aria-label="걸린 분" inputMode="numeric" value={shown} onChange={(e) => { const v = parseMinutesInput(e.target.value); if (v !== "ignore") patch(p.todo_id, { minutes: v }); }} />
+            {diff && <span className="pd-exdiff">{diff}</span>}
+            {!done && (
+              <input className="pd-exwhy" aria-label="사유" placeholder="사유" maxLength={200} value={reasonText(draft, p.todo_id, p.miss_reason)}
+                onChange={(e) => setDraft((d) => withReason(d, stored.plan.root_id, p.todo_id, e.target.value))} />
+            )}
+          </li>
+        );
+      })}
+    </ul>
+  );
 }
