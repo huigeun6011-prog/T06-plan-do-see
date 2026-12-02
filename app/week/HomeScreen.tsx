@@ -251,7 +251,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: day
         ) : (
           <WeekView
             data={view} edits={{ base, setDraft: setD, failed, finishTiming }} colors={colors} rank={rank} onEdit={() => goMode("edit")} pick={planner.pickMode(dayOpen)}
-            panel={(ctx) => <DayPanel planner={planner} data={dayData} loading={dayLoading} open={dayOpen} onToggle={() => setDayOpen((o) => !o)} colors={colors} ctx={ctx} timers={timers} />}
+            panel={(ctx) => <DayPanel icons={icons} planner={planner} data={dayData} loading={dayLoading} open={dayOpen} onToggle={() => setDayOpen((o) => !o)} colors={colors} ctx={ctx} timers={timers} />}
           />
         )}
       </div>

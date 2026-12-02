@@ -1,11 +1,12 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import type { DayPlanDetail, DayPlanPick } from "../../db/day-plan";
 import { arrange, arrangeWithMustDos, recommend, recommendWithMustDos, type Plan, type Segment } from "../../lib/day-planner";
 import type { DopingItem } from "../../lib/doping-items";
-import { activePins, candidateCharacters, cyclePin, narrowByCharacter, samePins, type Pins } from "../../lib/ui/day-narrow";
+import { activePins, candidateCharacters, narrowByCharacter, samePins, setPin as pinTo, tapListPin, type Pins } from "../../lib/ui/day-narrow";
+import { bossImageUrl } from "../../lib/boss-icons";
 import { IconTile } from "../components/IconTile";
-import { buildDayRuns, chipText, remainingMustDos, pickDone, plannedMesoPerUnit, recommendRuns, confirmPayload, cyclePick, pickSource, picksFromPlan, planOrder, runsFromPicks, samePicks, segmentsFromPicks, segmentView, storedPickState, tapMeaning, type Picks, type RunGroup } from "../../lib/ui/day";
+import { buildDayRuns, chipText, remainingMustDos, pickDone, plannedMesoPerUnit, recommendRuns, confirmPayload, cyclePick, pickSource, picksFromPlan, planOrder, runsFromPicks, samePicks, segmentsFromPicks, segmentView, historyDefaultId, storedPickState, tapMeaning, type Picks, type RunGroup } from "../../lib/ui/day";
 import { koMessage } from "../../lib/ui/messages";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { remainingUnits } from "../../lib/week-logic";
@@ -116,12 +117,21 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
     setRec({ plan: r.plan, picks: picksFromPlan(r.plan), pins: { ...active }, minutes });
     setError(null);
   };
-  const toggle = (t: WeekTodo) => { setPicks((cur) => cyclePick(cur, t.id, remainingUnits(t))); setError(null); };
-  const togglePin = (t: WeekTodo) => {
-    const next = cyclePin(pins, t.id);
-    setPins(next);
-    if (next[t.id]) setPicks((cur) => (cur[t.id] ? cur : { ...cur, [t.id]: remainingUnits(t) }));
+  // Inside the plan: a pinned boss is un-pinned and removed; an optional one keeps the unit cycle / removal.
+  const toggle = (t: WeekTodo) => {
+    if (pins[t.id] && pinnable.has(t.id)) { const r = tapListPin(pins, picks, t.id, remainingUnits(t)); setPins(r.pins); setPicks(r.picks); }
+    else setPicks((cur) => cyclePick(cur, t.id, remainingUnits(t)));
     setError(null);
+  };
+  // In the home list: a boss toggles the required pin (a recommended one becomes required); missions keep the unit cycle.
+  const tapList = (t: WeekTodo) => {
+    if (!pinnable.has(t.id)) { toggle(t); return; }
+    const r = tapListPin(pins, picks, t.id, remainingUnits(t));
+    setPins(r.pins); setPicks(r.picks); setError(null);
+  };
+  const setPin = (t: WeekTodo, place: "first" | "any" | "last") => {
+    const r = pinTo(pins, picks, t.id, place, remainingUnits(t));
+    setPins(r.pins); setPicks(r.picks); setError(null);
   };
 
   const reset = () => { setPicks({}); setPins({}); setOnly(null); setRec(null); setError(null); };
@@ -162,7 +172,7 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
 
   // What the home cells get: pick mode while the panel is open without a plan (or while replanning); the plan's badges once one exists; else nothing.
   function pickMode(panelOpen: boolean): PickMode | undefined {
-    if (tapMeaning(panelOpen, !!stored && !revising) === "pick") return { active: true, picks, order, pickable, toggle, pins: active, pinnable, cyclePin: togglePin, only };
+    if (tapMeaning(panelOpen, !!stored && !revising) === "pick") return { active: true, picks, order, pickable, toggle, tapList, pins: active, pinnable, setPin, only };
     if (stored) return {
       active: false, ...storedPickState(stored.picks), pickable, toggle: () => {},
       completed: new Set(stored.picks.filter((p) => pickDone(p, todoById.get(p.todo_id))).map((p) => p.todo_id)),
@@ -174,8 +184,8 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
 export type DayPlanner = ReturnType<typeof useDayPlanner>;
 
 // The collapsible `오늘 계획` panel between the summary and the character cards.
-export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, ctx, timers }: {
-  planner: DayPlanner; data: DayLoad | null; loading: boolean; open: boolean; onToggle: () => void; colors: Map<string, string>;
+export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, ctx, timers, icons }: {
+  icons: Record<string, string>; planner: DayPlanner; data: DayLoad | null; loading: boolean; open: boolean; onToggle: () => void; colors: Map<string, string>;
   ctx: WeekTileContext; timers: Timers;
 }) {
   const { stored, items, monthly, todoById, names, plan, rec, minutes } = pl;
@@ -184,6 +194,8 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, c
   const mesoOf = (id: string) => plannedMesoPerUnit(todoById.get(id), ctx.cut);
   const segments = showStored ? segmentsFromPicks(stored!.picks, mesoOf) : plan.segments;
   const total = showStored ? segments.reduce((sum, segment) => sum + segment.meso, 0) : plan.meso;
+  const iconMap = useMemo(() => new Map(Object.entries(icons)), [icons]);
+  const [selected, setSelected] = useState<string | null>(null);
   const [history, setHistory] = useState<DayPlanDetail[] | null>(null);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyError, setHistoryError] = useState(false);
@@ -191,7 +203,7 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, c
   const loadingHistory = useRef(false);
   const currentId = useRef(storedId);
   currentId.current = storedId;
-  useEffect(() => { setHistory(null); setHistoryOpen(false); setHistoryError(false); loadingHistory.current = false; }, [storedId]); // a new version: reload on the next look
+  useEffect(() => { setHistory(null); setSelected(null); setHistoryOpen(false); setHistoryError(false); loadingHistory.current = false; }, [storedId]); // a new version: reload on the next look
   const toggleHistory = async () => {
     if (historyOpen) { setHistoryOpen(false); return; }
     setHistoryOpen(true);
@@ -215,10 +227,10 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, c
       const id = g.run.todoId;
       const todo = todoById.get(id);
       const pick = storedPicks.get(id);
-      if (!todo) return pick ? <SnapshotTile pick={pick} kind={g.run.kind ?? "mission"} orphan /> : null;
+      if (!todo) return pick ? <SnapshotTile pick={pick} kind={g.run.kind ?? "mission"} imageUrl={g.run.kind !== "mission" ? bossImageUrl(iconMap, pick.title) : null} orphan /> : null;
       return (
         <>
-          <WeekTile todo={todo} monthly={monthly.has(id)} owner={owner} ctx={ctx} showPlannedUnits />
+          <WeekTile todo={todo} monthly={monthly.has(id)} owner={owner} ctx={ctx} showPlannedUnits inPlan />
           {showStored && pick && todo.kind === "boss" && <TimerPill title={todo.title} timer={timers.get(id)} plannedMinutes={pick.planned_minutes}
             canStart={!pickDone(pick, todo) && !todo.is_done}
             onToggle={() => timers.toggle(id)} onReset={() => timers.reset(id)} />}
@@ -250,16 +262,36 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, c
           </button>
         </div>
         {historyOpen && (
-          <div className="pd-snaps" role="list" aria-label="계획 기록">
+          <div className="pd-snaps" aria-label="계획 기록">
             {historyError && <p className="pd-err" role="alert">불러오지 못했습니다</p>}
             {!history && !historyError && <Spinner />}
-            {history?.map((h, i) => (
-              <div key={h.plan.id} role="listitem" className="pd-snap" aria-current={h.plan.id === storedId ? "true" : undefined}>
-                <span className="pd-snaplabel">{`${i + 1} · ${h.plan.budget_minutes}분`}</span>
-                <PlanCards segments={segmentsFromPicks(h.picks, mesoOf)} items={items} names={names} colors={colors}
-                  renderTile={(g) => { const pk = h.picks.find((x) => x.todo_id === g.run.todoId); return pk ? <SnapshotTile pick={pk} kind={g.run.kind ?? "mission"} /> : null; }} />
-              </div>
-            ))}
+            {history && history.length > 0 && (() => {
+              const shown = history.find((h) => h.plan.id === selected) ?? history.find((h) => h.plan.id === historyDefaultId(history.map((x) => x.plan.id))) ?? history[0];
+              const move = (e: KeyboardEvent<HTMLButtonElement>, i: number) => {
+                const to = e.key === "ArrowRight" ? i + 1 : e.key === "ArrowLeft" ? i - 1 : e.key === "Home" ? 0 : e.key === "End" ? history.length - 1 : -1;
+                if (to < 0 || to >= history.length) return;
+                e.preventDefault();
+                setSelected(history[to].plan.id);
+                document.getElementById(`pd-ver-${history[to].plan.id}`)?.focus();
+              };
+              return (
+                <>
+                  <div className="pd-vers" role="tablist" aria-label="계획 버전">
+                    {history.map((h, i) => (
+                      <button type="button" key={h.plan.id} id={`pd-ver-${h.plan.id}`} role="tab" className="pd-ver" aria-selected={h.plan.id === shown.plan.id} aria-controls="pd-verpanel" tabIndex={h.plan.id === shown.plan.id ? 0 : -1}
+                        aria-label={`${i + 1}번째 계획, ${h.plan.budget_minutes}분${h.plan.id === storedId ? ", 현재" : ""}`} onClick={() => setSelected(h.plan.id)} onKeyDown={(e) => move(e, i)}>
+                        {i + 1}
+                      </button>
+                    ))}
+                  </div>
+                  <div id="pd-verpanel" role="tabpanel" className="pd-snap" aria-labelledby={`pd-ver-${shown.plan.id}`}>
+                    <span className="pd-snaplabel">{`${shown.plan.budget_minutes}분`}</span>
+                    <PlanCards segments={segmentsFromPicks(shown.picks, mesoOf)} items={items} names={names} colors={colors}
+                      renderTile={(g) => { const pk = shown.picks.find((x) => x.todo_id === g.run.todoId); return pk ? <SnapshotTile pick={pk} kind={g.run.kind ?? "mission"} imageUrl={g.run.kind !== "mission" ? bossImageUrl(iconMap, pk.title) : null} /> : null; }} />
+                  </div>
+                </>
+              );
+            })()}
           </div>
         )}
       </>
@@ -288,7 +320,7 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, c
             {QUICK_MINUTES.map((m) => <button type="button" key={m} className="pd-chip" aria-pressed={minutes === m} onClick={() => pl.setN(m)}>{m}</button>)}
           </span>
           <button type="button" className="pd-ab" aria-label="추천" title={data?.itemsProblem ?? "추천"} disabled={!!data?.itemsProblem || !data?.items || pl.runs.length === 0} onClick={pl.recommendNow}>
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h3.5c4 0 3 8 7 8H17M3 14h3.5c1 0 1.800-.8 2.400-2M11 7.300c.7-.8 1.500-1.300 2.500-1.300H17M15 4l2 2-2 2M15 12l2 2-2 2" /></svg>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4.5" y="2.5" width="11" height="15" rx="2" /><path d="M7 5.5h6M7.5 9.5h.01M10 9.5h.01M12.5 9.5h.01M7.5 12.5h.01M10 12.5h.01M12.5 12.5h.01M7.5 15h.01M10 15h.01M12.5 15h.01" /></svg>
           </button>
         </div>
         {data?.itemsProblem && <p className="pd-err" role="status">{data.itemsProblem}</p>}
@@ -333,7 +365,7 @@ function ClockIcon() {
   return <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" /><path d="M10 6.5V10l2.5 1.5" /></svg>;
 }
 
-function SnapshotTile({ pick, kind, orphan = false }: { pick: DayPlanPick; kind: "boss" | "mission"; orphan?: boolean }) {
+function SnapshotTile({ pick, kind, imageUrl, orphan = false }: { pick: DayPlanPick; kind: "boss" | "mission"; imageUrl: string | null; orphan?: boolean }) {
   const done = pickDone(pick, undefined);
   const unit = Math.round(pick.planned_minutes / pick.planned_units);
   return (
@@ -341,7 +373,7 @@ function SnapshotTile({ pick, kind, orphan = false }: { pick: DayPlanPick; kind:
       title={pick.title} label={`${pick.title}, ${unit}분, 계획 ${pick.planned_units}회${done ? ", 완료" : ""}${orphan ? ", 원래 항목 없음" : ""}`}
       kind={kind} monthly={false} locked done={done} pickNo={pick.position} planDone={done}
       minutes={unit} times={pick.planned_units > 1 ? pick.planned_units : undefined}
-      doping={pick.doping} imageUrl={null} reward={null} onClick={() => {}}
+      doping={pick.doping} imageUrl={imageUrl} reward={null} onClick={() => {}}
     />
   );
 }

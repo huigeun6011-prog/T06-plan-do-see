@@ -288,7 +288,7 @@ describe("the day panel on the home", () => {
     };
     function Fixture({ open }: { open: boolean }) {
       const planner = useDayPlanner(w, data, false, () => {});
-      return createElement(DayPanel, {
+      return createElement(DayPanel, { icons: {},
         planner, data, loading: false, open, onToggle: () => {}, colors: new Map(),
         ctx: { base: { today: w.today, chars: [], entries: [], todos: {} }, cut: new Set<string>(), pick: planner.pickMode(open), setDraft: () => {}, failed: {} },
         timers: { get: () => undefined, toggle: () => {}, reset: () => {} },
@@ -371,5 +371,14 @@ describe("the horizontal plan: totals and columns", () => {
     const v = segmentView(plan.segments[0], real);
     expect(v.cols).toHaveLength(1);
     expect(v.cols[0].kind).toBe("free");
+  });
+});
+
+import { historyDefaultId } from "../lib/ui/day";
+describe("historyDefaultId", () => {
+  it("prefers the latest previous version", () => {
+    expect(historyDefaultId([])).toBeNull();
+    expect(historyDefaultId(["1"])).toBe("1");
+    expect(historyDefaultId(["1", "2", "3"])).toBe("2");
   });
 });

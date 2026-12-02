@@ -3,14 +3,22 @@ import type { MustDoPosition } from "../day-planner";
 
 export type Pins = Record<string, MustDoPosition>; // todo id -> pin
 
-const CYCLE: (MustDoPosition | null)[] = [null, "any", "first", "last"];
+type Picked = Record<string, number>;
 
-// One tap on the pin icon moves: off -> any -> first -> last -> off.
-export function cyclePin(pins: Pins, todoId: string): Pins {
-  const next = CYCLE[(CYCLE.indexOf(pins[todoId] ?? null) + 1) % CYCLE.length];
-  const { [todoId]: _old, ...rest } = pins;
-  void _old;
-  return next ? { ...rest, [todoId]: next } : rest;
+// Pin to a place (any/first/last); a pinned todo is always picked with ALL its remaining units (the planner includes them all).
+export function setPin(pins: Pins, picks: Picked, todoId: string, place: MustDoPosition, units: number): { pins: Pins; picks: Picked } {
+  return { pins: { ...pins, [todoId]: place }, picks: { ...picks, [todoId]: units } };
+}
+
+// A tap on a boss in the home list: pinned -> off (pin and pick removed); otherwise (unpicked or only recommended) -> required.
+export function tapListPin(pins: Pins, picks: Picked, todoId: string, units: number): { pins: Pins; picks: Picked } {
+  if (pins[todoId]) {
+    const { [todoId]: _p, ...restPins } = pins;
+    const { [todoId]: _k, ...restPicks } = picks;
+    void _p; void _k;
+    return { pins: restPins, picks: restPicks };
+  }
+  return setPin(pins, picks, todoId, "any", units);
 }
 
 // A pin only counts while its todo is still a pinnable candidate.
@@ -29,5 +37,5 @@ export const narrowByCharacter = <T extends { characterId: string }>(runs: reado
 // Characters that still have a candidate, in first-seen order (the icon row).
 export const candidateCharacters = (runs: readonly { characterId: string }[]): string[] => [...new Set(runs.map((r) => r.characterId))];
 
-const PIN_LABEL: Record<MustDoPosition, string> = { any: "꼭 하기", first: "먼저 하기", last: "마지막에 하기" };
+export const PIN_LABEL: Record<MustDoPosition, string> = { any: "꼭 하기", first: "먼저 하기", last: "마지막에 하기" };
 export const pinAria = (title: string, pin: MustDoPosition | undefined): string => `${title}, ${pin ? PIN_LABEL[pin] : "고정 안 함"}`;

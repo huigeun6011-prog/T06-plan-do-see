@@ -1,7 +1,7 @@
 "use client";
 import Link from "next/link";
-import type { CSSProperties, ReactNode } from "react";
-import { pinAria } from "../../lib/ui/day-narrow";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { PIN_LABEL, pinAria } from "../../lib/ui/day-narrow";
 import { isPlainClick } from "../../lib/ui/mode";
 import { dopingTag } from "../../lib/doping";
 import { badgeFor } from "../../lib/ui/day";
@@ -21,11 +21,12 @@ export type PickMode = {
   picks: Record<string, number>; // todo id -> planned units
   order: ReadonlyMap<string, number>; // todo id -> number badge (1-based, plan order)
   pickable: ReadonlySet<string>; // todos that can be picked (undone, with minutes)
-  toggle: (todo: WeekTodo) => void;
+  toggle: (todo: WeekTodo) => void; // a tap on a cell inside the plan: removes an optional item
+  tapList?: (todo: WeekTodo) => void; // a tap on a cell in the home list: bosses toggle the required pin
   completed?: ReadonlySet<string>;
   pins?: Record<string, "first" | "any" | "last">; // must-do pins; the pin button shows on pinnable cells while picking
   pinnable?: ReadonlySet<string>;
-  cyclePin?: (todo: WeekTodo) => void;
+  setPin?: (todo: WeekTodo, place: "first" | "any" | "last") => void;
   only?: string | null; // narrowed to one character: other cards and its finished cells are hidden
 };
 export type Edits = { base: Baseline; setDraft: (f: (d: Draft) => Draft) => void; failed: Record<string, string>; finishTiming?: (id: string) => TodoDraft | undefined };
@@ -33,8 +34,8 @@ type Item = { t: WeekTodo; monthly: boolean };
 export type WeekTileContext = Edits & { cut: ReadonlySet<string>; pick?: PickMode };
 type Ctx = WeekTileContext & { rank: ReadonlyMap<string, number> };
 
-export function WeekTile({ todo, monthly, owner, ctx, showPlannedUnits }: {
-  todo: WeekTodo; monthly: boolean; owner: string; ctx: WeekTileContext; showPlannedUnits?: boolean;
+export function WeekTile({ todo, monthly, owner, ctx, showPlannedUnits, inPlan }: {
+  todo: WeekTodo; monthly: boolean; owner: string; ctx: WeekTileContext; showPlannedUnits?: boolean; inPlan?: boolean;
 }) {
   const target = todo.target_count;
   const counter = target >= 2;
@@ -52,7 +53,7 @@ export function WeekTile({ todo, monthly, owner, ctx, showPlannedUnits }: {
   const times = showPlannedUnits && !picking && counter ? planned : undefined;
   const label = [owner, todo.title, unit ? `${unit}분` : "", party ? `${party}인` : "", dopingTag(todo.kind === "boss" ? todo.doping : null), state, times ? `계획 ${times}회` : "", planDone && !done ? "계획 완료" : "", locked && !picking ? "이전 날 기록" : ""].filter(Boolean).join(", ");
   const click = () => {
-    if (picking) { pk!.toggle(todo); return; }
+    if (picking) { (inPlan || !pk!.tapList ? pk!.toggle : pk!.tapList)(todo); return; }
     const progress = counter ? { units: unitsToSend(floor, cycleCount(floor, count, target)) } : { done: !done };
     const added = progress.done === true || (progress.units ?? 0) > todo.today_units;
     const timing = added ? ctx.finishTiming?.(todo.id) : undefined;
@@ -67,23 +68,52 @@ export function WeekTile({ todo, monthly, owner, ctx, showPlannedUnits }: {
         minutes={unit} done={done} count={counter ? `${count}/${target}${picking && planned ? ` +${planned}` : ""}` : undefined} times={times}
         reward={todo.kind === "boss" ? { meso: todo.meso, ...todo.cubes } : null} imageUrl={todo.bossImageUrl} cut={!!todo.entry_id && ctx.cut.has(todo.entry_id)}
         pizza={counter ? { target, floor, units: todo.today_units } : undefined} memo={todo.memo} party={party} doping={todo.doping} locked={locked} earlier={counter && done && todo.today_units === 0}
-        pressed={picking ? undefined : counter ? undefined : done} mark={err ? "del" : undefined} picked={picking && planned > 0} pickNo={pk ? badgeFor(todo.id, pk) : undefined} planDone={planDone} onClick={click}
+        pressed={picking ? (pk!.setPin && pk!.pinnable?.has(todo.id) ? !!pk!.pins?.[todo.id] : undefined) : counter ? undefined : done} mark={err ? "del" : undefined} picked={picking && planned > 0} pickNo={pk ? badgeFor(todo.id, pk) : undefined} planDone={planDone} onClick={click}
       />
-      {picking && pk!.cyclePin && pk!.pinnable?.has(todo.id) && (
-        <button type="button" className="pd-pin" data-pin={pk!.pins?.[todo.id]} aria-label={pinAria(todo.title, pk!.pins?.[todo.id])} title={pinAria(todo.title, pk!.pins?.[todo.id])} onClick={() => pk!.cyclePin!(todo)}>
-          <PinIcon place={pk!.pins?.[todo.id]} />
-        </button>
-      )}
+      {picking && pk!.setPin && pk!.pinnable?.has(todo.id) && <PinControl todo={todo} place={pk!.pins?.[todo.id]} setPin={pk!.setPin} />}
     </div>
   );
 }
 
+// The pin button: unpinned -> required; pinned -> a small menu with first / last (press the active one again to go back to plain required).
+function PinControl({ todo, place, setPin }: { todo: WeekTodo; place?: "first" | "any" | "last"; setPin: (todo: WeekTodo, place: "first" | "any" | "last") => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    document.addEventListener("pointerdown", away);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };
+  }, [open]);
+  useEffect(() => { if (!place) setOpen(false); }, [place]);
+  const label = pinAria(todo.title, place);
+  return (
+    <span className="pd-pinbox" ref={box}>
+      <button type="button" className="pd-pin" data-pin={place} aria-label={label} title={label} aria-expanded={place ? open : undefined} onClick={() => { if (place) setOpen(!open); else setPin(todo, "any"); }}>
+        <PinIcon place={place} />
+      </button>
+      {open && place && (
+        <span className="pd-pinmenu" role="group" aria-label={`${todo.title} 순서`}>
+          {(["first", "last"] as const).map((p) => (
+            <button type="button" key={p} aria-pressed={place === p} aria-label={`${todo.title}, ${PIN_LABEL[p]}`} onClick={() => { setPin(todo, place === p ? "any" : p); setOpen(false); }}>
+              <PinIcon place={p} />{p === "first" ? "먼저" : "마지막"}
+            </button>
+          ))}
+        </span>
+      )}
+    </span>
+  );
+}
+
+// any: the pin; first: arrow to the left end; last: arrow to the right end.
 export function PinIcon({ place }: { place?: "first" | "any" | "last" }) {
   return (
     <svg viewBox="0 0 20 20" aria-hidden="true">
-      <path d="M10 17v-5M6.5 4h7l-1 5.5 2 2.5h-9l2-2.5z" />
-      {place === "first" && <path d="M5 1.8h10" />}
-      {place === "last" && <path d="M5 19h10" />}
+      {place === "first" ? <path d="M16 10H6.5M10 5.5L5.5 10l4.5 4.5M3.5 4.5v11" />
+        : place === "last" ? <path d="M4 10h9.5M10 5.5l4.5 4.5-4.5 4.5M16.5 4.5v11" />
+        : <path d="M10 17v-5M6.5 4h7l-1 5.5 2 2.5h-9l2-2.5z" />}
     </svg>
   );
 }

@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { activePins, candidateCharacters, cyclePin, narrowByCharacter, pinAria, samePins } from "../lib/ui/day-narrow";
+import { activePins, candidateCharacters, narrowByCharacter, pinAria, samePins, setPin, tapListPin } from "../lib/ui/day-narrow";
 
 describe("day-narrow", () => {
-  it("cycles a pin off -> any -> first -> last -> off, keeping other pins", () => {
-    let p = cyclePin({ b: "last" }, "a");
-    expect(p).toEqual({ b: "last", a: "any" });
-    p = cyclePin(p, "a"); expect(p.a).toBe("first");
-    p = cyclePin(p, "a"); expect(p.a).toBe("last");
-    expect(cyclePin(p, "a")).toEqual({ b: "last" });
+  it("a list tap pins a boss and picks it; a second tap removes both", () => {
+    const on = tapListPin({ b: "last" }, {}, "a", 2);
+    expect(on).toEqual({ pins: { b: "last", a: "any" }, picks: { a: 2 } });
+    expect(tapListPin(on.pins, on.picks, "a", 2)).toEqual({ pins: { b: "last" }, picks: {} });
+  });
+  it("a recommended partial pick becomes required with all remaining units", () => {
+    expect(tapListPin({}, { a: 1 }, "a", 3)).toEqual({ pins: { a: "any" }, picks: { a: 3 } });
+  });
+  it("setPin moves a pin to first or last", () => {
+    expect(setPin({ a: "any" }, { a: 1 }, "a", "first", 1)).toEqual({ pins: { a: "first" }, picks: { a: 1 } });
   });
   it("drops pins that are not pinnable and compares pins", () => {
     expect(activePins({ a: "any", x: "first" }, new Set(["a"]))).toEqual({ a: "any" });

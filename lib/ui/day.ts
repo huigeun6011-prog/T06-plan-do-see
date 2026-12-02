@@ -286,3 +286,6 @@ export function storedPickState(picks: readonly DayPlanPick[]): { picks: Picks; 
 // Only picked cells carry a number badge.
 export const badgeFor = (todoId: string, state: { picks: Picks; order: ReadonlyMap<string, number> }): number | undefined =>
   state.picks[todoId] > 0 ? state.order.get(todoId) : undefined;
+
+// History tabs open on the latest PREVIOUS version when there are several (the current one is already on screen); else the only one.
+export const historyDefaultId = (ids: readonly string[]): string | null => ids.length === 0 ? null : ids[ids.length > 1 ? ids.length - 2 : 0];
