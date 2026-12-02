@@ -1,19 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { activePins, candidateCharacters, cyclePin, executionNo, narrowByCharacter, pinAria, placePins } from "../lib/ui/day-narrow";
+import { activePins, candidateCharacters, cyclePin, narrowByCharacter, pinAria, samePins } from "../lib/ui/day-narrow";
 
 describe("day-narrow", () => {
-  it("cycles a pin off -> must -> first -> last -> off", () => {
-    let p = cyclePin({}, "a");
-    expect(p).toEqual({ a: "any" });
-    p = cyclePin(p, "a"); expect(p).toEqual({ a: "first" });
-    p = cyclePin(p, "a"); expect(p).toEqual({ a: "last" });
-    expect(cyclePin(p, "a")).toEqual({});
+  it("cycles a pin off -> any -> first -> last -> off, keeping other pins", () => {
+    let p = cyclePin({ b: "last" }, "a");
+    expect(p).toEqual({ b: "last", a: "any" });
+    p = cyclePin(p, "a"); expect(p.a).toBe("first");
+    p = cyclePin(p, "a"); expect(p.a).toBe("last");
+    expect(cyclePin(p, "a")).toEqual({ b: "last" });
   });
-  it("keeps other pins when cycling one", () => {
-    expect(cyclePin({ b: "last" }, "a")).toEqual({ b: "last", a: "any" });
-  });
-  it("drops pins of ids that are no longer candidates", () => {
+  it("drops pins that are not pinnable and compares pins", () => {
     expect(activePins({ a: "any", x: "first" }, new Set(["a"]))).toEqual({ a: "any" });
+    expect(samePins({ a: "any" }, { a: "any" })).toBe(true);
+    expect(samePins({ a: "any" }, { a: "first" })).toBe(false);
   });
   it("narrows by character, null keeps all", () => {
     const runs = [{ characterId: "c1" }, { characterId: "c2" }, { characterId: "c1" }];
@@ -21,12 +20,7 @@ describe("day-narrow", () => {
     expect(narrowByCharacter(runs, "c1")).toHaveLength(2);
     expect(candidateCharacters(runs)).toEqual(["c1", "c2"]);
   });
-  it("places first pins at the front and last pins at the back", () => {
-    expect(placePins(["a", "b", "c", "d"], { c: "first", a: "last", b: "any" })).toEqual(["c", "b", "d", "a"]);
-  });
-  it("numbers by order and labels pins in Korean", () => {
-    expect(executionNo(["a", "b"], "b")).toBe(2);
-    expect(executionNo(["a"], "z")).toBeUndefined();
+  it("labels pins in Korean", () => {
     expect(pinAria("스우", "first")).toBe("스우, 먼저 하기");
     expect(pinAria("스우", undefined)).toBe("스우, 고정 안 함");
   });

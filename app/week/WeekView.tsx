@@ -1,6 +1,7 @@
 "use client";
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
+import { pinAria } from "../../lib/ui/day-narrow";
 import { isPlainClick } from "../../lib/ui/mode";
 import { dopingTag } from "../../lib/doping";
 import { badgeFor } from "../../lib/ui/day";
@@ -22,6 +23,10 @@ export type PickMode = {
   pickable: ReadonlySet<string>; // todos that can be picked (undone, with minutes)
   toggle: (todo: WeekTodo) => void;
   completed?: ReadonlySet<string>;
+  pins?: Record<string, "first" | "any" | "last">; // must-do pins; the pin button shows on pinnable cells while picking
+  pinnable?: ReadonlySet<string>;
+  cyclePin?: (todo: WeekTodo) => void;
+  only?: string | null; // narrowed to one character: other cards and its finished cells are hidden
 };
 export type Edits = { base: Baseline; setDraft: (f: (d: Draft) => Draft) => void; failed: Record<string, string>; finishTiming?: (id: string) => TodoDraft | undefined };
 type Item = { t: WeekTodo; monthly: boolean };
@@ -45,7 +50,7 @@ export function WeekTile({ todo, monthly, owner, ctx, showPlannedUnits }: {
   const party = todo.party_size && todo.party_size > 1 ? todo.party_size : 0;
   const planDone = pk?.completed?.has(todo.id);
   const times = showPlannedUnits && !picking && counter ? planned : undefined;
-  const label = [owner, todo.title, unit ? `${unit}분` : "", party ? `${party}인` : "", dopingTag(todo.kind === "boss" ? todo.doping : null), state, times ? `계획 ${times}회` : "", planDone && !done ? "계획 완료" : "", locked ? "이전 날 기록" : ""].filter(Boolean).join(", ");
+  const label = [owner, todo.title, unit ? `${unit}분` : "", party ? `${party}인` : "", dopingTag(todo.kind === "boss" ? todo.doping : null), state, times ? `계획 ${times}회` : "", planDone && !done ? "계획 완료" : "", locked && !picking ? "이전 날 기록" : ""].filter(Boolean).join(", ");
   const click = () => {
     if (picking) { pk!.toggle(todo); return; }
     const progress = counter ? { units: unitsToSend(floor, cycleCount(floor, count, target)) } : { done: !done };
@@ -64,11 +69,25 @@ export function WeekTile({ todo, monthly, owner, ctx, showPlannedUnits }: {
         pizza={counter ? { target, floor, units: todo.today_units } : undefined} memo={todo.memo} party={party} doping={todo.doping} locked={locked} earlier={counter && done && todo.today_units === 0}
         pressed={picking ? undefined : counter ? undefined : done} mark={err ? "del" : undefined} picked={picking && planned > 0} pickNo={pk ? badgeFor(todo.id, pk) : undefined} planDone={planDone} onClick={click}
       />
+      {picking && pk!.cyclePin && pk!.pinnable?.has(todo.id) && (
+        <button type="button" className="pd-pin" data-pin={pk!.pins?.[todo.id]} aria-label={pinAria(todo.title, pk!.pins?.[todo.id])} title={pinAria(todo.title, pk!.pins?.[todo.id])} onClick={() => pk!.cyclePin!(todo)}>
+          <PinIcon place={pk!.pins?.[todo.id]} />
+        </button>
+      )}
     </div>
   );
 }
 
-function TileRow({ items, owner, ctx }: { items: Item[]; owner: string; ctx: Ctx }) {
+export function PinIcon({ place }: { place?: "first" | "any" | "last" }) {
+  return (
+    <svg viewBox="0 0 20 20" aria-hidden="true">
+      {place === "first" ? <path d="M5 4h10M10 16V7M6.5 10.5L10 7l3.5 3.5" /> : place === "last" ? <path d="M5 16h10M10 4v9M6.5 9.5L10 13l3.5-3.5" /> : <path d="M10 3.5l2 4 4 .6-3 2.8.8 4.1L10 13l-3.8 2 .8-4.1-3-2.8 4-.6z" />}
+    </svg>
+  );
+}
+
+function TileRow({ items: all, owner, ctx }: { items: Item[]; owner: string; ctx: Ctx }) {
+  const items = ctx.pick?.active && ctx.pick.only ? all.filter(({ t }) => ctx.pick!.pickable.has(t.id)) : all;
   if (!items.length) return null;
   return (
     <div className="pd-wrowbox">
@@ -141,7 +160,7 @@ export function WeekView({ data, edits, colors, rank, onEdit, pick, panel }: { d
     <>
       <SummaryPanel summary={data.summary} colors={colors} />
       {panel?.(ctx)}
-      {mergeCards(data).map((c) => <CharacterCardView key={c.key} card={c} color={colors.get(c.key)} ctx={ctx} />)}
+      {mergeCards(data).filter((c) => !(pick?.active && pick.only) || c.key === pick.only).map((c) => <CharacterCardView key={c.key} card={c} color={colors.get(c.key)} ctx={ctx} />)}
     </>
   );
 }
