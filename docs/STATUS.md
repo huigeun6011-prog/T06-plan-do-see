@@ -40,11 +40,12 @@ ALEPH task 6: a Plan-Do-See diary for the owner's weekly MapleStory (KR) boss ro
 
 | Thing | State |
 |---|---|
-| Main folder `C:\Users\mastema\Desktop\aleph\T06\T06-plan-do-see` | `main`; no `.env.local` (production-only by design); DB scripts and DB tests REFUSE here; `npm run build` and the non-DB tests work |
-| Worktree `C:\Users\mastema\Desktop\aleph\T06\T06-dev` | branch `dev/local`; `.env.local` with the `dev` and `test` addresses (human-filled); full `npm test` works here (492 tests on 2026-12-01); dev server: `npm run dev -- -p 3010` (a killed background task can leave a node process on the port; check `netstat -ano`) |
+| Paths | every path below is relative to the repo root (the main folder, where `package.json` is); `../T06-dev` is the sibling folder next to it. The two computers use different absolute folders, so do not copy absolute paths between them. Setup on a new computer: `docs/LOCAL-SETUP.md` |
+| Main folder (repo root) | `main`; DB scripts and DB tests REFUSE here (production-only by design); `npm run build` and the non-DB tests work. Computer A has NO `.env.local` here. Computer B (the other one) HAS a `.env.local` here with the production address, kept for the production schema steps: a dev server started in that folder would write to production, so start servers only in `../T06-dev` |
+| Worktree `../T06-dev` | branch `dev/local` or detached at `main`; `.env.local` with the `dev` and `test` addresses (human-filled, never committed, never printed); full `npm test` works here; dev server: `npm run dev -- -p 3010` (a killed background task can leave a node process on the port; check `netstat -ano`); game screenshots for tests live in `tests/private-fixtures/` (git-ignored) |
 | Paseo | `paseo` CLI (v0.17.5) on PATH; `paseo run --no-wait --provider ... --new-workspace worktree --worktree-mode branch-off --new-branch <b> --base <ref> --worktree-slug <s> "<prompt>"`, then `paseo ls`, `logs`, `send`, `permit ls|allow|deny`; worktrees land in `~\.paseo\worktrees\10qvpvc8\`; a worker that needs the database gets a COPY of `T06-dev/.env.local` (git-ignored, never read or printed) |
 | Finished Paseo worktrees (can be archived) | `recognizer-qhd`, `edit-switch-fast`, `load-week-fast`, `colors-24-data`, `colors-24-ui`, `sync-time`, `done-badge`; all merged. Agents of earlier days are closed |
-| Neon branches | `production` (real, empty), `dev` (the human's test data), `test` (tests reset it); project region `ap-southeast-1` |
+| Neon branches | `production` (real data: 4 characters, registrations and records since 2026-12-02), `dev` (the human's test data), `test` (tests reset it); project region `ap-southeast-1` |
 | Vercel | Hobby, GitHub auto-deploy; Function Region set to Singapore by the human on 2026-12-01 |
 | Browser checks | the human checks screens by eye; Aside CLI exists for the Orchestrator (`aside repl < file.js`) |
 
