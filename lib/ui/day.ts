@@ -170,3 +170,37 @@ export function segmentsFromPicks(picks: readonly DayPlanPick[], mesoOf: (todoId
   }
   return segments;
 }
+
+// ---- the panel on the home ------------------------------------------------------------------------
+
+// A tap on a cell: picks it for the plan only while the panel is open and no plan is stored; otherwise it marks done.
+export const tapMeaning = (panelOpen: boolean, hasPlan: boolean): "pick" | "done" => (panelOpen && !hasPlan ? "pick" : "done");
+
+// Units finished today (a plain check counts as one); the draft-applied week data is the source.
+export const unitsDoneToday = (t: Pick<WeekTodo, "target_count" | "today_done" | "today_units">): number =>
+  t.target_count === 1 ? (t.today_done ? 1 : 0) : t.today_units;
+
+// A pick is done when today's finished units, minus what was done before the plan, reach the planned units.
+export function pickDone(p: Pick<DayPlanPick, "todo_id" | "planned_units" | "units_before" | "units_today">, todo: WeekTodo | undefined): boolean {
+  const today = todo ? unitsDoneToday(todo) : p.units_today;
+  return today - p.units_before >= p.planned_units;
+}
+
+export const picksDoneCount = (picks: readonly DayPlanPick[], todos: ReadonlyMap<string, WeekTodo>): number =>
+  picks.filter((p) => pickDone(p, todos.get(p.todo_id))).length;
+
+// The collapsed line of the panel: `오늘 90분 · 5/7`, empty without a plan.
+export const chipText = (stored: { plan: { budget_minutes: number }; picks: readonly DayPlanPick[] } | null, todos: ReadonlyMap<string, WeekTodo>): string =>
+  stored ? `오늘 ${stored.plan.budget_minutes}분 · ${picksDoneCount(stored.picks, todos)}/${stored.picks.length}` : "";
+
+// The stored plan as pick state: planned units and the badge number (the stored position) per todo.
+export function storedPickState(picks: readonly DayPlanPick[]): { picks: Picks; order: Map<string, number> } {
+  return {
+    picks: Object.fromEntries(picks.map((p) => [p.todo_id, p.planned_units])),
+    order: new Map(picks.map((p) => [p.todo_id, p.position] as const)),
+  };
+}
+
+// Only picked cells carry a number badge.
+export const badgeFor = (todoId: string, state: { picks: Picks; order: ReadonlyMap<string, number> }): number | undefined =>
+  state.picks[todoId] > 0 ? state.order.get(todoId) : undefined;

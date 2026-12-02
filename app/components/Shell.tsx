@@ -55,9 +55,6 @@ export function Shell({ children, wide, notice, mode = "view", onMode }: { child
           <Link href="/?edit=1" onClick={pick("edit")} className="pd-mi" aria-current={mode === "edit" ? "true" : undefined} aria-label="수정" title="수정">
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13.5 3.5l3 3L7 16H4v-3z" /><path d="M12 5l3 3" /></svg>
           </Link>
-          <Link href="/?day=1" onClick={pick("day")} className="pd-mi" aria-current={mode === "day" ? "true" : undefined} aria-label="오늘" title="오늘">
-            <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" /><path d="M10 6.5V10l2.5 1.5" /></svg>
-          </Link>
         </div>
         <button type="button" className="pd-pill" aria-pressed={theme === "dark"} aria-label="다크 모드" onClick={toggleTheme}>
           <span className="pd-moon" aria-hidden="true">☾</span>
