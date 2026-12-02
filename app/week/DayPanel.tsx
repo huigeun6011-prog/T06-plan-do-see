@@ -216,7 +216,7 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, c
       const id = g.run.todoId;
       const todo = todoById.get(id);
       const pick = storedPicks.get(id);
-      if (!todo) return pick ? <SnapshotTile pick={pick} kind={g.run.kind ?? "mission"} /> : null;
+      if (!todo) return pick ? <SnapshotTile pick={pick} kind={g.run.kind ?? "mission"} orphan /> : null;
       return (
         <>
           <WeekTile todo={todo} monthly={monthly.has(id)} owner={owner} ctx={ctx} showPlannedUnits />
@@ -338,12 +338,12 @@ function ClockIcon() {
   return <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" /><path d="M10 6.5V10l2.5 1.5" /></svg>;
 }
 
-function SnapshotTile({ pick, kind }: { pick: DayPlanPick; kind: "boss" | "mission" }) {
+function SnapshotTile({ pick, kind, orphan = false }: { pick: DayPlanPick; kind: "boss" | "mission"; orphan?: boolean }) {
   const done = pickDone(pick, undefined);
   const unit = Math.round(pick.planned_minutes / pick.planned_units);
   return (
     <BossCell
-      title={pick.title} label={`${pick.title}, ${unit}분, 계획 ${pick.planned_units}회${done ? ", 완료" : ""}, 원래 항목 없음`}
+      title={pick.title} label={`${pick.title}, ${unit}분, 계획 ${pick.planned_units}회${done ? ", 완료" : ""}${orphan ? ", 원래 항목 없음" : ""}`}
       kind={kind} monthly={false} locked done={done} pickNo={pick.position} planDone={done}
       minutes={unit} times={pick.planned_units > 1 ? pick.planned_units : undefined}
       doping={pick.doping} imageUrl={null} reward={null} onClick={() => {}}
