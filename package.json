@@ -2,6 +2,7 @@
   "name": "plan-do-see-diary",
   "private": true,
   "scripts": {
+    "predev": "node scripts/guard-dev.mjs",
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
