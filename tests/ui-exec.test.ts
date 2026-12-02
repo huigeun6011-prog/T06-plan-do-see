@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { afterApply, emptyDraft, normalizeDraft, parseDraft, setTodo, toChanges, type Baseline } from "../lib/ui/draft";
-import { actualMinutes, clearTimesPatch, diffText, parseMinutesInput, reasonText, recordedToday, startPatch, stopPatch, timerState, withReason } from "../lib/ui/exec";
+import { afterApply, emptyDraft, normalizeDraft, parseDraft, setTodo, setTodoProgress, toChanges, type Baseline } from "../lib/ui/draft";
+import { actualMinutes, clearTimesPatch, diffText, finishStopwatch, parseMinutesInput, reasonText, recordedToday, startPatch, stopPatch, stopwatchView, timerState, toggleStopwatch, withReason } from "../lib/ui/exec";
 import { describeFailure } from "../lib/ui/apply-result";
 
 const base: Baseline = {
@@ -14,6 +14,65 @@ const base: Baseline = {
 };
 const at = new Date("2026-12-02T03:00:00.000Z");
 const ops = (d: ReturnType<typeof emptyDraft>) => toChanges(d, base).map((k) => k.change.op);
+
+describe("day stopwatch", () => {
+  const start = at.getTime();
+  const sec = (n: number) => start + n * 1000;
+
+  it("keeps independent wall-clock measurements and exceeds the budget strictly", () => {
+    const first = toggleStopwatch(undefined, start);
+    const second = toggleStopwatch(undefined, sec(180));
+    expect(stopwatchView(undefined, sec(240), 4)).toEqual({ time: "00:00", tone: "idle" });
+    expect(stopwatchView(first, sec(240), 4)).toEqual({ time: "04:00", tone: "running" });
+    expect(stopwatchView(first, sec(240) + 1, 4)).toEqual({ time: "04:00", tone: "late" });
+    expect(stopwatchView(first, sec(277), 4)).toEqual({ time: "04:37", tone: "late" });
+    expect(stopwatchView(second, sec(277), 4)).toEqual({ time: "01:37", tone: "running" });
+  });
+
+  it("freezes on pause and excludes the gap from elapsed minutes and the late threshold", () => {
+    const running = toggleStopwatch(undefined, start);
+    const paused = toggleStopwatch(running, sec(70));
+    expect(stopwatchView(paused, sec(150), 2)).toEqual({ time: "01:10", tone: "paused" });
+    expect(finishStopwatch(paused, sec(150))?.patch).toEqual({
+      startedAt: at.toISOString(), endedAt: new Date(sec(70)).toISOString(), minutes: 1,
+    });
+    const resumed = toggleStopwatch(paused, sec(190));
+    expect(stopwatchView(resumed, sec(240), 2)).toEqual({ time: "02:00", tone: "running" });
+    expect(finishStopwatch(resumed, sec(270))?.patch).toEqual({
+      startedAt: at.toISOString(), endedAt: new Date(sec(270)).toISOString(), minutes: 3,
+    });
+  });
+
+  it("rechecks with the same finished measurement, even after normalization, and clears the sent edits", () => {
+    const paused = toggleStopwatch(toggleStopwatch(undefined, start), sec(40));
+    const finished = finishStopwatch(toggleStopwatch(paused, sec(160)), sec(210))!;
+    const checked = setTodoProgress(emptyDraft(), base, "t1", { done: true }, finished.patch);
+    const undone = setTodoProgress(checked, base, "t1", { done: false });
+    expect(undone.todos).toEqual({});
+    expect(ops(undone)).toEqual([]);
+    const recheck = finishStopwatch(finished.timer, sec(500))!;
+    expect(recheck.patch).toEqual(finished.patch);
+    const draft = normalizeDraft(setTodoProgress(undone, base, "t1", { done: true }, recheck.patch), base);
+    const sent = toChanges(draft, base);
+    expect(sent.map((k) => k.change)).toEqual([
+      { op: "todo.done", todoId: "t1", runDate: base.today, done: true },
+      { op: "run.times", todoId: "t1", runDate: base.today, startedAt: at.toISOString(), endedAt: new Date(sec(210)).toISOString() },
+      { op: "todo.minutes", todoId: "t1", runDate: base.today, minutes: 2 },
+    ]);
+    expect(afterApply(draft, sent, {}, base).todos).toEqual({});
+    // Reset removes only the local timer. A subsequent unmeasured recheck writes ordinary progress.
+    expect(finishStopwatch(undefined, sec(500))).toBeUndefined();
+    expect(ops(setTodoProgress(undone, base, "t1", { done: true }))).toEqual(["todo.done"]);
+    expect(ops(checked)).toEqual(["todo.done", "run.times", "todo.minutes"]);
+  });
+
+  it("keeps ordinary cumulative clicks as unit changes, including a wrap to zero", () => {
+    const more = setTodoProgress(emptyDraft(), base, "c1", { units: 2 });
+    expect(toChanges(more, base).map((k) => k.change)).toEqual([{ op: "todo.units", todoId: "c1", runDate: base.today, units: 2 }]);
+    const zero = setTodoProgress(more, base, "c1", { units: 0 });
+    expect(toChanges(zero, base).map((k) => k.change)).toEqual([{ op: "todo.units", todoId: "c1", runDate: base.today, units: 0 }]);
+  });
+});
 
 describe("diffText", () => {
   it("shows expected, actual and the difference; faster is just a number", () => {

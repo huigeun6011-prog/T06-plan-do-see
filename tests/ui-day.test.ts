@@ -1,9 +1,14 @@
-import { describe, expect, it } from "vitest";
-import type { DayPlanPick } from "../db/day-plan";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it, vi } from "vitest";
+import { DayPanel, useDayPlanner, type DayLoad } from "../app/week/DayPanel";
+import type { DayPlan, DayPlanPick } from "../db/day-plan";
 import type { WeekData, WeekTodo } from "../db/week";
 import { arrange, recommend } from "../lib/day-planner";
 import type { DopingItem } from "../lib/doping-items";
 import { buildDayRuns, confirmPayload, cyclePick, pickSource, picksFromPlan, planOrder, runsFromPicks, segmentsFromPicks, segmentView, toConfirmInput } from "../lib/ui/day";
+
+vi.mock("../app/week/day-actions", () => ({ confirmDayPlanAction: vi.fn() }));
 
 const z = { gold: 0, silver: 0, bronze: 0 };
 const todo = (o: Partial<WeekTodo>): WeekTodo => ({
@@ -180,6 +185,50 @@ describe("the day panel on the home", () => {
     expect(badgeFor("a", state)).toBe(1);
     expect(badgeFor("b", state)).toBe(2);
     expect(badgeFor("z", state)).toBeUndefined();
+  });
+
+  it("renders home cells, a boss-only timer, and a safe snapshot for an unlinked pick", () => {
+    const boss = todo({ id: "boss", meso: 3_834_000_000, bossImageUrl: "/boss.png", doping: "풀도핑", memo: "공략 메모", party_size: 3 });
+    const mission = todo({ id: "hunt", title: "사냥", kind: "mission", target_count: 6, today_units: 3, expected_minutes: 60 });
+    const w = week([boss, mission]);
+    const data: DayLoad = {
+      today: w.today, items: [], itemsProblem: null,
+      stored: {
+        plan: { root_id: "p", budget_minutes: 60 } as DayPlan,
+        picks: [
+          pk("hunt", { position: 3, title: mission.title, tags: ["mission"], planned_units: 3, planned_minutes: 30 }),
+          pk("boss", { title: boss.title }),
+          pk("old", { position: 2, title: "<옛 기록>", units_today: 1 }),
+        ],
+      },
+    };
+    function Fixture({ open }: { open: boolean }) {
+      const planner = useDayPlanner(w, data, false, () => {});
+      return createElement(DayPanel, {
+        planner, data, loading: false, open, onToggle: () => {}, colors: new Map(),
+        ctx: { base: { today: w.today, chars: [], entries: [], todos: {} }, cut: new Set<string>(), pick: planner.pickMode(open), setDraft: () => {}, failed: {} },
+        timers: { get: () => undefined, toggle: () => {}, reset: () => {} },
+      });
+    }
+    const html = renderToStaticMarkup(createElement(Fixture, { open: true }));
+    expect(html).toContain("오늘 60분 · 2/3");
+    expect(html).toContain("38.34억");
+    expect(html).toContain('src="/boss.png"');
+    expect(html).toContain("공략 메모");
+    expect(html).toContain("3인");
+    expect(html).toContain("champion_blessing");
+    expect(html).toContain("3/6");
+    expect(html.match(/class="pd-timer"/g)).toHaveLength(1);
+    expect(html).toContain("하드 스우 타이머 시작");
+    expect(html).toContain("&lt;옛 기록&gt;");
+    expect(html).toContain("원래 항목 없음");
+    expect(html.indexOf("하드 스우 타이머 시작")).toBeLessThan(html.indexOf("&lt;옛 기록&gt;"));
+    expect(html.indexOf("&lt;옛 기록&gt;")).toBeLessThan(html.indexOf("사냥"));
+    const collapsed = renderToStaticMarkup(createElement(Fixture, { open: false }));
+    expect(collapsed).toContain("오늘 60분 · 2/3");
+    expect(collapsed).toContain("38.34억");
+    expect(collapsed).toContain('aria-label="오늘 계획, 60분 · 2/3 완료, 38.34억, 확정됨"');
+    expect(collapsed).not.toContain('aria-label="확정됨"');
   });
 });
 
