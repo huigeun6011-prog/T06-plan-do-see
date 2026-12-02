@@ -15,6 +15,7 @@ import { NOTICE } from "../../lib/ui/week-ui";
 import type { RegistrationData } from "../register/types";
 import { allCharacterColors } from "../../lib/ui/summary-chart";
 import { draftProblem, entriesOf, ownersOf } from "../../lib/ui/edit-model";
+import { finishStopwatch, toggleStopwatch, type Stopwatch } from "../../lib/ui/exec";
 import { Spinner } from "../components/Spinner";
 import { DayPanel, useDayPlanner, type DayLoad } from "./DayPanel";
 import { loadDayAction } from "./day-actions";
@@ -69,6 +70,31 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: day
   const count = changeCount(draft, base);
   const problem = draftProblem(draft, reg, catalog);
   const planner = useDayPlanner(view, dayData, count > 0, (d) => setDayData((cur) => ({ items: cur?.items ?? null, itemsProblem: cur?.itemsProblem ?? null, today: cur?.today ?? "", stored: d })));
+  const [stopwatches, setStopwatches] = useState<ReadonlyMap<string, Stopwatch>>(() => new Map());
+  const timerKey = (id: string) => `${dayData?.stored?.plan.root_id}:${base.today}:${id}`;
+  const timers = {
+    get: (id: string) => stopwatches.get(timerKey(id)),
+    toggle: (id: string) => {
+      const key = timerKey(id);
+      const now = Date.now();
+      setStopwatches((cur) => new Map(cur).set(key, toggleStopwatch(cur.get(key), now)));
+    },
+    reset: (id: string) => {
+      const key = timerKey(id);
+      setStopwatches((cur) => {
+        const next = new Map(cur);
+        next.delete(key);
+        return next;
+      });
+    },
+  };
+  const finishTiming = (id: string) => {
+    const key = timerKey(id);
+    const result = finishStopwatch(stopwatches.get(key), Date.now());
+    if (!result) return undefined;
+    if (result.timer !== stopwatches.get(key)) setStopwatches((cur) => new Map(cur).set(key, result.timer));
+    return result.patch;
+  };
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false); // a screenshot is being read: locked like during `반영`
   const tokens = useRef(createRequestTokens()).current;
@@ -205,8 +231,8 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: day
           <EditView reg={reg} base={base} draft={draft} setDraft={setD} catalog={catalog} icons={icons} failed={failed} reader={reader} />
         ) : (
           <WeekView
-            data={view} edits={{ base, setDraft: setD, failed }} colors={colors} rank={rank} onEdit={() => goMode("edit")} pick={planner.pickMode(dayOpen)}
-            panel={<DayPanel planner={planner} data={dayData} loading={dayLoading} open={dayOpen} onToggle={() => setDayOpen((o) => !o)} colors={colors} exec={{ draft, base, setDraft: setD }} />}
+            data={view} edits={{ base, setDraft: setD, failed, finishTiming }} colors={colors} rank={rank} onEdit={() => goMode("edit")} pick={planner.pickMode(dayOpen)}
+            panel={(ctx) => <DayPanel planner={planner} data={dayData} loading={dayLoading} open={dayOpen} onToggle={() => setDayOpen((o) => !o)} colors={colors} ctx={ctx} timers={timers} />}
           />
         )}
       </div>

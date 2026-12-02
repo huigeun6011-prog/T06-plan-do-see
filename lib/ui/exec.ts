@@ -3,6 +3,54 @@ import type { WeekTodo } from "../../db/week";
 import { minutesFromTimes } from "../run-minutes";
 import type { Draft, TodoDraft } from "./draft";
 
+const MINUTE_MS = 60_000;
+
+export type Stopwatch = {
+  status: "running" | "paused" | "finished";
+  startedAt: number;
+  changedAt: number;
+  elapsedMs: number;
+};
+
+export function stopwatchElapsed(timer: Stopwatch | undefined, now: number): number {
+  if (!timer) return 0;
+  return timer.elapsedMs + (timer.status === "running" ? Math.max(0, now - timer.changedAt) : 0);
+}
+
+export function toggleStopwatch(timer: Stopwatch | undefined, now: number): Stopwatch {
+  if (!timer || timer.status === "finished") {
+    return { status: "running", startedAt: now, changedAt: now, elapsedMs: 0 };
+  }
+  return {
+    ...timer,
+    status: timer.status === "running" ? "paused" : "running",
+    changedAt: Math.max(now, timer.changedAt),
+    elapsedMs: stopwatchElapsed(timer, now),
+  };
+}
+
+export function stopwatchView(timer: Stopwatch | undefined, now: number, plannedMinutes: number) {
+  const elapsed = stopwatchElapsed(timer, now);
+  const seconds = Math.floor(elapsed / 1000);
+  const time = [Math.floor(seconds / 60), seconds % 60].map((n) => String(n).padStart(2, "0")).join(":");
+  const tone = timer?.status === "running" && elapsed > plannedMinutes * MINUTE_MS ? "late" : timer?.status ?? "idle";
+  return { time, tone };
+}
+
+export function finishStopwatch(timer: Stopwatch | undefined, now: number) {
+  if (!timer) return undefined;
+  const startedAt = new Date(timer.startedAt).toISOString();
+  const stop = timer.status === "running" ? Math.max(now, timer.changedAt) : timer.changedAt;
+  const endedAt = new Date(stop).toISOString();
+  const elapsedMs = stopwatchElapsed(timer, now);
+  // Real timestamps span pauses. Write active minutes through the existing minute override.
+  const minutes = Math.min(10000, Math.max(1, Math.round(elapsedMs / MINUTE_MS)));
+  return {
+    timer: timer.status === "finished" ? timer : { ...timer, status: "finished" as const, changedAt: stop, elapsedMs },
+    patch: { startedAt, endedAt, minutes },
+  };
+}
+
 // ---- the execution list of a confirmed plan --------------------------------------------------------
 
 // `15 → 12 (−3)`: expected, actual, and the difference. Faster is just a number (no problem color, no tolerance).

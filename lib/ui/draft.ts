@@ -225,6 +225,16 @@ export function setTodo(draft: Draft, base: Baseline, todoId: string, patch: Tod
   return { ...draft, todos };
 }
 
+export function setTodoProgress(
+  draft: Draft, base: Baseline, todoId: string, progress: { done: boolean } | { units: number }, timing?: TodoDraft,
+): Draft {
+  // Undo drops pending measurements. The existing saved run is handled by the regular progress change.
+  const times = ("done" in progress ? !progress.done : progress.units === 0)
+    ? { startedAt: undefined, endedAt: undefined, minutes: undefined }
+    : timing;
+  return setTodo(draft, base, todoId, { ...times, ...progress });
+}
+
 // The draft without any trace of no-ops: a value equal to what is saved, an order equal to the saved order, and
 // references to things that no longer exist (an added then deleted entry or character) are removed.
 export function normalizeDraft(draft: Draft, base: Baseline): Draft {

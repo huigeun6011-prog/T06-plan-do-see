@@ -4,7 +4,7 @@ import type { CSSProperties, ReactNode } from "react";
 import { isPlainClick } from "../../lib/ui/mode";
 import { dopingTag } from "../../lib/doping";
 import { badgeFor } from "../../lib/ui/day";
-import { setTodo, type Baseline, type Draft } from "../../lib/ui/draft";
+import { setTodoProgress, type Baseline, type Draft, type TodoDraft } from "../../lib/ui/draft";
 import { cycleCount, unitsToSend } from "../../lib/ui/pizza";
 import { formatMinutes, hasAnyTodos, orderBySaved } from "../../lib/ui/week-ui";
 import { isLockedDone } from "../../lib/ui/week-draft";
@@ -21,12 +21,16 @@ export type PickMode = {
   order: ReadonlyMap<string, number>; // todo id -> number badge (1-based, plan order)
   pickable: ReadonlySet<string>; // todos that can be picked (undone, with minutes)
   toggle: (todo: WeekTodo) => void;
+  completed?: ReadonlySet<string>;
 };
-export type Edits = { base: Baseline; setDraft: (f: (d: Draft) => Draft) => void; failed: Record<string, string> };
+export type Edits = { base: Baseline; setDraft: (f: (d: Draft) => Draft) => void; failed: Record<string, string>; finishTiming?: (id: string) => TodoDraft | undefined };
 type Item = { t: WeekTodo; monthly: boolean };
-type Ctx = Edits & { today: string; cut: Set<string>; rank: ReadonlyMap<string, number>; pick?: PickMode };
+export type WeekTileContext = Edits & { cut: ReadonlySet<string>; pick?: PickMode };
+type Ctx = WeekTileContext & { rank: ReadonlyMap<string, number> };
 
-function WeekTile({ todo, monthly, owner, ctx }: { todo: WeekTodo; monthly: boolean; owner: string; ctx: Ctx }) {
+export function WeekTile({ todo, monthly, owner, ctx, showPlannedUnits }: {
+  todo: WeekTodo; monthly: boolean; owner: string; ctx: WeekTileContext; showPlannedUnits?: boolean;
+}) {
   const target = todo.target_count;
   const counter = target >= 2;
   const floor = todo.other_days_units;
@@ -39,19 +43,26 @@ function WeekTile({ todo, monthly, owner, ctx }: { todo: WeekTodo; monthly: bool
   const state = counter ? `${count}/${target}` : done ? "완료" : "";
   const unit = counter && todo.expected_minutes ? Math.round(todo.expected_minutes / target) : todo.expected_minutes; // the cell shows the time of ONE unit
   const party = todo.party_size && todo.party_size > 1 ? todo.party_size : 0;
-  const label = [owner, todo.title, unit ? `${unit}분` : "", party ? `${party}인` : "", dopingTag(todo.kind === "boss" ? todo.doping : null), state, locked ? "이전 날 기록" : ""].filter(Boolean).join(", ");
-  const click = picking ? () => pk!.toggle(todo) : () =>
-    ctx.setDraft((d) => setTodo(d, ctx.base, todo.id, counter ? { units: unitsToSend(floor, cycleCount(floor, count, target)) } : { done: !done }));
+  const planDone = pk?.completed?.has(todo.id);
+  const times = showPlannedUnits && !picking && counter ? planned : undefined;
+  const label = [owner, todo.title, unit ? `${unit}분` : "", party ? `${party}인` : "", dopingTag(todo.kind === "boss" ? todo.doping : null), state, times ? `계획 ${times}회` : "", planDone && !done ? "계획 완료" : "", locked ? "이전 날 기록" : ""].filter(Boolean).join(", ");
+  const click = () => {
+    if (picking) { pk!.toggle(todo); return; }
+    const progress = counter ? { units: unitsToSend(floor, cycleCount(floor, count, target)) } : { done: !done };
+    const added = progress.done === true || (progress.units ?? 0) > todo.today_units;
+    const timing = added ? ctx.finishTiming?.(todo.id) : undefined;
+    ctx.setDraft((d) => setTodoProgress(d, ctx.base, todo.id, progress, timing));
+  };
   const err = ctx.failed[todo.id];
 
   return (
     <div className="pd-wtile">
       <BossCell
         title={todo.title} label={err ? `${label}. ${err}` : label} kind={todo.kind === "boss" ? "boss" : todo.kind === "mission" ? "mission" : "other"} monthly={monthly}
-        minutes={unit} done={done} count={counter ? `${count}/${target}${picking && planned ? ` +${planned}` : ""}` : undefined}
+        minutes={unit} done={done} count={counter ? `${count}/${target}${picking && planned ? ` +${planned}` : ""}` : undefined} times={times}
         reward={todo.kind === "boss" ? { meso: todo.meso, ...todo.cubes } : null} imageUrl={todo.bossImageUrl} cut={!!todo.entry_id && ctx.cut.has(todo.entry_id)}
         pizza={counter ? { target, floor, units: todo.today_units } : undefined} memo={todo.memo} party={party} doping={todo.doping} locked={locked} earlier={counter && done && todo.today_units === 0}
-        pressed={picking ? undefined : counter ? undefined : done} mark={err ? "del" : undefined} picked={picking && planned > 0} pickNo={pk ? badgeFor(todo.id, pk) : undefined} onClick={click}
+        pressed={picking ? undefined : counter ? undefined : done} mark={err ? "del" : undefined} picked={picking && planned > 0} pickNo={pk ? badgeFor(todo.id, pk) : undefined} planDone={planDone} onClick={click}
       />
     </div>
   );
@@ -111,22 +122,25 @@ function CharacterCardView({ card, color, ctx }: { card: Card; color?: string; c
 }
 
 // `data` already has the draft applied (checks, counters, minutes, recomputed summary).
-export function WeekView({ data, edits, colors, rank, onEdit, pick, panel }: { data: WeekData; edits: Edits; colors: Map<string, string>; rank: ReadonlyMap<string, number>; onEdit: () => void; pick?: PickMode; panel?: ReactNode }) {
+export function WeekView({ data, edits, colors, rank, onEdit, pick, panel }: { data: WeekData; edits: Edits; colors: Map<string, string>; rank: ReadonlyMap<string, number>; onEdit: () => void; pick?: PickMode; panel?: (ctx: WeekTileContext) => ReactNode }) {
+  const ctx: Ctx = { ...edits, rank, pick, cut: new Set([...data.summary.weekly.cutEntryIds, ...data.summary.monthly.cutEntryIds]) };
   if (!hasAnyTodos([data.weekly, data.monthly])) {
     return (
-      <Section no="01" title="주간">
-        <p>
-          <Link href="/?edit=1" onClick={(e) => { if (isPlainClick(e)) { e.preventDefault(); onEdit(); } }}>수정</Link>
-          <span className="pd-dim"> 항목이 없습니다</span>
-        </p>
-      </Section>
+      <>
+        {panel?.(ctx)}
+        <Section no="01" title="주간">
+          <p>
+            <Link href="/?edit=1" onClick={(e) => { if (isPlainClick(e)) { e.preventDefault(); onEdit(); } }}>수정</Link>
+            <span className="pd-dim"> 항목이 없습니다</span>
+          </p>
+        </Section>
+      </>
     );
   }
-  const ctx: Ctx = { ...edits, rank, pick, today: data.today, cut: new Set([...data.summary.weekly.cutEntryIds, ...data.summary.monthly.cutEntryIds]) };
   return (
     <>
       <SummaryPanel summary={data.summary} colors={colors} />
-      {panel}
+      {panel?.(ctx)}
       {mergeCards(data).map((c) => <CharacterCardView key={c.key} card={c} color={colors.get(c.key)} ctx={ctx} />)}
     </>
   );

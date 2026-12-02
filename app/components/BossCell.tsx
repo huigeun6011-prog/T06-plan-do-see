@@ -46,10 +46,10 @@ function MemoMark({ memo, left }: { memo: string; left: boolean }) {
 }
 
 // Boss or mission cell: no box. Framed image (letter placeholder without one), reward text under it, check badge when done.
-export function BossCell({ title, label, kind, monthly, done, count, times, minutes, reward, imageUrl, cut, busy, locked, earlier, mark, expanded, pressed, pizza, memo, party, doping, picked, pickNo, onClick }: {
+export function BossCell({ title, label, kind, monthly, done, count, times, minutes, reward, imageUrl, cut, busy, locked, earlier, mark, expanded, pressed, pizza, memo, party, doping, picked, pickNo, planDone, onClick }: {
   title: string; label: string; kind: "boss" | "mission" | "other"; monthly: boolean; done: boolean; count?: string; times?: number; minutes?: number | null;
   reward: CellReward | null; imageUrl: string | null; cut?: boolean; busy?: boolean; locked?: boolean; earlier?: boolean; mark?: CellMark;
-  expanded?: boolean; pressed?: boolean; pizza?: { target: number; floor: number; units: number }; memo?: string; party?: number; doping?: string | null; picked?: boolean; pickNo?: number; onClick: () => void;
+  expanded?: boolean; pressed?: boolean; pizza?: { target: number; floor: number; units: number }; memo?: string; party?: number; doping?: string | null; picked?: boolean; pickNo?: number; planDone?: boolean; onClick: () => void;
 }) {
   const letter = cellLetters(title);
   const level = kind === "boss" ? dopingLevel(doping) : "쌀먹";
@@ -71,15 +71,15 @@ export function BossCell({ title, label, kind, monthly, done, count, times, minu
           {level === "풀도핑" && <img src={dopingSrc(MVP_ICON)} alt="" width={18} height={18} />}
         </span>
       )}
-      {pickNo !== undefined && <span className="pd-pickno" aria-hidden="true">{pickNo}</span>}
+      {pickNo !== undefined && <span className="pd-pickno" data-done={planDone || undefined} aria-hidden="true">{pickNo}</span>}
       {party !== undefined && party >= 2 && <span className="pd-party" aria-hidden="true">{party}</span>}
       {done && <span className="pd-chk" aria-hidden="true">✓</span>}
       {mark && <span className="pd-mark2" data-m={mark} aria-hidden="true">{mark === "new" ? "+" : mark === "del" ? "×" : "•"}</span>}
       <span className="pd-info" aria-hidden="true">
         {count && <span>{count}</span>}
         {times ? <span>×{times}</span> : null}
-        {reward && reward.meso > 0 && (
-          <span className="pd-pr"><img src={`/maple/item-icons/${crystal}`} alt="" />{formatMesoOk(reward.meso)}</span>
+        {reward && (
+          <span className="pd-pr">{reward.meso > 0 && <><img src={`/maple/item-icons/${crystal}`} alt="" />{formatMesoOk(reward.meso)}</>}</span>
         )}
         {reward && (
           <span className="pd-cu">

@@ -8,6 +8,9 @@ import { classifyWeekTodo, remainingUnits } from "../week-logic";
 
 // ---- the runs the planner works on ---------------------------------------------------------------
 
+export const plannedMesoPerUnit = (todo: WeekTodo | undefined, cut: ReadonlySet<string>): number =>
+  todo?.kind === "boss" && !(todo.entry_id && cut.has(todo.entry_id)) ? todo.meso / todo.target_count : 0;
+
 // Every UNDONE boss or mission with minutes becomes a run; items without minutes (timer off) are skipped without an error.
 // Bosses carry their doping level and meso (price / party; 0 when the entry is cut by the crystal limit), missions are leftover filler.
 export function buildDayRuns(week: WeekData): { runs: Run[]; todos: Map<string, WeekTodo>; monthly: Set<string> } {
@@ -26,7 +29,7 @@ export function buildDayRuns(week: WeekData): { runs: Run[]; todos: Map<string, 
         const boss = t.kind === "boss";
         runs.push({
           todoId: t.id, characterId: g.character.id, title: t.title, unitMinutes, units, kind: boss ? "boss" : "mission",
-          mesoPerUnit: boss && !(t.entry_id && cut.has(t.entry_id)) ? t.meso / t.target_count : 0,
+          mesoPerUnit: plannedMesoPerUnit(t, cut),
           level: boss ? dopingLevel(t.doping) : "쌀먹",
         });
       }
