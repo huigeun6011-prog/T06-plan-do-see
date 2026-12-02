@@ -1,0 +1,206 @@
+"use client";
+import { useMemo, useState, type CSSProperties } from "react";
+import type { DayPlanDetail } from "../../db/day-plan";
+import { arrange, recommend, type Plan, type Segment } from "../../lib/day-planner";
+import type { DopingItem } from "../../lib/doping-items";
+import { difficultyKey, cellLetters } from "../../lib/ui/boss-cell";
+import { buildDayRuns, confirmPayload, cyclePick, pickSource, picksFromPlan, planOrder, runsFromPicks, samePicks, segmentsFromPicks, segmentView, type Picks, type SegmentView } from "../../lib/ui/day";
+import { koMessage } from "../../lib/ui/messages";
+import { formatMesoOk } from "../../lib/ui/meso";
+import { remainingUnits } from "../../lib/week-logic";
+import { Spinner } from "../components/Spinner";
+import { confirmDayPlanAction } from "./day-actions";
+import type { WeekData, WeekTodo } from "./types";
+import { WeekView, type Edits, type PickMode } from "./WeekView";
+
+export type DayLoad = { items: DopingItem[] | null; itemsProblem: string | null; stored: DayPlanDetail | null; today: string };
+
+const MINUTES_MIN = 1;
+const MINUTES_MAX = 1440;
+const MINUTES_DEFAULT = 60;
+const QUICK_MINUTES = [30, 60, 90, 120];
+const doping = (file: string) => `/maple/doping-icons/${encodeURIComponent(file)}`;
+
+function RunTile({ todo, title, count, minutes }: { todo?: WeekTodo; title: string; count: number; minutes: number }) {
+  const url = todo?.kind === "boss" ? todo.bossImageUrl : null;
+  return (
+    <span className="pd-rt" title={title}>
+      <span className="pd-ico" data-n={cellLetters(title).length > 1 ? 2 : 1} data-d={todo?.kind === "boss" ? difficultyKey(title) ?? undefined : undefined}>
+        {url ? <img src={url} alt="" width={50} height={50} /> : <span aria-hidden="true">{cellLetters(title)}</span>}
+      </span>
+      <span className="pd-rm" aria-hidden="true">{minutes}분{count > 1 ? ` ×${count}` : ""}</span>
+    </span>
+  );
+}
+
+// The timeline: a vertical list of segments (one character each). Everything is rendered as text or an <img> (no HTML from data).
+function Timeline({ segments, items, todos, names, colors }: {
+  segments: Segment[]; items: readonly DopingItem[]; todos: ReadonlyMap<string, WeekTodo>; names: ReadonlyMap<string, string>; colors: ReadonlyMap<string, string>;
+}) {
+  const tile = (g: SegmentView["free"][number]) => (
+    <RunTile key={`${g.run.todoId}-${g.count}`} todo={todos.get(g.run.todoId)} title={g.run.title ?? g.run.todoId} count={g.count} minutes={Math.round(g.run.unitMinutes)} />
+  );
+  return (
+    <ol className="pd-tl">
+      {segments.map((seg, i) => {
+        const v = segmentView(seg, items);
+        const color = colors.get(seg.characterId);
+        return (
+          <li key={i} className="pd-seg" style={color ? ({ "--cc": color } as CSSProperties) : undefined}>
+            <span className="pd-gut" aria-label={`${seg.startMinute}분`}>{seg.startMinute}</span>
+            <div className="pd-segbody">
+              <div className="pd-seghead">
+                <span className="pd-segname">{names.get(seg.characterId) ?? ""}</span>
+                <span className="pd-segdrinks">{v.start.map((it) => <img key={it.name} src={doping(it.icon)} alt="" title={it.name} width={22} height={22} />)}</span>
+                <span className="pd-segmeso">{formatMesoOk(seg.meso)}</span>
+              </div>
+              {v.blocks.map((b, j) => (
+                <div key={j} className="pd-blk" data-level={b.level}>
+                  <span className="pd-fillno" data-low={b.underfilled ? "1" : undefined} title="블록 채움">{b.label}</span>
+                  <div className="pd-runs">{b.runs.map(tile)}</div>
+                </div>
+              ))}
+              {v.free.length > 0 && <div className="pd-runs">{v.free.map(tile)}</div>}
+              {v.rail.length > 0 && (
+                <div className="pd-rail" aria-hidden="true">
+                  {v.rail.map((r, k) => <img key={k} src={doping(r.item.icon)} alt="" title={`${Math.round(r.minute)}분 ${r.item.name}`} style={{ left: `${r.pct}%` }} width={14} height={14} />)}
+                </div>
+              )}
+            </div>
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+// The day screen: pick bosses (or take the recommendation), see the timeline, confirm ONCE. A stored plan is shown read-only.
+export function DayView({ view, edits, colors, rank, data, loading, hasDraft, onStored, onEdit }: {
+  view: WeekData; edits: Edits; colors: Map<string, string>; rank: ReadonlyMap<string, number>;
+  data: DayLoad | null; loading: boolean; hasDraft: boolean; onStored: (d: DayPlanDetail) => void; onEdit: () => void;
+}) {
+  const { runs, todos } = useMemo(() => buildDayRuns(view), [view]);
+  const names = useMemo(() => new Map([...view.weekly.groups, ...view.monthly.groups].map((g) => [g.character.id, g.character.name])), [view]);
+  const items = data?.items ?? [];
+  const stored = data?.stored ?? null;
+
+  const [minutes, setMinutes] = useState(MINUTES_DEFAULT);
+  const [picks, setPicks] = useState<Picks>({});
+  const [rec, setRec] = useState<{ plan: Plan; picks: Picks } | null>(null);
+  const [confirming, setConfirming] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  // The recommendation is just a pre-selection: the first change falls back to arrange() and the source becomes `own`.
+  const plan = useMemo<Plan>(() => (rec && samePicks(picks, rec.picks) ? rec.plan : arrange(runsFromPicks(runs, picks), items)), [rec, picks, runs, items]);
+  const order = useMemo(() => new Map(planOrder(plan).map((id, i) => [id, i + 1] as const)), [plan]);
+  const pickable = useMemo(() => new Set(runs.map((r) => r.todoId)), [runs]);
+  const hasPicks = Object.keys(picks).length > 0;
+
+  const setN = (n: number) => setMinutes(Math.min(MINUTES_MAX, Math.max(MINUTES_MIN, Math.round(n) || MINUTES_MIN)));
+  const recommendNow = () => {
+    const p = recommend(runs, items, minutes);
+    setPicks(picksFromPlan(p));
+    setRec({ plan: p, picks: picksFromPlan(p) });
+    setError(null);
+  };
+  const toggle = (t: WeekTodo) => { setPicks((cur) => cyclePick(cur, t.id, remainingUnits(t))); setError(null); };
+
+  async function confirm() {
+    if (confirming || hasDraft || !hasPicks) return;
+    setConfirming(true);
+    setError(null);
+    try {
+      const r = await confirmDayPlanAction(confirmPayload(plan, minutes, pickSource(picks, rec?.picks ?? null)));
+      if (r.ok) onStored(r.stored); // success and alreadyConfirmed: the screen shows the STORED plan
+      else setError(koMessage(r.field, r.message));
+    } catch {
+      setError("서버에 연결하지 못했습니다");
+    } finally {
+      setConfirming(false);
+    }
+  }
+
+  if (loading && !data) return <p className="pd-dim" role="status"><Spinner /></p>;
+
+  // ---- a day that already has a plan: read-only
+  if (stored) {
+    const segs = segmentsFromPicks(stored.picks, (id) => { const t = todos.get(id); return t ? t.meso / t.target_count : 0; });
+    const storedPicks: Picks = Object.fromEntries(stored.picks.map((p) => [p.todo_id, p.planned_units]));
+    const storedOrder = new Map(stored.picks.map((p) => [p.todo_id, p.position] as const));
+    const pickMode: PickMode = { picks: storedPicks, order: storedOrder, pickable, readOnly: true, toggle: () => {} };
+    const total = segs.reduce((s, x) => s + x.meso, 0);
+    return (
+      <>
+        <section className="pd-day" aria-label="오늘 계획">
+          <div className="pd-dayctl">
+            <ClockIcon />
+            <b>{stored.plan.budget_minutes}분</b>
+            <span title={stored.plan.pick_source === "recommended" ? "추천" : "직접 고름"} aria-label={stored.plan.pick_source === "recommended" ? "추천" : "직접 고름"}>
+              {stored.plan.pick_source === "recommended"
+                ? <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l2 4.5 4.8.5-3.6 3.2 1 4.8L10 13.6 5.8 16l1-4.8L3.2 8l4.8-.5z" /></svg>
+                : <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><path d="M13.5 3.5l3 3L7 16H4v-3z" /></svg>}
+            </span>
+            <span className="pd-fixed" title="확정된 계획은 바꿀 수 없습니다">
+              <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><rect x="4.5" y="9" width="11" height="7.5" rx="2" /><path d="M7 9V6.5a3 3 0 016 0V9" /></svg>
+              확정
+            </span>
+            <span className="pd-daytotal">{formatMesoOk(total)}</span>
+          </div>
+          <Timeline segments={segs} items={items} todos={todos} names={names} colors={colors} />
+        </section>
+        <WeekView data={view} edits={edits} colors={colors} rank={rank} onEdit={onEdit} pick={pickMode} />
+      </>
+    );
+  }
+
+  // ---- no plan yet
+  const warn = plan.warnings.find((w) => w.kind === "shortest-run");
+  const pickMode: PickMode = { picks, order, pickable, readOnly: false, toggle };
+  return (
+    <>
+      <section className="pd-day" aria-label="오늘 계획">
+        <div className="pd-dayctl">
+          <ClockIcon />
+          <span className="pd-stepper" role="group" aria-label="분">
+            <button type="button" aria-label="분 줄이기" disabled={minutes <= MINUTES_MIN} onClick={() => setN(minutes - 1)}>−</button>
+            <input aria-label="분" inputMode="numeric" value={minutes} onChange={(e) => setN(Number(e.target.value.replace(/\D/g, "")))} />
+            <button type="button" aria-label="분 늘리기" disabled={minutes >= MINUTES_MAX} onClick={() => setN(minutes + 1)}>+</button>
+          </span>
+          <span className="pd-chips" role="group" aria-label="빠른 선택">
+            {QUICK_MINUTES.map((m) => <button type="button" key={m} className="pd-chip" aria-pressed={minutes === m} onClick={() => setN(m)}>{m}</button>)}
+          </span>
+          <button type="button" className="pd-ab" aria-label="추천" title={data?.itemsProblem ?? "추천"} disabled={!!data?.itemsProblem || !data?.items || runs.length === 0} onClick={recommendNow}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l2 4.5 4.8.5-3.6 3.2 1 4.8L10 13.6 5.8 16l1-4.8L3.2 8l4.8-.5z" /></svg>
+          </button>
+        </div>
+        {data?.itemsProblem && <p className="pd-err" role="status">{data.itemsProblem}</p>}
+        {hasPicks && (
+          <div className="pd-daysum">
+            <b>{plan.minutes}분</b>
+            <span>{formatMesoOk(plan.meso)}</span>
+            {rec && samePicks(picks, rec.picks) && <svg className="pd-i" viewBox="0 0 20 20" role="img" aria-label="추천"><title>추천</title><path d="M10 3l2 4.5 4.8.5-3.6 3.2 1 4.8L10 13.6 5.8 16l1-4.8L3.2 8l4.8-.5z" /></svg>}
+          </div>
+        )}
+        {hasPicks && plan.segments.length > 0 && <Timeline segments={plan.segments} items={items} todos={todos} names={names} colors={colors} />}
+        {!hasPicks && rec && warn?.kind === "shortest-run" && <p className="pd-dim" role="status">{`가장 짧은 항목 ${warn.title} ${warn.minutes}분`}</p>}
+        {rec && !hasPicks && !warn && <p className="pd-dim" role="status">{`${minutes}분 안에 넣을 항목이 없습니다`}</p>}
+        <div className="pd-dayact">
+          {hasDraft && (
+            <span className="pd-hint" title="반영 안 된 변경이 있어 확정할 수 없습니다" aria-label="반영 안 된 변경이 있어 확정할 수 없습니다">
+              <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="M10 6.5v4.2M10 13.3v.1" /></svg>
+            </span>
+          )}
+          <button type="button" className="pd-confirm pd-primary" disabled={confirming || hasDraft || !hasPicks} aria-busy={confirming || undefined} onClick={confirm}>
+            {confirming ? <Spinner /> : "확정"}
+          </button>
+        </div>
+        {error && <p className="pd-err" role="alert">{error}</p>}
+      </section>
+      <WeekView data={view} edits={edits} colors={colors} rank={rank} onEdit={onEdit} pick={pickMode} />
+    </>
+  );
+}
+
+function ClockIcon() {
+  return <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="6.5" /><path d="M10 6.5V10l2.5 1.5" /></svg>;
+}

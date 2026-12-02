@@ -46,17 +46,17 @@ function MemoMark({ memo, left }: { memo: string; left: boolean }) {
 }
 
 // Boss or mission cell: no box. Framed image (letter placeholder without one), reward text under it, check badge when done.
-export function BossCell({ title, label, kind, monthly, done, count, times, minutes, reward, imageUrl, cut, busy, locked, earlier, mark, expanded, pressed, pizza, memo, party, doping, onClick }: {
+export function BossCell({ title, label, kind, monthly, done, count, times, minutes, reward, imageUrl, cut, busy, locked, earlier, mark, expanded, pressed, pizza, memo, party, doping, picked, pickNo, onClick }: {
   title: string; label: string; kind: "boss" | "mission" | "other"; monthly: boolean; done: boolean; count?: string; times?: number; minutes?: number | null;
   reward: CellReward | null; imageUrl: string | null; cut?: boolean; busy?: boolean; locked?: boolean; earlier?: boolean; mark?: CellMark;
-  expanded?: boolean; pressed?: boolean; pizza?: { target: number; floor: number; units: number }; memo?: string; party?: number; doping?: string | null; onClick: () => void;
+  expanded?: boolean; pressed?: boolean; pizza?: { target: number; floor: number; units: number }; memo?: string; party?: number; doping?: string | null; picked?: boolean; pickNo?: number; onClick: () => void;
 }) {
   const letter = cellLetters(title);
   const level = kind === "boss" ? dopingLevel(doping) : "쌀먹";
   const crystal = monthly ? "crystal_4001929_monthly.png" : "crystal_4001928_weekly.png";
   const cell = (
     <button
-      type="button" className="pd-cell" data-kind={kind} data-done={done} data-day={done ? (locked || earlier ? "earlier" : "today") : undefined} data-monthly={monthly ? "1" : undefined} data-cut={cut ? "1" : undefined} data-mark={mark}
+      type="button" className="pd-cell" data-picked={picked ? "1" : undefined} data-kind={kind} data-done={done} data-day={done ? (locked || earlier ? "earlier" : "today") : undefined} data-monthly={monthly ? "1" : undefined} data-cut={cut ? "1" : undefined} data-mark={mark}
       aria-pressed={pressed} aria-expanded={expanded} aria-disabled={locked || undefined} aria-label={label} title={label} disabled={busy} onClick={locked ? undefined : onClick}
     >
       <span className="pd-tm" aria-hidden="true">
@@ -71,6 +71,7 @@ export function BossCell({ title, label, kind, monthly, done, count, times, minu
           {level === "풀도핑" && <img src={dopingSrc(MVP_ICON)} alt="" width={18} height={18} />}
         </span>
       )}
+      {pickNo !== undefined && <span className="pd-pickno" aria-hidden="true">{pickNo}</span>}
       {party !== undefined && party >= 2 && <span className="pd-party" aria-hidden="true">{party}</span>}
       {done && <span className="pd-chk" aria-hidden="true">✓</span>}
       {mark && <span className="pd-mark2" data-m={mark} aria-hidden="true">{mark === "new" ? "+" : mark === "del" ? "×" : "•"}</span>}

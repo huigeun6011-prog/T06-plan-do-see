@@ -25,8 +25,10 @@ function tryRead<T>(f: () => T): T | null {
   try { return f(); } catch { return null; }
 }
 
-export default async function Home({ searchParams }: { searchParams: Promise<{ edit?: string }> }) {
-  const edit = (await searchParams).edit === "1";
+export default async function Home({ searchParams }: { searchParams: Promise<{ edit?: string; day?: string }> }) {
+  const q = await searchParams;
+  const edit = q.edit === "1";
+  const day = !edit && q.day === "1";
   let week: WeekData | null = null;
   let reg: RegistrationData | null = null;
   try {
@@ -38,7 +40,7 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
   iconsCache ??= tryRead(() => Object.fromEntries(parseBossIconIndex(read("public/maple/boss-icons/index.csv"))));
   const catalog = catalogCache ?? [];
   const icons = iconsCache ?? {};
-  if (week && reg) return <HomeScreen week={week} reg={reg} catalog={catalog} icons={icons} edit={edit} />;
+  if (week && reg) return <HomeScreen week={week} reg={reg} catalog={catalog} icons={icons} edit={edit} day={day} />;
   return (
     <Shell wide notice={NOTICE} mode={edit ? "edit" : "view"}>
       <Section no="01" title="오류">
