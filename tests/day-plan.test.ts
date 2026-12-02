@@ -1,12 +1,14 @@
 import { describe, expect, it } from "vitest";
 import { createCharacter, hideCharacter } from "../db/characters";
-import { confirmDayPlan, getDayPlan, setPickMissReason, type DayPlanPickInput } from "../db/day-plan";
+import { confirmDayPlan, getDayPlan, getDayPlanHistory, reviseDayPlan, setPickMissReason, type DayPlanPickInput } from "../db/day-plan";
 import { createEntry } from "../db/entries";
 import { listPlansNeedingRetro } from "../db/improvement";
 import { editPlan, ensurePeriodPlan, listPlans } from "../db/plans";
 import { getRetro, listRetroHistory } from "../db/retro";
 import { completeTodo } from "../db/runs";
 import { createTodo, deleteTodo, listTodos } from "../db/todos";
+import { recommendWithMustDos } from "../lib/day-planner";
+import { confirmPayload, planOrder, remainingMustDos, segmentsFromPicks } from "../lib/ui/day";
 import { useTestDatabase } from "./helpers/db";
 
 const now = new Date("2026-12-02T19:00:00.000Z");
@@ -128,6 +130,104 @@ describe("daily plans", () => {
         ? [{ todo_id: boss.id, planned_units: 2 }, { todo_id: task.id }]
         : [{ todo_id: task.id }, { todo_id: boss.id, planned_units: 3 }],
     });
+  });
+
+  it("revises the budget twice, keeps each snapshot and its annotations, and leaves runs untouched", async () => {
+    const { boss, task } = await setup();
+    const { plan: first } = await confirm([pick(boss.id, 1, 3), pick(task.id, 2)]);
+    await setPickMissReason(sql, first.id, task.id, "Original reason");
+    await completeTodo(sql, boss.id, now, { units: 1, actual_minutes: 8 });
+    const runs = await sql`SELECT * FROM run_record`;
+    const firstSnapshot = await getDayPlan(sql, day);
+    const change = { today: day, expectedVersionId: first.id, budgetMinutes: 20, pickSource: "own" as const, picks: [pick(boss.id, 1, 2)] };
+    const second = await reviseDayPlan(sql, change, now);
+    if ("conflict" in second) throw new Error("Unexpected conflict");
+    await expect(reviseDayPlan(sql, change, now)).resolves.toEqual({ conflict: true });
+    await expect(setPickMissReason(sql, first.id, task.id, null)).rejects.toMatchObject({ field: "plan_id" });
+    await setPickMissReason(sql, second.plan.id, boss.id, "Revision reason");
+    const third = await reviseDayPlan(sql, {
+      ...change, expectedVersionId: second.plan.id, budgetMinutes: 60, picks: [pick(task.id), pick(boss.id, 2, 2)],
+    }, now);
+    if ("conflict" in third) throw new Error("Unexpected conflict");
+    await expect(confirm([pick(task.id)])).resolves.toEqual({ alreadyConfirmed: true, plan: third.plan });
+    await expect(listPlans(sql, { kind: "daily" })).resolves.toEqual([third.plan]);
+    const history = await getDayPlanHistory(sql, day);
+    expect(history.map(({ plan }) => [plan.id, plan.root_id, plan.budget_minutes, plan.use_yn])).toEqual([
+      [first.id, first.id, 40, "N"], [second.plan.id, first.id, 20, "N"], [third.plan.id, first.id, 60, "Y"],
+    ]);
+    expect(history[0].picks).toEqual(firstSnapshot?.picks);
+    expect(history[1].picks).toMatchObject([{ plan_id: second.plan.id, todo_id: boss.id, units_before: 1, planned_units: 2, miss_reason: "Revision reason" }]);
+    expect(history[2].picks).toMatchObject([{ todo_id: task.id, miss_reason: null }, { todo_id: boss.id, miss_reason: null }]);
+    expect(history[2]).toEqual(await getDayPlan(sql, day));
+    await expect(sql`SELECT * FROM run_record`).resolves.toEqual(runs);
+  });
+
+  it("keeps the active version when a replan is stale or ineligible, and accepts an empty remainder", async () => {
+    const { boss } = await setup();
+    const { plan } = await confirm([pick(boss.id)]);
+    const revision = { today: day, expectedVersionId: plan.id, budgetMinutes: 5, pickSource: "recommended" as const, picks: [pick(boss.id)] };
+    await expect(reviseDayPlan(sql, revision, tomorrow)).rejects.toMatchObject({ field: "today" });
+    await expect(confirmDayPlan(sql, revision, tomorrow)).rejects.toMatchObject({ field: "today" });
+    await completeTodo(sql, boss.id, now, { units: 3 });
+    await expect(reviseDayPlan(sql, revision, now)).rejects.toMatchObject({ field: "picks" });
+    expect((await getDayPlanHistory(sql, day)).map((version) => version.plan)).toEqual([plan]);
+    await expect(reviseDayPlan(sql, { ...revision, picks: [] }, now)).resolves.toMatchObject({ plan: { budget_minutes: 5 } });
+    await expect(getDayPlan(sql, day)).resolves.toMatchObject({ picks: [] });
+    await expect(getDayPlanHistory(sql, "2026-12-04")).resolves.toEqual([]);
+  });
+
+  it("allows only one revision from the same version even with disjoint picks", async () => {
+    const { boss, task } = await setup();
+    const { plan } = await confirm([pick(boss.id)]);
+    const revision = { today: day, expectedVersionId: plan.id, budgetMinutes: 15, pickSource: "own" as const };
+    const results = await Promise.all([
+      reviseDayPlan(sql, { ...revision, picks: [pick(boss.id)] }, now),
+      reviseDayPlan(sql, { ...revision, picks: [pick(task.id)] }, now),
+    ]);
+    expect(results.filter((result) => "conflict" in result)).toEqual([{ conflict: true }]);
+    expect(await getDayPlanHistory(sql, day)).toHaveLength(2);
+  });
+
+  it("reopens the previewed pin order and keeps valid pins for another replan", async () => {
+    const ch = await createCharacter(sql, "Hero");
+    const other = await createCharacter(sql, "Other");
+    const base = { period_kind: "weekly" as const, reward_meso: 0, party_size: 1, target_count: 1 };
+    await createEntry(sql, { ...base, character_id: ch.id, title: "First", clear_minutes: 10, doping: "풀도핑" });
+    await createEntry(sql, { ...base, character_id: other.id, title: "Middle", clear_minutes: 5, doping: "base" });
+    await createEntry(sql, { ...base, character_id: ch.id, title: "Last", clear_minutes: 12, doping: "콜렉터", target_count: 3 });
+    const weekly = await ensurePeriodPlan(sql, "weekly", now);
+    const todos = await listTodos(sql, { planRootId: weekly.root_id }, now);
+    const byTitle = Object.fromEntries(todos.map((todo) => [todo.title, todo.id]));
+    const runs = [
+      { todoId: byTitle.First, characterId: ch.id, unitMinutes: 10, units: 1, level: 3 },
+      { todoId: byTitle.Middle, characterId: other.id, unitMinutes: 5, units: 1, level: 1 },
+      { todoId: byTitle.Last, characterId: ch.id, unitMinutes: 12, units: 3, level: 2 },
+    ].map((run) => ({ ...run, mesoPerUnit: 1, kind: "boss" as const, level: run.level as 1 | 2 | 3 }));
+    const pins = { [byTitle.First]: "first" as const, [byTitle.Last]: "last" as const };
+    const result = recommendWithMustDos(runs, [], 60, pins);
+    if (!result.ok) throw new Error("Expected a plan");
+    const payload = confirmPayload(result.plan, 60, "recommended", day);
+    const reversed = payload.picks.map((p) => ({ ...p, position: payload.picks.length + 1 - p.position }));
+    await expect(confirmDayPlan(sql, { ...payload, picks: reversed }, now)).rejects.toMatchObject({ field: "picks" });
+    await confirmDayPlan(sql, payload, now);
+    const stored = (await getDayPlan(sql, day))!;
+    const visibleOrder = (segments: typeof result.plan.segments) => segments.flatMap((segment) => [
+      ...segment.blocks.flatMap((block) => block.runs), ...segment.freeRuns,
+    ].map((run) => run.todoId));
+    const expectedOrder = [byTitle.First, byTitle.Middle, byTitle.Last];
+    const reopened = segmentsFromPicks(stored.picks, () => 1);
+    expect(visibleOrder(result.plan.segments)).toEqual(expectedOrder);
+    expect(planOrder(result.plan)).toEqual(expectedOrder);
+    expect(payload.picks.map((p) => p.todoId)).toEqual(expectedOrder);
+    expect(visibleOrder(reopened)).toEqual(expectedOrder);
+    expect(reopened.map((segment) => [segment.characterId, segment.startMinute, segment.minutes])).toEqual(
+      result.plan.segments.map((segment) => [segment.characterId, segment.startMinute, segment.minutes]),
+    );
+    expect(reopened[2].blocks[0]).toMatchObject({ level: 2, minutes: 36, capacityMinutes: 60 });
+    expect(remainingMustDos(stored.picks, runs)).toEqual(pins);
+    await completeTodo(sql, byTitle.First, now);
+    const refreshed = (await getDayPlan(sql, day))!;
+    expect(remainingMustDos(refreshed.picks, runs)).toEqual({ [byTitle.Last]: "last" });
   });
 
   it.each(["done todo", "too many units", "inactive character", "unknown todo", "deleted todo", "old week"] as const)(

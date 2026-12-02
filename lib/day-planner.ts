@@ -620,7 +620,7 @@ function planWithMustDos(
   const budget = Math.min(MAX_BUDGET_MINUTES, Math.max(0, Math.floor(minutes)));
   if (requiredMinutes > budget) return { ok: false, requiredMinutes };
 
-  const optionalBatches = optional.map(batchBoss);
+  const optionalBatches = optional.filter((run) => run.units > 0 && run.unitMinutes > 0).map(batchBoss);
   let middleBudget = budget - requiredMinutes;
   let middle = middlePlan(optionalBatches, items, middleBudget);
   let segments = [...first.segments, ...any.segments, ...middle.segments, ...last.segments];
