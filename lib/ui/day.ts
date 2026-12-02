@@ -10,14 +10,16 @@ import { remainingUnits } from "../week-logic";
 
 // Every UNDONE boss or mission with minutes becomes a run; items without minutes (timer off) are skipped without an error.
 // Bosses carry their doping level and meso (price / party; 0 when the entry is cut by the crystal limit), missions are leftover filler.
-export function buildDayRuns(week: WeekData): { runs: Run[]; todos: Map<string, WeekTodo> } {
+export function buildDayRuns(week: WeekData): { runs: Run[]; todos: Map<string, WeekTodo>; monthly: Set<string> } {
   const cut = new Set([...week.summary.weekly.cutEntryIds, ...week.summary.monthly.cutEntryIds]);
   const runs: Run[] = [];
   const todos = new Map<string, WeekTodo>();
+  const monthly = new Set<string>(); // todo ids of the monthly plan
   for (const period of [week.weekly, week.monthly]) {
     for (const g of period.groups) {
       for (const t of [...g.bosses, ...g.missions]) {
         todos.set(t.id, t);
+        if (period === week.monthly) monthly.add(t.id);
         const units = t.is_done ? 0 : remainingUnits(t);
         const unitMinutes = Math.round((t.expected_minutes ?? 0) / t.target_count);
         if (units < 1 || !(unitMinutes > 0)) continue;
@@ -30,8 +32,11 @@ export function buildDayRuns(week: WeekData): { runs: Run[]; todos: Map<string, 
       }
     }
   }
-  return { runs, todos };
+  return { runs, todos, monthly };
 }
+
+// The recommendation only plans weekly items: monthly ones (the monthly boss) are done whenever the human likes. A hand pick may still take them.
+export const recommendRuns = (runs: readonly Run[], monthly: ReadonlySet<string>): Run[] => runs.filter((r) => !monthly.has(r.todoId));
 
 // ---- pick mode ------------------------------------------------------------------------------------
 
@@ -170,3 +175,37 @@ export function segmentsFromPicks(picks: readonly DayPlanPick[], mesoOf: (todoId
   }
   return segments;
 }
+
+// ---- the panel on the home ------------------------------------------------------------------------
+
+// A tap on a cell: picks it for the plan only while the panel is open and no plan is stored; otherwise it marks done.
+export const tapMeaning = (panelOpen: boolean, hasPlan: boolean): "pick" | "done" => (panelOpen && !hasPlan ? "pick" : "done");
+
+// Units finished today (a plain check counts as one); the draft-applied week data is the source.
+export const unitsDoneToday = (t: Pick<WeekTodo, "target_count" | "today_done" | "today_units">): number =>
+  t.target_count === 1 ? (t.today_done ? 1 : 0) : t.today_units;
+
+// A pick is done when today's finished units, minus what was done before the plan, reach the planned units.
+export function pickDone(p: Pick<DayPlanPick, "todo_id" | "planned_units" | "units_before" | "units_today">, todo: WeekTodo | undefined): boolean {
+  const today = todo ? unitsDoneToday(todo) : p.units_today;
+  return today - p.units_before >= p.planned_units;
+}
+
+export const picksDoneCount = (picks: readonly DayPlanPick[], todos: ReadonlyMap<string, WeekTodo>): number =>
+  picks.filter((p) => pickDone(p, todos.get(p.todo_id))).length;
+
+// The collapsed line of the panel: `오늘 90분 · 5/7`, empty without a plan.
+export const chipText = (stored: { plan: { budget_minutes: number }; picks: readonly DayPlanPick[] } | null, todos: ReadonlyMap<string, WeekTodo>): string =>
+  stored ? `오늘 ${stored.plan.budget_minutes}분 · ${picksDoneCount(stored.picks, todos)}/${stored.picks.length}` : "";
+
+// The stored plan as pick state: planned units and the badge number (the stored position) per todo.
+export function storedPickState(picks: readonly DayPlanPick[]): { picks: Picks; order: Map<string, number> } {
+  return {
+    picks: Object.fromEntries(picks.map((p) => [p.todo_id, p.planned_units])),
+    order: new Map(picks.map((p) => [p.todo_id, p.position] as const)),
+  };
+}
+
+// Only picked cells carry a number badge.
+export const badgeFor = (todoId: string, state: { picks: Picks; order: ReadonlyMap<string, number> }): number | undefined =>
+  state.picks[todoId] > 0 ? state.order.get(todoId) : undefined;

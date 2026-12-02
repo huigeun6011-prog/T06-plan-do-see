@@ -128,3 +128,75 @@ it("the real doping table parses and the planner runs with it", () => {
   expect(plan.segments.length).toBeGreaterThan(0);
   expect(segmentView(plan.segments[0], real).start.length).toBeGreaterThan(0);
 });
+
+import { badgeFor, chipText, pickDone, picksDoneCount, storedPickState, tapMeaning, unitsDoneToday } from "../lib/ui/day";
+
+describe("the day panel on the home", () => {
+  it("a tap picks only while the panel is open and no plan is stored", () => {
+    expect(tapMeaning(true, false)).toBe("pick");
+    expect(tapMeaning(false, false)).toBe("done");
+    expect(tapMeaning(true, true)).toBe("done");
+    expect(tapMeaning(false, true)).toBe("done");
+  });
+
+  const pk = (todo_id: string, o: Partial<DayPlanPick> = {}): DayPlanPick => ({
+    id: todo_id, plan_id: "p", todo_id, position: 1, block_no: null, block_level: null, planned_units: 1, units_before: 0, planned_minutes: 10, doping: "base",
+    title: todo_id, character_id: "c1", miss_reason: null, created_at: "", entry_id: null, tags: [], done_n: 0, target_count: 1, units_today: 0, ...o,
+  });
+
+  it("units done today: a plain check counts one, a counter its units", () => {
+    expect(unitsDoneToday(todo({ target_count: 1, today_done: true }))).toBe(1);
+    expect(unitsDoneToday(todo({ target_count: 1, today_done: false }))).toBe(0);
+    expect(unitsDoneToday(todo({ target_count: 6, today_units: 3 }))).toBe(3);
+  });
+
+  it("a pick is done when today's units minus the units before reach the planned units", () => {
+    const hunt = pk("h", { planned_units: 3, units_before: 2, target_count: 6 });
+    expect(pickDone(hunt, todo({ id: "h", target_count: 6, today_units: 4 }))).toBe(false); // 4 - 2 = 2 < 3
+    expect(pickDone(hunt, todo({ id: "h", target_count: 6, today_units: 5 }))).toBe(true);
+    expect(pickDone(pk("a"), todo({ id: "a", today_done: true }))).toBe(true);
+    expect(pickDone(pk("a"), undefined)).toBe(false);
+    expect(pickDone(pk("a", { units_today: 1 }), undefined)).toBe(true); // falls back to the stored count
+  });
+
+  it("the chip text: minutes and picks done / picks, empty without a plan", () => {
+    const stored = { plan: { budget_minutes: 90 }, picks: [pk("a"), pk("b", { position: 2 }), pk("c", { position: 3 })] };
+    const todos = new Map([["a", todo({ id: "a", today_done: true })], ["b", todo({ id: "b" })]]);
+    expect(chipText(stored, todos)).toBe("오늘 90분 · 1/3");
+    expect(chipText(null, todos)).toBe("");
+    expect(picksDoneCount(stored.picks, todos)).toBe(1);
+  });
+
+  it("only picked cells carry a badge, numbered by the stored position", () => {
+    const state = storedPickState([pk("b", { position: 2 }), pk("a", { position: 1 })]);
+    expect(badgeFor("a", state)).toBe(1);
+    expect(badgeFor("b", state)).toBe(2);
+    expect(badgeFor("z", state)).toBeUndefined();
+  });
+});
+
+import { recommendRuns } from "../lib/ui/day";
+describe("monthly items are never recommended but can be picked by hand", () => {
+  const w = {
+    today: "2026-12-02",
+    weekly: { plan: {}, groups: [group("c1", [todo({ id: "w1", doping: "base", meso: 100 })])] },
+    monthly: { plan: {}, groups: [group("c1", [todo({ id: "bm", entry_id: "e9", title: "하드 검은 마법사", doping: "콜렉터", meso: 9000 })])] },
+    summary: { weekly: { cutEntryIds: [] }, monthly: { cutEntryIds: [] } },
+  } as unknown as WeekData;
+  const built = buildDayRuns(w);
+
+  it("the run builder knows which todos are monthly; the recommendation skips them", () => {
+    expect([...built.monthly]).toEqual(["bm"]);
+    expect(built.runs.map((r) => r.todoId)).toEqual(["w1", "bm"]);
+    expect(recommendRuns(built.runs, built.monthly).map((r) => r.todoId)).toEqual(["w1"]);
+    const plan = recommend(recommendRuns(built.runs, built.monthly), items, 600);
+    expect(Object.keys(picksFromPlan(plan))).toEqual(["w1"]); // plenty of time, still no monthly boss
+  });
+
+  it("a hand pick of the monthly boss is arranged and produces a confirmable payload", () => {
+    const own = arrange(runsFromPicks(built.runs, { bm: 1 }), items);
+    expect(picksFromPlan(own)).toEqual({ bm: 1 });
+    const payload = confirmPayload(own, 30, pickSource({ bm: 1 }, null));
+    expect(payload).toMatchObject({ budgetMinutes: 30, pickSource: "own", picks: [{ todoId: "bm", position: 1, plannedUnits: 1 }] });
+  });
+});

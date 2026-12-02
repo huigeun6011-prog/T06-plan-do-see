@@ -352,3 +352,12 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-rail { position: relative; height: 16px; border-top: 2px solid var(--line); }
 .pd-rail img { position: absolute; top: 2px; transform: translateX(-50%); }
 @media (max-width: 559px) { .pd-seg { grid-template-columns: 24px 1fr; } .pd-gut { font-size: .7rem; } .pd-segname { max-width: 30%; } }
+
+/* ===== day panel on the home ===== */
+.pd .pd-daybar { display: flex; align-items: center; justify-content: flex-start; gap: 8px; width: 100%; min-height: 44px; padding: 0 14px; border-radius: var(--r-card); border: 1px solid var(--line); background: var(--card); }
+.pd-daybar:hover { background: var(--tile); }
+.pd-daybar .pd-chev { margin-left: auto; transition: transform .2s var(--bar-ease); }
+.pd-daybar[aria-expanded="true"] .pd-chev { transform: rotate(180deg); }
+.pd-daychip { font-size: .95rem; }
+.pd-cell[data-done="true"] .pd-pickno { opacity: .45; }
+@media (prefers-reduced-motion: reduce) { .pd-daybar .pd-chev { transition: none; } }
