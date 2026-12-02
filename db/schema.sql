@@ -117,7 +117,6 @@ CREATE UNIQUE INDEX IF NOT EXISTS todo_one_improvement ON todo (source_plan_id)
   WHERE source_plan_id IS NOT NULL AND use_yn = 'Y';
 CREATE INDEX IF NOT EXISTS todo_plan_idx ON todo (plan_id);
 
--- Run records: one row per todo per Seoul day. Edited in place; delete = use_yn 'N'.
 -- Daily picks point at the original weekly todos; completion stays in run_record.
 CREATE TABLE IF NOT EXISTS plan_pick (
   id              bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
@@ -139,6 +138,7 @@ CREATE TABLE IF NOT EXISTS plan_pick (
 );
 CREATE INDEX IF NOT EXISTS plan_pick_todo_idx ON plan_pick (todo_id);
 
+-- Run records: one row per todo per Seoul day. Edited in place; delete = use_yn 'N'.
 CREATE TABLE IF NOT EXISTS run_record (
   id             bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
   todo_id        bigint NOT NULL REFERENCES todo(id),

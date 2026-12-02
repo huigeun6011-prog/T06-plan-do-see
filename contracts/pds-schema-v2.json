@@ -2,6 +2,7 @@
   "version": "pds-schema-v2",
   "timezone": "Asia/Seoul",
   "date_rules": {
+    "daily_reset": "Every day at 00:00 KST",
     "weekly_reset": "Thursday 00:00 KST",
     "monthly_reset": "First day of the month at 00:00 KST",
     "calendar_dates": "DATE columns store Seoul calendar dates and export as YYYY-MM-DD.",
@@ -14,7 +15,8 @@
     "ids": { "type": "bigint", "export_type": "string" }
   },
   "enums": {
-    "period_kind": ["weekly", "monthly", "event"],
+    "period_kind": ["weekly", "monthly", "event", "daily"],
+    "pick_source": ["recommended", "own"],
     "use_yn": ["Y", "N"],
     "character_color": [
       "#f0c0bc", "#f8c9b0", "#f0d8bc", "#f7df9c", "#eeeeb4", "#d5e6a8",
@@ -85,7 +87,9 @@
         "success_criteria": { "type": "text", "nullable": false, "default": null },
         "expected_minutes": { "type": "integer", "nullable": false, "default": "0" },
         "use_yn": { "type": "character(1)", "nullable": false, "default": "'Y'" },
-        "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" }
+        "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" },
+        "budget_minutes": { "type": "integer", "nullable": true, "default": null },
+        "pick_source": { "type": "text", "nullable": true, "default": null }
       },
       "primary_key": ["id"],
       "unique_indexes": [
@@ -93,13 +97,47 @@
         { "name": "plan_one_per_period", "columns": ["period_kind", "starts_at"], "where": "use_yn = 'Y' AND period_kind <> 'event'" }
       ],
       "checks": [
-        "Period kind is weekly, monthly or event.",
+        "Period kind is weekly, monthly, event or daily.",
         "Priority is 1 through 3.",
         "Success criteria are nonempty.",
         "Expected minutes are nonnegative.",
         "Use flag is Y or N.",
-        "End is strictly after start."
+        "End is strictly after start.",
+        "Budget is 1 through 1440 if present. Pick source is one of enums.pick_source if present.",
+        "Daily plans require both budget and pick source."
       ]
+    },
+    "plan_pick": {
+      "kind": "table",
+      "columns": {
+        "id": { "type": "bigint", "nullable": false, "default": "GENERATED ALWAYS AS IDENTITY" },
+        "plan_id": { "type": "bigint", "nullable": false, "default": null },
+        "todo_id": { "type": "bigint", "nullable": false, "default": null },
+        "position": { "type": "integer", "nullable": false, "default": null },
+        "block_no": { "type": "integer", "nullable": true, "default": null },
+        "block_level": { "type": "smallint", "nullable": true, "default": null },
+        "planned_units": { "type": "integer", "nullable": false, "default": null },
+        "units_before": { "type": "integer", "nullable": false, "default": "0" },
+        "planned_minutes": { "type": "integer", "nullable": false, "default": null },
+        "doping": { "type": "text", "nullable": false, "default": "'base'" },
+        "title": { "type": "text", "nullable": false, "default": null },
+        "character_id": { "type": "bigint", "nullable": true, "default": null },
+        "miss_reason": { "type": "text", "nullable": true, "default": null },
+        "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" }
+      },
+      "primary_key": ["id"],
+      "unique_indexes": [
+        { "name": "plan_pick_plan_id_todo_id_key", "columns": ["plan_id", "todo_id"], "where": null },
+        { "name": "plan_pick_plan_id_position_key", "columns": ["plan_id", "position"], "where": null }
+      ],
+      "indexes": [{ "name": "plan_pick_todo_idx", "columns": ["todo_id"] }],
+      "checks": [
+        "Position and planned units are at least 1. Prior units and planned minutes are nonnegative.",
+        "Block level is NULL, 2 or 3.",
+        "Title is nonempty.",
+        "Miss reason is NULL or 1 to 200 characters."
+      ],
+      "note": "Daily plan snapshots. The app allows edits to miss_reason only. Completion stays on the selected todo."
     },
     "todo": {
       "kind": "table",
@@ -193,6 +231,9 @@
     { "from": "entry.root_id", "to": "entry.id", "kind": "foreign_key", "note": "First version ID." },
     { "from": "entry.character_id", "to": "game_character.id", "kind": "foreign_key", "note": "The server requires an owner for new registrations." },
     { "from": "plan.root_id", "to": "plan.id", "kind": "foreign_key", "note": "First version ID." },
+    { "from": "plan_pick.plan_id", "to": "plan.id", "kind": "foreign_key", "note": "Daily plan ROOT ID." },
+    { "from": "plan_pick.todo_id", "to": "todo.id", "kind": "foreign_key", "note": "Selected weekly todo." },
+    { "from": "plan_pick.character_id", "to": "game_character.id", "kind": "foreign_key", "note": "Character at confirmation." },
     { "from": "todo.plan_id", "to": "plan.id", "kind": "foreign_key", "note": "Holds the plan ROOT ID." },
     { "from": "todo.entry_id", "to": "entry.id", "kind": "foreign_key", "note": "Holds the registration ROOT ID. NULL is hand-made." },
     { "from": "todo.entry_version_id", "to": "entry.id", "kind": "foreign_key", "note": "Registration version used for the todo snapshot, when recorded." },
@@ -204,12 +245,12 @@
   ],
   "versioning": {
     "tables": ["entry", "plan"],
-    "current": "Match root_id and use_yn = 'Y'. An edit retires the current row and inserts a replacement with the same root_id.",
+    "current": "Match root_id and use_yn = 'Y'. An edit retires the current row and inserts a replacement with the same root_id. Daily plans are immutable in the app.",
     "original": "The first row has id = root_id. History is ordered by id ascending.",
     "soft_delete": "A row with use_yn = 'N' is inactive. Todos and run records are edited in place and use this flag for deletion."
   },
   "aggregates": {
-    "source": "todo_state for one plan ROOT ID. Empty plans have zero totals.",
+    "source": "todo_state for one non-daily plan ROOT ID. Empty plans have zero totals.",
     "plan_count": "Count of all current todos.",
     "done_count": "Count of todos with is_done.",
     "late_count": "Count of todos with NOT is_done AND due_at <= as_of, where as_of is supplied by the caller.",
