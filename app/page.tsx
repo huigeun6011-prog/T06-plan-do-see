@@ -9,6 +9,7 @@ import { NOTICE } from "../lib/ui/week-ui";
 import { Section, Shell } from "./components/Shell";
 import "./preview/preview.css";
 import "./week/week.css";
+import "./retro/retro.css";
 import { HomeScreen } from "./week/HomeScreen";
 import type { RegistrationData } from "./register/types";
 import type { WeekData } from "./week/types";

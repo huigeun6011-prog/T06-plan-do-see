@@ -1,0 +1,57 @@
+.pd .pd-retrolink, .pd-retro .pd-ib {
+  box-sizing: border-box;
+  width: 44px;
+  height: 44px;
+}
+.pd-retro, .pd-rcard { min-width: 0; }
+.pd-rhead { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 8px; text-align: center; }
+.pd-rtitle { margin: 0; font-size: 1.25rem; overflow-wrap: anywhere; }
+.pd-rnums, .pd-rrows, .pd-rcrows { list-style: none; margin: 0; padding: 0; min-width: 0; }
+.pd-rnums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 2fr); gap: 8px; }
+.pd-rnum {
+  display: grid;
+  align-content: center;
+  min-height: 52px;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--tile);
+  color: var(--fg);
+  text-align: center;
+  text-decoration: none;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.pd-rnum span { color: var(--dim); font-size: .85rem; }
+.pd-rnum[aria-current] { border-color: var(--fg); }
+.pd-rnum:active { background: var(--line); }
+.pd-rnum:focus-visible, .pd-retro .pd-ib:focus-visible, .pd-retrolink:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: -2px;
+}
+.pd-rev { padding: 10px; border: 1px solid var(--line); border-radius: var(--r-sm); }
+.pd-revhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.pd-rrow, .pd-rcrow { padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.pd-rrow:last-child, .pd-rcrow:last-child { border-bottom: 0; }
+.pd-rrow, .pd-rcrow, .pd-rcact { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.pd-rrow { justify-content: space-between; }
+.pd-rrimg { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.pd-rricon { display: grid; place-items: center; flex: 0 0 36px; height: 36px; background: var(--tile); border-radius: var(--r-sm); font-size: .8rem; }
+.pd-rricon img { display: block; object-fit: contain; }
+.pd-rrstat, .pd-rcnums, .pd-rcard output { font-variant-numeric: tabular-nums; }
+.pd-rlabel { font-weight: 600; }
+.pd-rcname { font-weight: 600; }
+.pd-rcact { justify-content: flex-end; }
+.pd .pd-rcact .pd-link2 { min-height: 44px; padding: 0 12px; }
+.pd .pd-rcard .pd-stepper { gap: 8px; }
+.pd .pd-rcard .pd-stepper button { width: 44px; }
+.pd .pd-rcard .pd-stepper button, .pd .pd-rcard .pd-seg3 button { min-height: 44px; }
+.pd .pd-rcard button:active { filter: brightness(.9); }
+.pd-rcard output { min-width: 2ch; text-align: center; }
+@media (max-width: 559px) {
+  .pd-retro, .pd-rcard { padding: 12px; }
+  .pd-rnums { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .pd-rnums li:last-child { grid-column: 1 / -1; }
+}
