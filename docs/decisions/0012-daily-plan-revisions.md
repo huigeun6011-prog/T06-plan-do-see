@@ -16,3 +16,7 @@ Daily planning now provides the evidence for C08. The first saved plan remains v
 The plan's stable root identifies the day across revisions. Each version has its own pick rows. Existing daily picks retain their original relationship because the first version's ID is its root ID. The server compares the expected version before replacing the active plan in one transaction. The schema change adds nullable fields for segment order, pin position and item kind. Remaining items shared by both revisions retain their pick reasons.
 
 When a pin is present, automatic recommendation treats the remaining units of a multi-count boss as a group so the stored sequence can retain one position per todo. Manual selection can still schedule part of an optional boss's remaining units. Transition time remains visible as slack under the existing budget rule.
+
+## 2026-12-03 amendment
+
+A new plan visits each selected character once. Keep that character's work together even when a different order could yield more reward. First and last pins remain in force where their order fits a single visit for every character. When manually selected work makes the order impossible, show the conflict and keep the previous plan. Recommendations may exclude optional work to preserve a compatible order. The server checks character continuity using the stored todo's character, and earlier revisions retain their recorded order.
