@@ -27,3 +27,7 @@ The owner wants to know which bosses to do first when only N minutes are availab
 - A 쌀먹/콜렉터/풀도핑 chip replaces the free-text doping input; the cell shows the 챔피언의 가호 icon (콜렉터) or that plus the MVP icon (풀도핑).
 - The planner needs the item table at run time (read on the server like the boss catalog; `next.config.mjs` `outputFileTracingIncludes` must ship the CSV).
 - Wrong rule choices make a plan look wrong; the constants and the own-pick path contain that. Revisit A2-A4 after the human has used the recommendation for a while.
+
+## Amendment 2026-12-02 (transition time)
+
+Between bosses of one sequence a transition of `DAY_PLAN.TRANSITION_MINUTES` (1) is added: n bosses give n-1 transition minutes, none after the last. The fit into a 30-minute block uses the registered minutes only (10+20 and 13+17 still fit one block); the plan shows minutes plus transition (31). The transition minutes are slack the retro accepts for the whole sequence (four bosses planned in 30 minutes may take 33). A boss measured by start/stop excludes the transition, so a boss that differs from its registration by one whole minute or more is a retro item when slower and a registration-update suggestion when faster.
