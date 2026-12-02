@@ -10,14 +10,16 @@ import { remainingUnits } from "../week-logic";
 
 // Every UNDONE boss or mission with minutes becomes a run; items without minutes (timer off) are skipped without an error.
 // Bosses carry their doping level and meso (price / party; 0 when the entry is cut by the crystal limit), missions are leftover filler.
-export function buildDayRuns(week: WeekData): { runs: Run[]; todos: Map<string, WeekTodo> } {
+export function buildDayRuns(week: WeekData): { runs: Run[]; todos: Map<string, WeekTodo>; monthly: Set<string> } {
   const cut = new Set([...week.summary.weekly.cutEntryIds, ...week.summary.monthly.cutEntryIds]);
   const runs: Run[] = [];
   const todos = new Map<string, WeekTodo>();
+  const monthly = new Set<string>(); // todo ids of the monthly plan
   for (const period of [week.weekly, week.monthly]) {
     for (const g of period.groups) {
       for (const t of [...g.bosses, ...g.missions]) {
         todos.set(t.id, t);
+        if (period === week.monthly) monthly.add(t.id);
         const units = t.is_done ? 0 : remainingUnits(t);
         const unitMinutes = Math.round((t.expected_minutes ?? 0) / t.target_count);
         if (units < 1 || !(unitMinutes > 0)) continue;
@@ -30,8 +32,11 @@ export function buildDayRuns(week: WeekData): { runs: Run[]; todos: Map<string, 
       }
     }
   }
-  return { runs, todos };
+  return { runs, todos, monthly };
 }
+
+// The recommendation only plans weekly items: monthly ones (the monthly boss) are done whenever the human likes. A hand pick may still take them.
+export const recommendRuns = (runs: readonly Run[], monthly: ReadonlySet<string>): Run[] => runs.filter((r) => !monthly.has(r.todoId));
 
 // ---- pick mode ------------------------------------------------------------------------------------
 

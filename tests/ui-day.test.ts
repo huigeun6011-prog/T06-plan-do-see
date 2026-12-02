@@ -174,3 +174,29 @@ describe("the day panel on the home", () => {
     expect(badgeFor("z", state)).toBeUndefined();
   });
 });
+
+import { recommendRuns } from "../lib/ui/day";
+describe("monthly items are never recommended but can be picked by hand", () => {
+  const w = {
+    today: "2026-12-02",
+    weekly: { plan: {}, groups: [group("c1", [todo({ id: "w1", doping: "base", meso: 100 })])] },
+    monthly: { plan: {}, groups: [group("c1", [todo({ id: "bm", entry_id: "e9", title: "하드 검은 마법사", doping: "콜렉터", meso: 9000 })])] },
+    summary: { weekly: { cutEntryIds: [] }, monthly: { cutEntryIds: [] } },
+  } as unknown as WeekData;
+  const built = buildDayRuns(w);
+
+  it("the run builder knows which todos are monthly; the recommendation skips them", () => {
+    expect([...built.monthly]).toEqual(["bm"]);
+    expect(built.runs.map((r) => r.todoId)).toEqual(["w1", "bm"]);
+    expect(recommendRuns(built.runs, built.monthly).map((r) => r.todoId)).toEqual(["w1"]);
+    const plan = recommend(recommendRuns(built.runs, built.monthly), items, 600);
+    expect(Object.keys(picksFromPlan(plan))).toEqual(["w1"]); // plenty of time, still no monthly boss
+  });
+
+  it("a hand pick of the monthly boss is arranged and produces a confirmable payload", () => {
+    const own = arrange(runsFromPicks(built.runs, { bm: 1 }), items);
+    expect(picksFromPlan(own)).toEqual({ bm: 1 });
+    const payload = confirmPayload(own, 30, pickSource({ bm: 1 }, null));
+    expect(payload).toMatchObject({ budgetMinutes: 30, pickSource: "own", picks: [{ todoId: "bm", position: 1, plannedUnits: 1 }] });
+  });
+});

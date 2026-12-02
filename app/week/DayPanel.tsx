@@ -4,7 +4,7 @@ import type { DayPlanDetail } from "../../db/day-plan";
 import { arrange, recommend, type Plan, type Segment } from "../../lib/day-planner";
 import type { DopingItem } from "../../lib/doping-items";
 import { difficultyKey, cellLetters } from "../../lib/ui/boss-cell";
-import { buildDayRuns, chipText, confirmPayload, cyclePick, pickSource, picksFromPlan, planOrder, runsFromPicks, samePicks, segmentsFromPicks, segmentView, storedPickState, tapMeaning, type Picks, type SegmentView } from "../../lib/ui/day";
+import { buildDayRuns, chipText, recommendRuns, confirmPayload, cyclePick, pickSource, picksFromPlan, planOrder, runsFromPicks, samePicks, segmentsFromPicks, segmentView, storedPickState, tapMeaning, type Picks, type SegmentView } from "../../lib/ui/day";
 import { koMessage } from "../../lib/ui/messages";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { remainingUnits } from "../../lib/week-logic";
@@ -76,7 +76,7 @@ function Timeline({ segments, items, todos, names, colors }: {
 
 // The planner state lives in the home screen: the picks survive closing the panel (until the page reloads).
 export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: boolean, onStored: (d: DayPlanDetail) => void) {
-  const { runs, todos } = useMemo(() => buildDayRuns(view), [view]);
+  const { runs, todos, monthly } = useMemo(() => buildDayRuns(view), [view]);
   const names = useMemo(() => new Map([...view.weekly.groups, ...view.monthly.groups].map((g) => [g.character.id, g.character.name])), [view]);
   const items = data?.items ?? [];
   const stored = data?.stored ?? null;
@@ -101,7 +101,7 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
 
   const setN = (n: number) => setMinutes(Math.min(MINUTES_MAX, Math.max(MINUTES_MIN, Math.round(n) || MINUTES_MIN)));
   const recommendNow = () => {
-    const p = recommend(runs, items, minutes);
+    const p = recommend(recommendRuns(runs, monthly), items, minutes);
     setPicks(picksFromPlan(p));
     setRec({ plan: p, picks: picksFromPlan(p) });
     setError(null);
