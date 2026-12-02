@@ -56,7 +56,7 @@ export function BossCell({ title, label, kind, monthly, done, count, times, minu
   const crystal = monthly ? "crystal_4001929_monthly.png" : "crystal_4001928_weekly.png";
   const cell = (
     <button
-      type="button" className="pd-cell" data-done={done} data-day={done ? (locked || earlier ? "earlier" : "today") : undefined} data-monthly={monthly ? "1" : undefined} data-cut={cut ? "1" : undefined} data-mark={mark}
+      type="button" className="pd-cell" data-kind={kind} data-done={done} data-day={done ? (locked || earlier ? "earlier" : "today") : undefined} data-monthly={monthly ? "1" : undefined} data-cut={cut ? "1" : undefined} data-mark={mark}
       aria-pressed={pressed} aria-expanded={expanded} aria-disabled={locked || undefined} aria-label={label} title={label} disabled={busy} onClick={locked ? undefined : onClick}
     >
       <span className="pd-tm" aria-hidden="true">
@@ -66,9 +66,9 @@ export function BossCell({ title, label, kind, monthly, done, count, times, minu
         {pizza ? <Pizza letter={letter} {...pizza} /> : imageUrl ? <img src={imageUrl} alt="" width={50} height={50} /> : <span aria-hidden="true">{letter}</span>}
       </span>
       {level !== "쌀먹" && (
-        <span className="pd-dope" aria-hidden="true">
-          <img src={dopingSrc(CHAMPION_ICON)} alt="" width={16} height={16} />
-          {level === "풀도핑" && <img className="pd-dope2" src={dopingSrc(MVP_ICON)} alt="" width={16} height={16} />}
+        <span className="pd-dope" data-two={level === "풀도핑" ? "1" : undefined} aria-hidden="true">
+          <img src={dopingSrc(CHAMPION_ICON)} alt="" width={18} height={18} />
+          {level === "풀도핑" && <img src={dopingSrc(MVP_ICON)} alt="" width={18} height={18} />}
         </span>
       )}
       {party !== undefined && party >= 2 && <span className="pd-party" aria-hidden="true">{party}</span>}
