@@ -79,6 +79,14 @@ describe("week data", () => {
     expect(snapshot.tables.run_record).toMatchObject([{ todo_id: todo.id, done: true }]);
   }, 30_000);
 
+  it("a boss todo carries the doping of the current registration, not of its snapshot", async () => {
+    const character = await createCharacter(sql, "D");
+    const entry = await createEntry(sql, { ...weeklyEntry, title: "하드 스우", character_id: character.id, tags: ["boss"], doping: "콜렉터" });
+    expect((await loadWeek(sql, now)).weekly.groups[0].bosses[0].doping).toBe("콜렉터");
+    await editEntry(sql, entry.root_id, entry.id, { ...entry, doping: "풀도핑" });
+    expect((await loadWeek(sql, now)).weekly.groups[0].bosses[0].doping).toBe("풀도핑");
+  }, 30_000);
+
   it("loads summary and tile rewards from the current schedule and catalog", async () => {
     const character = await createCharacter(sql, "A");
     const second = await createCharacter(sql, "계정");
@@ -100,8 +108,9 @@ describe("week data", () => {
     const data = await loadWeek(sql, now);
     expect(data.weekly.groups[0].character).toEqual({ id: character.id, name: "A", color: "#c5cbea" });
     expect(data.weekly.groups[0].bosses[0]).toMatchObject({
-      bossImageUrl: "/maple/boss-icons/1.png", meso: 4_040_000 / 3, cubes: { gold: 0, silver: 0, bronze: 0 },
+      bossImageUrl: "/maple/boss-icons/1.png", meso: 4_040_000 / 3, cubes: { gold: 0, silver: 0, bronze: 0 }, doping: "base",
     });
+    expect(data.monthly.groups.find((g) => g.character.id === second.id)?.missions[0].doping).toBeNull(); // missions carry none
     expect(data.summary.weekly.totals).toMatchObject({ earnedMeso: 4_040_000 / 3, doneItems: 1, doneMinutes: 5 });
     expect(data.summary.monthly.totals).toMatchObject({
       confirmedMeso: 77_500_000, confirmedCubes: { gold: 0, silver: 8, bronze: 24 }, items: 2,
