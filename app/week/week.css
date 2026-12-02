@@ -28,8 +28,9 @@
 .pd-cell[data-day="today"] .pd-chk { background: color-mix(in srgb, var(--done) var(--chk-today), var(--card)); color: var(--fg); }
 .pd-cell[data-day="today"][data-monthly="1"] .pd-chk { background: color-mix(in srgb, var(--doneM) var(--chk-today), var(--card)); color: var(--fg); }
 .pd-cell[data-done="true"] .pd-ico, .pd-cell[data-done="true"] .pd-info, .pd-cell[data-done="true"] .pd-party { opacity: var(--done-dim); }
-.pd-info { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .75rem; color: var(--dim); }
+.pd-info { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .75rem; line-height: 16px; color: var(--dim); }
 .pd-pr, .pd-cu span { display: inline-flex; align-items: center; gap: 2px; }
+.pd-pr, .pd-cu { min-height: 16px; } /* the meso and cube lines keep their space even when empty, so cells line up */
 .pd-info img { height: 16px; width: auto; display: block; }
 .pd-cu { display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 6px; }
 .pd-tm { display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 16px; font-size: .72rem; color: var(--dim); white-space: nowrap; }
@@ -349,7 +350,7 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd .pd-hrun .pd-memo[data-left="1"] .pd-memobtn { left: -1px; }
 .pd-hrun .pd-memotip { position: static; box-sizing: border-box; width: 150px; margin-top: 4px; }
 
-.pd-timer { --timer-tone: var(--dim); display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 3px 0 6px; border-radius: var(--r-sm); color: var(--timer-tone); background: color-mix(in srgb, var(--timer-tone) 13%, var(--card)); }
+.pd-timer { --timer-tone: var(--dim); display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 3px 0 0; border-radius: var(--r-sm); color: var(--timer-tone); background: color-mix(in srgb, var(--timer-tone) 13%, var(--card)); }
 .pd-timer[data-tone="running"] { --timer-tone: #186c42; }
 .pd-timer[data-tone="late"] { --timer-tone: #a82a3d; }
 .pd-timer[data-tone="paused"] { --timer-tone: #8a5406; }
@@ -358,6 +359,8 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd[data-theme="dark"] .pd-timer[data-tone="paused"] { --timer-tone: #ffcb7d; }
 .pd-timervalue { min-width: 3.1em; font-size: .8rem; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pd .pd-timer button { display: grid; place-items: center; width: 28px; height: 30px; border: 0; border-radius: 6px; background: none; }
+.pd .pd-timer .pd-timerbtn { width: auto; padding: 0 6px; color: inherit; font: inherit; }
+.pd .pd-timer .pd-timerbtn[aria-pressed="true"] { background: color-mix(in srgb, var(--timer-tone) 22%, transparent); box-shadow: inset 0 1px 2px color-mix(in srgb, var(--timer-tone) 35%, transparent); }
 .pd-timer button:hover:not(:disabled) { background: color-mix(in srgb, currentColor 12%, transparent); }
 .pd-timer button svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.65; stroke-linecap: round; stroke-linejoin: round; }
 

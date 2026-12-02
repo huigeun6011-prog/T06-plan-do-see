@@ -78,8 +78,8 @@ export function BossCell({ title, label, kind, monthly, done, count, times, minu
       <span className="pd-info" aria-hidden="true">
         {count && <span>{count}</span>}
         {times ? <span>×{times}</span> : null}
-        {reward && reward.meso > 0 && (
-          <span className="pd-pr"><img src={`/maple/item-icons/${crystal}`} alt="" />{formatMesoOk(reward.meso)}</span>
+        {reward && (
+          <span className="pd-pr">{reward.meso > 0 && <><img src={`/maple/item-icons/${crystal}`} alt="" />{formatMesoOk(reward.meso)}</>}</span>
         )}
         {reward && (
           <span className="pd-cu">

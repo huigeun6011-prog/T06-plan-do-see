@@ -255,12 +255,8 @@ function TimerPill({ title, timer, plannedMinutes, canStart, onToggle, onReset }
   const status = { idle: "시작 전", running: "측정 중", late: "계획 시간 초과", paused: "일시정지", finished: "측정 완료" }[tone];
   return (
     <div className="pd-timer" data-tone={tone} role="group" aria-label={`${title} 타이머, ${status}`}>
-      <span className="pd-timervalue">{time}</span>
-      <button type="button" aria-label={`${title} 타이머 ${action}`} title={action} disabled={!running && !canStart} onClick={onToggle}>
-        <svg viewBox="0 0 20 20" aria-hidden="true">
-          <circle cx="10" cy="10" r="7" />
-          {running ? <path d="M8.5 7.5v5m3-5v5" /> : <path d="m9 7.5 3.5 2.5L9 12.5z" />}
-        </svg>
+      <button type="button" className="pd-timerbtn" aria-pressed={running} aria-label={`${title} 타이머 ${action}`} title={action} disabled={!running && !canStart} onClick={onToggle}>
+        <span className="pd-timervalue">{time}</span>
       </button>
       <button type="button" aria-label={`${title} 타이머 초기화`} title="초기화" disabled={!timer} onClick={onReset}>
         <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5v4h4M4.4 8.7a6 6 0 1 1-.1 3.1" /></svg>
