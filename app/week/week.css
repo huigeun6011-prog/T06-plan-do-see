@@ -397,7 +397,7 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd { --planno-bg: #17181a; --planno-fg: #fff; }
 .pd .pd-pickno { background: var(--planno-bg); color: var(--planno-fg); box-shadow: 0 0 0 1.5px #fff, 0 1px 3px rgba(0, 0, 0, .35); }
 .pd-wtile:has(.pd-pin) { position: relative; }
-.pd-wtile > .pd-pin { position: absolute; top: 12px; right: 0; width: 24px; height: 24px; }
+.pd-wtile > .pd-pin { position: absolute; top: 32px; right: 0; width: 24px; height: 24px; }
 .pd-wtile > .pd-pin svg { width: 14px; height: 14px; }
 .pd .pd-charbtn[disabled] { opacity: .45; }
 .pd-charbtn .pd-icon { width: 28px; height: 28px; }
