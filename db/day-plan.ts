@@ -61,10 +61,7 @@ function positiveInteger(value: unknown, field: string, max = MAX_SQL_INT): numb
 }
 
 function serializeDayPlan(row: DayPlanRow): DayPlan {
-  return {
-    ...serializePlan(row), period_kind: row.period_kind,
-    budget_minutes: row.budget_minutes, pick_source: row.pick_source,
-  };
+  return serializePlan(row) as DayPlan;
 }
 
 async function readDayPlan(sql: SqlClient, startsAt: Date): Promise<DayPlan | null> {

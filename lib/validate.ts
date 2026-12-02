@@ -8,7 +8,7 @@ export class ValidationError extends Error {
 }
 
 export type PeriodKind = "weekly" | "monthly";
-export type PlanKind = PeriodKind | "event";
+export type PlanKind = PeriodKind | "event" | "daily";
 
 export interface EntryInput {
   title: string;
@@ -176,7 +176,7 @@ export function validateTodoPatch(patch: TodoPatch) {
 }
 
 export function validatePlanKind(value: unknown): PlanKind {
-  return value === "event" ? value : validatePeriodKind(value);
+  return value === "event" || value === "daily" ? value : validatePeriodKind(value);
 }
 
 export function validateDate(value: unknown, field: string): Date {

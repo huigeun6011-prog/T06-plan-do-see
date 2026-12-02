@@ -11,6 +11,9 @@ async function ensureTarget(sql: SqlClient, source: Plan, now: Date): Promise<Pl
   if (source.period_kind === "event") {
     return (await ensureCurrentPlans(sql, now)).weekly;
   }
+  if (source.period_kind === "daily") {
+    throw new ValidationError("plan_id", "Daily improvements are unavailable.");
+  }
   const target = await ensurePeriodPlan(sql, source.period_kind, new Date(source.ends_at), "current");
   await generateTodos(sql, target.root_id);
   return target;
