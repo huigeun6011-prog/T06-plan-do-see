@@ -66,6 +66,8 @@ Nothing is running. Everything launched on 2026-12-01 returned, was checked (ful
 
 ## Decision log
 
+- 2026-12-02: planning happens ON THE HOME (human): a collapsible `오늘 계획` panel on the view mode replaces the third mode `day`; while it is open and no plan exists, taps on cells pick instead of marking done; a confirmed plan shows as number badges on the home cells and a chip `오늘 N분 · done/total`. Why: the human does not want to plan somewhere else. D4b (UI, `feat/day-panel-home`) and the server part of D5 (`feat/run-times-server`: run.times, pick.miss, todo.miss) are in flight; the D5 screens come after D4b. A copy of production (Neon branch `prod-copy`, disposable, folder `../T06-prodcopy`, port 3011) is used for experiments; the D3 schema was applied to it twice without changing the data (4 characters, 62 entries, 3 plans, 58 todos, 52 run records before and after), a rehearsal of the production schema step.
+
 - 2026-12-02: the 풀도핑 plate shows its two icons OVERLAPPED (both 18px, 챔피언의 가호 in front with a light outline, MVP peeking out 10px behind it, plate 36px wide) instead of side by side (41px); confirmed by the human after seeing it on the dev server. Doping level chips and cell icons (D2) are DONE and merged on the local `main` (not pushed).
 
 - 2026-12-02: doping icons on the boss cell use variant A of `docs/design/mockups/doping-icons.html`: a small plate (card color, 1px line, radius 8) at the image's bottom-left that straddles the bottom edge (about 8px outside), icons 18px; 콜렉터 = 챔피언의 가호, 풀도핑 = 가호 + MVP, 쌀먹 nothing (the human rejected the plain overlay as too hard to read; variants B-H were also shown).
