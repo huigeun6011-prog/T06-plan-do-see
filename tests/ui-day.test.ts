@@ -118,3 +118,13 @@ describe("segment view and the stored plan", () => {
     expect(segmentView(segs[0], items).start.length).toBeGreaterThan(0);
   });
 });
+
+import { readFileSync } from "node:fs";
+import { parseDopingItems } from "../lib/doping-items";
+it("the real doping table parses and the planner runs with it", () => {
+  const real = parseDopingItems(readFileSync("data/doping-items.csv", "utf8"));
+  expect(real.length).toBeGreaterThan(5);
+  const plan = recommend([bossRun("a", 15, 5), bossRun("b", 15, 4, "풀도핑")], real, 60);
+  expect(plan.segments.length).toBeGreaterThan(0);
+  expect(segmentView(plan.segments[0], real).start.length).toBeGreaterThan(0);
+});
