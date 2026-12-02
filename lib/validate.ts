@@ -48,12 +48,12 @@ export function validateSortOrder(value: unknown): number {
   return integer(value, "sort_order", -2147483648, 2147483647);
 }
 
-export function validateId(value: unknown, field: string): string {
+export function validateId(value: unknown, field: string, message = "Use a valid ID."): string {
   if (typeof value === "string" && /^[1-9]\d{0,18}$/.test(value)
       && (value.length < 19 || value <= "9223372036854775807")) {
     return value;
   }
-  throw new ValidationError(field, "Use a valid ID.");
+  throw new ValidationError(field, message);
 }
 
 export function validatePeriodKind(value: unknown): PeriodKind {
@@ -266,7 +266,15 @@ export function validateRunDate(value: unknown): string {
 }
 
 export function validateMissReason(reason: unknown): string | null {
-  return reason === null ? null : text(reason, "miss_reason", 0, 200) || null;
+  if (reason === null) return null;
+  if (typeof reason !== "string" || reason.includes("\0")) {
+    throw new ValidationError("miss_reason", "차단 사유를 글로 입력하세요.");
+  }
+  const clean = reason.trim();
+  if (Array.from(clean).length > 200) {
+    throw new ValidationError("miss_reason", "차단 사유는 200자까지 입력할 수 있습니다.");
+  }
+  return clean || null;
 }
 
 export function validateRetroHistoryLimit(value: unknown): number {

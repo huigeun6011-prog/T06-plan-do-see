@@ -7,9 +7,10 @@ import {
   createCharacter, getCharacter, hideCharacter, renameCharacter, setCharacterColor,
 } from "./characters";
 import type { SqlClient } from "./client";
+import { setPickMissReason } from "./day-plan";
 import { createEntry, deleteEntry, editEntry, getActiveEntry, type Entry } from "./entries";
 import { reorderCharacters, reorderOwnerEntries } from "./register";
-import { completeTodo, LOCKED_RUN_MESSAGE, setRunMinutes, uncompleteTodo, type TodoRunMode } from "./runs";
+import { completeTodo, LOCKED_RUN_MESSAGE, setMissReason, setRunMinutes, setRunTimes, uncompleteTodo, type TodoRunMode } from "./runs";
 
 const DEPENDENCY_MESSAGE = "먼저 추가해야 하는 항목이 반영되지 않았습니다.";
 const STALE_ENTRY_MESSAGE = "등록이 바뀌었습니다. 새로고침 후 다시 시도하세요.";
@@ -173,6 +174,18 @@ export async function applyChanges(
           throw new ValidationError("todo_id", "소요 시간을 입력할 오늘의 기록이 없습니다.");
         }
         return { changed: run !== null };
+      }
+      case "run.times": {
+        const day = runDate(change.runDate);
+        return { changed: await setRunTimes(sql, await todoId(change.todoId), day, change.startedAt, change.endedAt, now) };
+      }
+      case "pick.miss":
+        return { changed: await setPickMissReason(sql, change.planId, await todoId(change.todoId), change.reason) };
+      case "todo.miss": {
+        let changed = false;
+        const todo = await setMissReason(sql, await todoId(change.todoId), change.reason, () => { changed = true; });
+        if (!todo) throw new ValidationError("todo_id", "차단 사유를 기록할 할 일이 없습니다.");
+        return { changed };
       }
       default:
         throw new ValidationError("op", "반영할 변경의 종류를 확인하세요.");

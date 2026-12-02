@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { applyChanges } from "../db/changes";
 import { createCharacter, listCharacters } from "../db/characters";
+import { confirmDayPlan, getDayPlan } from "../db/day-plan";
 import { getActiveEntry, listEntries } from "../db/entries";
 import { ensurePeriodPlan } from "../db/plans";
 import { listRuns } from "../db/runs";
-import { getTodo, listTodos } from "../db/todos";
+import { createTodo, getTodo, listTodos } from "../db/todos";
 import { loadWeek } from "../db/week";
 import type { Change, EntryFields } from "../lib/changes";
 import { applySchema, connectSchemaDatabase } from "../scripts/schema.mjs";
@@ -176,6 +177,153 @@ describe("edit mode changes", () => {
     await expect(listRuns(sql, monthly.id)).resolves.toMatchObject([{ done: false, run_date: earlierDay }]);
     await expect(listRuns(sql, counter.id)).resolves.toMatchObject([
       { done: true, run_date: earlierDay, units: 2, actual_minutes: 15 },
+    ]);
+  }, 30_000);
+
+
+  async function createWeeklyTodo() {
+    const weekly = await ensurePeriodPlan(sql, "weekly", now);
+    return createTodo(sql, weekly.root_id, { title: "Hunt", expected_minutes: 10 });
+  }
+
+  const startedAt = "2026-11-27T14:50:00.000Z";
+  const endedAt = "2026-11-27T14:59:30.000Z";
+  const times = (todoId: string): Extract<Change, { op: "run.times" }> =>
+    ({ op: "run.times", todoId, runDate: today, startedAt, endedAt });
+
+  it("stores times, rounds derived minutes, and replays or clears times without duplicate writes", async () => {
+    const todo = await createWeeklyTodo();
+    const timer = times(todo.id);
+    const invalidate = vi.fn();
+    const changes: Change[] = [{ op: "todo.done", todoId: todo.id, runDate: today, done: true }, timer];
+    expect((await applyChanges(sql, changes, now)).results).toEqual([{ index: 0, ok: true }, { index: 1, ok: true }]);
+    expect(await listRuns(sql, todo.id)).toEqual([expect.objectContaining({
+      run_date: today, started_at: startedAt, ended_at: endedAt, actual_minutes: 10,
+    })]);
+
+    await expect(applyChanges(sql, [timer], now, invalidate)).resolves.toEqual({ results: [{ index: 0, ok: true }] });
+    expect(invalidate).not.toHaveBeenCalled();
+
+    const clear = { ...timer, startedAt: null, endedAt: null };
+    await expect(applyChanges(sql, [clear], now, invalidate)).resolves.toEqual({ results: [{ index: 0, ok: true }] });
+    expect(await listRuns(sql, todo.id)).toEqual([expect.objectContaining({
+      started_at: null, ended_at: null, actual_minutes: 10,
+    })]);
+    await applyChanges(sql, [clear], now, invalidate);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+  }, 30_000);
+
+  it("keeps typed minutes in either order and resolves temporary todo references", async () => {
+    const owner = await createCharacter(sql, "Owner");
+    const tempId = "hunt";
+    const minutes: Change = { op: "todo.minutes", todoId: tempId, runDate: today, minutes: 0 };
+    const result = await applyChanges(sql, [
+      { op: "entry.add", tempId, characterId: owner.id, fields: mission },
+      { op: "todo.done", todoId: tempId, runDate: today, done: true },
+      minutes,
+      times(tempId),
+      { op: "todo.miss", todoId: tempId, reason: "일정 변경" },
+    ], now);
+    expect(result.results.map(({ ok }) => ok)).toEqual([true, true, true, true, true]);
+    const [todo] = await listTodos(sql, {}, now);
+    expect(todo.miss_reason).toBe("일정 변경");
+    expect(await listRuns(sql, todo.id)).toEqual([expect.objectContaining({
+      started_at: startedAt, ended_at: endedAt, actual_minutes: 0,
+    })]);
+
+    await expect(applyChanges(sql, [
+      times(todo.id), { ...minutes, todoId: todo.id, minutes: 4 },
+    ], now)).resolves.toEqual({ results: [{ index: 0, ok: true }, { index: 1, ok: true }] });
+    expect(await listRuns(sql, todo.id)).toEqual([expect.objectContaining({ actual_minutes: 4 })]);
+  }, 30_000);
+
+  it("rejects times without a run, on another Seoul day, in reverse order, or with clock skew", async () => {
+    const todo = await createWeeklyTodo();
+    const timer = times(todo.id);
+    const fail = (index: number, message: string) => ({ index, ok: false, message });
+    expect((await applyChanges(sql, [timer], now)).results).toEqual([fail(0, "완료와 함께 기록하세요")]);
+    await applyChanges(sql, [{ op: "todo.done", todoId: todo.id, runDate: today, done: true }], now);
+    expect((await applyChanges(sql, [
+      { ...timer, runDate: earlierDay },
+      { ...timer, runDate: "2026-11-29" },
+      { ...timer, endedAt: "2026-11-27T14:49:59.000Z" },
+      { ...timer, endedAt: "2026-11-27T15:02:00.001Z" },
+      { ...timer, startedAt: "2026-11-26T14:59:59.999Z" },
+      { ...timer, startedAt: "2026-02-30T15:00:00.000Z" },
+    ], now)).results).toEqual([
+      fail(0, "이전 날짜의 기록은 수정할 수 없습니다."),
+      fail(1, "오늘 날짜의 기록만 수정할 수 있습니다."),
+      fail(2, "종료 시각은 시작 시각보다 빠를 수 없습니다."),
+      fail(3, "종료 시각이 서버 시간보다 2분 넘게 앞서 있습니다. 기기의 시계를 확인하세요."),
+      fail(4, "시작 시각이 서버 시간보다 24시간 넘게 이전입니다. 기기의 시계를 확인하세요."),
+      fail(5, "시작 시각을 올바른 날짜와 시간으로 입력하세요."),
+    ]);
+    expect(await listRuns(sql, todo.id)).toEqual([expect.objectContaining({
+      started_at: null, ended_at: null, actual_minutes: null,
+    })]);
+  }, 30_000);
+
+  it("keeps pick and todo reasons independent when a change in the batch fails", async () => {
+    const todo = await createWeeklyTodo();
+    const { plan } = await confirmDayPlan(sql, {
+      budgetMinutes: 20, pickSource: "own", picks: [{ todoId: todo.id, plannedUnits: 1, position: 1 }],
+    }, now);
+    const pickReason: Change = { op: "pick.miss", planId: plan.id, todoId: todo.id, reason: "오늘 일정 변경" };
+    const weeklyReason: Change = { op: "todo.miss", todoId: todo.id, reason: "주간 일정 변경" };
+    const invalidate = vi.fn();
+    expect((await applyChanges(sql, [pickReason, times(todo.id), weeklyReason], now, invalidate)).results).toEqual([
+      { index: 0, ok: true },
+      { index: 1, ok: false, message: "완료와 함께 기록하세요" },
+      { index: 2, ok: true },
+    ]);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    const tomorrow = new Date("2026-11-28T15:00:00.000Z");
+    expect((await applyChanges(sql, [pickReason, weeklyReason], tomorrow, invalidate)).results).toEqual([
+      { index: 0, ok: true }, { index: 1, ok: true },
+    ]);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    expect((await getDayPlan(sql, today))?.picks[0].miss_reason).toBe("오늘 일정 변경");
+    expect((await getTodo(sql, todo.id))?.miss_reason).toBe("주간 일정 변경");
+
+    const clearPick = { ...pickReason, reason: null };
+    const clearWeekly = { ...weeklyReason, reason: null };
+    await applyChanges(sql, [clearPick], now);
+    expect((await getDayPlan(sql, today))?.picks[0].miss_reason).toBeNull();
+    expect((await getTodo(sql, todo.id))?.miss_reason).toBe("주간 일정 변경");
+    await applyChanges(sql, [clearWeekly], now);
+    expect((await getTodo(sql, todo.id))?.miss_reason).toBeNull();
+    await applyChanges(sql, [clearPick, clearWeekly], now, invalidate);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+  }, 30_000);
+
+  it("rejects oversized reasons, missing picks and todos, and inactive or non-daily plans", async () => {
+    const todo = await createWeeklyTodo();
+    const other = await createWeeklyTodo();
+    const { plan } = await confirmDayPlan(sql, {
+      budgetMinutes: 20, pickSource: "own", picks: [{ todoId: todo.id, plannedUnits: 1, position: 1 }],
+    }, now);
+    const pickReason: Change = { op: "pick.miss", planId: plan.id, todoId: todo.id, reason: "미완료" };
+    const tooLong = "가".repeat(201);
+    const planError = "해당 날짜의 현재 일일 계획을 확인하세요.";
+    expect((await applyChanges(sql, [
+      { ...pickReason, reason: tooLong },
+      { op: "todo.miss", todoId: todo.id, reason: tooLong },
+      { ...pickReason, todoId: other.id },
+      { ...pickReason, planId: todo.plan_id },
+      { op: "todo.miss", todoId: "99999", reason: null },
+      { ...pickReason, planId: "bad-id" },
+    ], now)).results).toEqual([
+      { index: 0, ok: false, message: "차단 사유는 200자까지 입력할 수 있습니다." },
+      { index: 1, ok: false, message: "차단 사유는 200자까지 입력할 수 있습니다." },
+      { index: 2, ok: false, message: "이 일일 계획에 포함된 할 일이 아닙니다." },
+      { index: 3, ok: false, message: planError },
+      { index: 4, ok: false, message: "차단 사유를 기록할 할 일이 없습니다." },
+      { index: 5, ok: false, message: planError },
+    ]);
+    expect((await getDayPlan(sql, today))?.picks[0].miss_reason).toBeNull();
+    await sql`UPDATE plan SET use_yn = 'N' WHERE id = ${plan.id}`;
+    expect((await applyChanges(sql, [pickReason], now)).results).toEqual([
+      { index: 0, ok: false, message: planError },
     ]);
   }, 30_000);
 

@@ -175,13 +175,26 @@ export async function getDayPlan(sql: SqlClient, seoulDate: string): Promise<Day
 export async function setPickMissReason(
   sql: SqlClient, planId: string, todoId: string, reason: string | null,
 ): Promise<boolean> {
-  const plan = validateId(planId, "plan_id");
+  const planMessage = "해당 날짜의 현재 일일 계획을 확인하세요.";
+  const plan = validateId(planId, "plan_id", planMessage);
   const todo = validateId(todoId, "todo_id");
   const clean = validateMissReason(reason);
-  const rows = await sql`
-    UPDATE plan_pick SET miss_reason = ${clean}
-    WHERE plan_id = ${plan} AND todo_id = ${todo}
-    RETURNING id
+  const [result] = await sql`
+    WITH current_plan AS (
+      SELECT root_id FROM plan WHERE id = ${plan} AND period_kind = 'daily' AND use_yn = 'Y'
+    ), updated AS (
+      UPDATE plan_pick SET miss_reason = ${clean}
+      WHERE plan_id = (SELECT root_id FROM current_plan) AND todo_id = ${todo}
+        AND miss_reason IS DISTINCT FROM ${clean}::text
+      RETURNING id
+    )
+    SELECT EXISTS (SELECT 1 FROM current_plan) AS current,
+      EXISTS (
+        SELECT 1 FROM plan_pick WHERE plan_id = (SELECT root_id FROM current_plan) AND todo_id = ${todo}
+      ) AS picked,
+      EXISTS (SELECT 1 FROM updated) AS changed
   `;
-  return rows.length > 0;
+  if (!result.current) throw new ValidationError("plan_id", planMessage);
+  if (!result.picked) throw new ValidationError("todo_id", "이 일일 계획에 포함된 할 일이 아닙니다.");
+  return result.changed === true;
 }

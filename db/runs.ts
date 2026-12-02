@@ -167,6 +167,61 @@ export async function setRunMinutes(
   return row ? serializeRun(row) : null;
 }
 
+function parseRunTimestamp(value: string | null, field: "started_at" | "ended_at"): Date | null {
+  if (value === null) return null;
+  if (typeof value === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?(?:Z|[+-]\d{2}:\d{2})$/.test(value)) {
+    const date = new Date(value);
+    const datePart = value.slice(0, 10);
+    const day = new Date(`${datePart}T00:00:00Z`);
+    if (Number.isFinite(date.getTime()) && Number.isFinite(day.getTime())
+      && day.toISOString().slice(0, 10) === datePart && !datePart.startsWith("0000")) {
+      return date;
+    }
+  }
+  const label = field === "started_at" ? "시작 시각" : "종료 시각";
+  throw new ValidationError(field, `${label}을 올바른 날짜와 시간으로 입력하세요.`);
+}
+
+export async function setRunTimes(
+  sql: SqlClient, todoId: string, day: string, startedAt: string | null, endedAt: string | null, now: Date,
+): Promise<boolean> {
+  const started = parseRunTimestamp(startedAt, "started_at");
+  const ended = parseRunTimestamp(endedAt, "ended_at");
+  const start = started?.getTime();
+  const end = ended?.getTime();
+  const minute = 60_000;
+  if (start !== undefined && end !== undefined && end < start) {
+    throw new ValidationError("ended_at", "종료 시각은 시작 시각보다 빠를 수 없습니다.");
+  }
+  if (start !== undefined && start < now.getTime() - 24 * 60 * minute) {
+    throw new ValidationError("started_at", "시작 시각이 서버 시간보다 24시간 넘게 이전입니다. 기기의 시계를 확인하세요.");
+  }
+  if (end !== undefined && end > now.getTime() + 2 * minute) {
+    throw new ValidationError("ended_at", "종료 시각이 서버 시간보다 2분 넘게 앞서 있습니다. 기기의 시계를 확인하세요.");
+  }
+  const minutes = start !== undefined && end !== undefined ? Math.max(0, Math.round((end - start) / minute)) : null;
+  const [result] = await sql`
+    WITH target AS (
+      SELECT r.id FROM run_record r
+      JOIN todo t ON t.id = r.todo_id AND t.use_yn = 'Y'
+      LEFT JOIN game_character c ON c.id = t.character_id
+      WHERE r.todo_id = ${todoId} AND r.run_date = ${day} AND r.use_yn = 'Y'
+        AND (t.character_id IS NULL OR c.use_yn = 'Y')
+    ), updated AS (
+      UPDATE run_record SET started_at = ${started}, ended_at = ${ended},
+        actual_minutes = COALESCE(actual_minutes, ${minutes}::int)
+      WHERE id = (SELECT id FROM target) AND use_yn = 'Y'
+        AND (started_at IS DISTINCT FROM ${started}::timestamptz
+          OR ended_at IS DISTINCT FROM ${ended}::timestamptz
+          OR (actual_minutes IS NULL AND ${minutes}::int IS NOT NULL))
+      RETURNING id
+    )
+    SELECT EXISTS (SELECT 1 FROM target) AS found, EXISTS (SELECT 1 FROM updated) AS changed
+  `;
+  if (!result.found) throw new ValidationError("todo_id", "완료와 함께 기록하세요");
+  return result.changed === true;
+}
+
 export async function setRunDetails(
   sql: SqlClient, todoId: string, runDate: string, input: RunDetails,
 ): Promise<Run | null> {
@@ -202,12 +257,19 @@ export async function listRuns(sql: SqlClient, todoId: string): Promise<Run[]> {
   return rows.map(serializeRun);
 }
 
-export async function setMissReason(sql: SqlClient, todoId: string, reason: string | null): Promise<TodoState | null> {
+export async function setMissReason(
+  sql: SqlClient, todoId: string, reason: string | null, onChange?: () => void,
+): Promise<TodoState | null> {
   const id = validateId(todoId, "todo_id");
   const clean = validateMissReason(reason);
   const [[updated], [state]] = await sql.transaction((tx) => [
-    tx`UPDATE todo SET miss_reason = ${clean} WHERE id = ${id} AND use_yn = 'Y' RETURNING id`,
+    tx`
+      UPDATE todo SET miss_reason = ${clean}
+      WHERE id = ${id} AND use_yn = 'Y' AND miss_reason IS DISTINCT FROM ${clean}::text
+      RETURNING id
+    `,
     tx`SELECT * FROM todo_state WHERE id = ${id}`,
   ]);
-  return updated && state ? serializeTodo(state as TodoStateRow) : null;
+  if (updated) onChange?.();
+  return state ? serializeTodo(state as TodoStateRow) : null;
 }

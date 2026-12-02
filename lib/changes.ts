@@ -22,7 +22,10 @@ export type Change =
   | { op: "entries.order"; characterId: string; rootIds: string[] }
   | { op: "todo.done"; todoId: string; done: boolean; runDate: string }
   | { op: "todo.units"; todoId: string; units: number; runDate: string }
-  | { op: "todo.minutes"; todoId: string; runDate: string; minutes: number | null };
+  | { op: "todo.minutes"; todoId: string; runDate: string; minutes: number | null }
+  | { op: "run.times"; todoId: string; runDate: string; startedAt: string | null; endedAt: string | null }
+  | { op: "pick.miss"; planId: string; todoId: string; reason: string | null }
+  | { op: "todo.miss"; todoId: string; reason: string | null };
 
 export type ChangeResult = { index: number; ok: true; id?: string } | { index: number; ok: false; message: string };
 export type ApplyResult = { results: ChangeResult[] };
