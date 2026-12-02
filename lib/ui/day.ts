@@ -1,6 +1,6 @@
 import type { WeekData, WeekTodo } from "../../db/week";
 import type { ConfirmDayPlanInput, DayPlanPick, DayPlanSource, ReviseDayPlanInput } from "../../db/day-plan";
-import { sequencePlan, simulate, transitionMinutesFor, type MustDoPosition, type MustDos, type Plan, type Run, type Segment } from "../day-planner";
+import { segmentParts, sequencePlan, simulate, transitionMinutesFor, type MustDoPosition, type MustDos, type Plan, type Run, type Segment } from "../day-planner";
 import { DOPING_LEVELS, dopingLevel } from "../doping";
 import type { DopingItem } from "../doping-items";
 import { DAY_PLAN } from "../limits";
@@ -65,7 +65,7 @@ export function cyclePick(picks: Picks, todoId: string, remaining: number): Pick
 export const runsFromPicks = (all: readonly Run[], picks: Picks): Run[] =>
   all.flatMap((r) => (picks[r.todoId] ? [{ ...r, units: Math.min(r.units, picks[r.todoId]) }] : []));
 
-const unitsOf = (plan: Plan) => [...plan.segments.flatMap((s) => [...s.blocks.flatMap((b) => b.runs), ...s.freeRuns])];
+const unitsOf = (plan: Plan) => plan.segments.flatMap((segment) => segmentParts(segment).flatMap((part) => part.runs));
 
 export function picksFromPlan(plan: Plan): Picks {
   const out: Picks = {};
@@ -73,7 +73,7 @@ export function picksFromPlan(plan: Plan): Picks {
   return out;
 }
 
-// The todos in plan order (the number badges): each segment, its blocks first, then its free runs.
+// The todos in execution order (the number badges).
 export function planOrder(plan: Plan): string[] {
   return [...new Set(unitsOf(plan).map((r) => r.todoId))];
 }
@@ -101,17 +101,17 @@ export function confirmPayload(plan: Plan, budgetMinutes: number, source: DayPla
       seen.add(todoId);
       picks.push({
         todoId, position: picks.length + 1, plannedUnits: counts[todoId], blockNo: no, blockLevel: level,
-        ...(plan.mustDos && {
-          mustDo: Object.hasOwn(plan.mustDos, todoId) ? plan.mustDos[todoId] : null,
-          sequence: {
-            segment: i + 1, characterId: run.characterId, unitMinutes: run.unitMinutes / (run.batchUnits ?? 1),
-            level: run.level, kind: run.kind === "boss" ? "boss" : "mission",
-          },
-        }),
+        mustDo: plan.mustDos && Object.hasOwn(plan.mustDos, todoId) ? plan.mustDos[todoId] : null,
+        sequence: {
+          segment: i + 1, characterId: run.characterId, unitMinutes: run.unitMinutes / (run.batchUnits ?? 1),
+          level: run.level, kind: run.kind === "mission" ? "mission" : "boss",
+        },
       });
     };
-    for (const b of seg.blocks) { blockNo++; for (const r of b.runs) place(r, blockNo, b.level); }
-    for (const r of seg.freeRuns) place(r, null, null);
+    for (const { runs, block } of segmentParts(seg)) {
+      const no = block ? ++blockNo : null;
+      for (const run of runs) place(run, no, block?.level ?? null);
+    }
   }
   return { budgetMinutes, pickSource: source, picks, ...(today !== undefined && { today }) };
 }
@@ -164,11 +164,14 @@ export function groupUnits(runs: readonly UnitRun[]): RunGroup[] {
 export function segmentView(seg: Segment, items: readonly DopingItem[]): SegmentView {
   const steps = simulate(seg, items);
   const first = steps.filter((s) => s.minute <= seg.startMinute);
-  // Columns in time order (blocks, then the free runs); every drink goes to the column whose minutes contain it.
-  const spans: { kind: "block" | "free"; level: 2 | 3 | null; label: string | null; underfilled: boolean; minutes: number; runs: RunGroup[] }[] = [
-    ...seg.blocks.map((b) => ({ kind: "block" as const, level: b.level as 2 | 3, label: `${Math.round(b.minutes)}/${b.capacityMinutes}`, underfilled: b.underfilled, minutes: b.minutes, runs: groupUnits(b.runs) })),
-    ...(seg.freeRuns.length ? [{ kind: "free" as const, level: null, label: null, underfilled: false, minutes: seg.freeRuns.reduce((n, r) => n + r.unitMinutes, 0), runs: groupUnits(seg.freeRuns) }] : []),
-  ];
+  const spans = segmentParts(seg).map(({ runs, block }) => ({
+    kind: block ? "block" as const : "free" as const,
+    level: block?.level ?? null,
+    label: block ? `${Math.round(block.minutes)}/${block.capacityMinutes}` : null,
+    underfilled: block?.underfilled ?? false,
+    minutes: block?.minutes ?? runs.reduce((n, r) => n + r.unitMinutes, 0),
+    runs: groupUnits(runs),
+  }));
   let at = seg.startMinute;
   const cols = spans.map((c, i): ColumnView => {
     const startMinute = at;
@@ -201,7 +204,7 @@ export function segmentsFromPicks(picks: readonly DayPlanPick[], mesoOf: (todoId
     let seg = segments[segments.length - 1];
     const sequenced = p.segment_no != null;
     if (!seg || seg.characterId !== character || (sequenced && p.segment_no !== sorted[i - 1]?.segment_no)) {
-      seg = { characterId: character, startMinute: 0, minutes: 0, transitionMinutes: 0, slackMinutes: 0, meso: 0, blocks: [], freeRuns: [] };
+      seg = { characterId: character, startMinute: 0, minutes: 0, transitionMinutes: 0, slackMinutes: 0, meso: 0, blocks: [], freeRuns: [], parts: [] };
       segments.push(seg);
     }
     const kind = (p.is_boss ?? (classifyWeekTodo(p) === "boss")) ? "boss" : "mission";
@@ -216,16 +219,26 @@ export function segmentsFromPicks(picks: readonly DayPlanPick[], mesoOf: (todoId
     }));
     seg.minutes += p.planned_minutes;
     seg.meso += units.reduce((s, u) => s + u.mesoPerUnit, 0);
-    if (p.block_no === null) { seg.freeRuns.push(...units); continue; }
-    const last = seg.blocks[seg.blocks.length - 1] as (Segment["blocks"][number] & { no?: number }) | undefined;
-    if (last && last.no === p.block_no) { last.runs.push(...units); }
-    else seg.blocks.push({ level: (p.block_level ?? 2) as 2 | 3, runs: units, minutes: 0, transitionMinutes: 0, slackMinutes: 0, capacityMinutes: BLOCK_MINUTES, blockCount: 1, fill: 0, underfilled: false, no: p.block_no } as Segment["blocks"][number]);
+    const parts = seg.parts!;
+    const previous = parts.at(-1);
+    if (p.block_no === null) {
+      seg.freeRuns.push(...units);
+      if (previous && !previous.block) previous.runs.push(...units);
+      else parts.push({ runs: units });
+    } else if (previous?.block && sorted[i - 1]?.block_no === p.block_no) {
+      previous.runs.push(...units);
+    } else {
+      const block = { level: p.block_level ?? 2, runs: units, minutes: 0, transitionMinutes: 0, slackMinutes: 0, capacityMinutes: BLOCK_MINUTES, blockCount: 1, fill: 0, underfilled: false } as const;
+      seg.blocks.push(block);
+      parts.push({ runs: units, block });
+    }
   }
   for (const seg of segments) {
-    seg.transitionMinutes = transitionMinutesFor(seg.freeRuns);
+    seg.transitionMinutes = segmentParts(seg).reduce((sum, part) =>
+      sum + (part.block ? 0 : transitionMinutesFor(part.runs)), 0);
     for (const b of seg.blocks) {
       b.minutes = b.runs.reduce((s, r) => s + r.unitMinutes, 0);
-      const longest = Math.max(0, ...b.runs.map((r) => r.unitMinutes));
+      const longest = Math.max(0, ...b.runs.filter((r) => r.level > 1).map((r) => r.unitMinutes));
       b.capacityMinutes = Math.max(1, Math.ceil(longest / BLOCK_MINUTES)) * BLOCK_MINUTES;
       b.blockCount = b.capacityMinutes / BLOCK_MINUTES;
       b.fill = b.minutes / b.capacityMinutes;

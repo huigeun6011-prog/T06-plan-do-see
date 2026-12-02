@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { arrange, recommend, simulate, type Plan, type Run, type Segment } from "../lib/day-planner";
+import { arrange, arrangeWithMustDos, recommend, recommendWithMustDos, segmentParts, simulate, type Plan, type Run, type Segment } from "../lib/day-planner";
 import { parseDopingItems, type DopingItem } from "../lib/doping-items";
 import { DAY_PLAN } from "../lib/limits";
 
@@ -26,10 +26,64 @@ function item(name: string, level: DopingItem["level"], durationMinutes: number 
 }
 
 function picked(plan: Plan) {
-  return plan.segments.flatMap((segment) => [
-    ...segment.blocks.flatMap((block) => block.runs), ...segment.freeRuns,
-  ]).map((entry) => entry.todoId);
+  return plan.segments.flatMap((segment) => segmentParts(segment).flatMap((part) => part.runs.map((run) => run.todoId)));
 }
+
+it("keeps the recommendation together when a manual addition would separate its first and last pins", () => {
+  const runs = [
+    run("first", "a", 1, 5, 1, { kind: "boss" }),
+    run("same", "a", 1, 5, 10, { kind: "boss" }),
+    run("last", "a", 2, 6, 1, { kind: "boss", units: 2 }),
+    run("expensive", "b", 1, 5, 1000, { kind: "boss" }),
+  ];
+  const mustDos = { first: "first", last: "last" } as const;
+  const result = recommendWithMustDos(runs, [], 30, mustDos);
+  if (!result.ok) throw new Error("Expected a recommendation");
+  expect(result.plan.segments.map((segment) => segment.characterId)).toEqual(["a"]);
+  expect(picked(result.plan)).toEqual(["first", "same", "last"]);
+  expect(result.plan).toMatchObject({ minutes: 22, transitionMinutes: 1 });
+  expect(arrangeWithMustDos(runs, runs, [], 30, mustDos)).toMatchObject({
+    ok: false, pinConflict: { characterIds: ["a", "b"] },
+  });
+});
+
+it.each(["first", "last"] as const)("chooses only one optional carrier for multiple %s-pinned characters", (position) => {
+  const runs = [
+    run("a-pin", "a", 1, 5, 1, { kind: "boss" }),
+    run("b-pin", "b", 1, 5, 1, { kind: "boss" }),
+    run("a-option", "a", 1, 5, 10, { kind: "boss" }),
+    run("b-option", "b", 1, 5, 20, { kind: "boss" }),
+  ];
+  const pins = { "a-pin": position, "b-pin": position };
+  const result = recommendWithMustDos(runs, [], 25, pins);
+  if (!result.ok) throw new Error("Expected a recommendation");
+  expect(picked(result.plan)).toEqual(position === "first"
+    ? ["a-pin", "b-pin", "b-option"]
+    : ["b-option", "b-pin", "a-pin"]);
+  expect(arrangeWithMustDos(runs, runs, [], 25, pins)).toMatchObject({
+    ok: false, pinConflict: { characterIds: ["a", "b"] },
+  });
+});
+
+it("rejects two characters with both extremes, but allows first-only and last-only visits around one spanning visit", () => {
+  const runs = ["a", "b"].flatMap((characterId) => ["first", "last"].map((pin) =>
+    run(`${characterId}-${pin}`, characterId, 1, 5, 1, { kind: "boss" })));
+  const both = { "a-first": "first", "a-last": "last", "b-first": "first", "b-last": "last" } as const;
+  expect(recommendWithMustDos(runs, [], 30, both)).toMatchObject({
+    ok: false, pinConflict: { characterIds: ["a", "b"] },
+  });
+  const result = arrangeWithMustDos(runs, [], [], 30,
+    { "b-first": "first", "a-first": "first", "a-last": "last" });
+  if (!result.ok) throw new Error("Expected a plan");
+  expect(picked(result.plan)).toEqual(["b-first", "a-first", "a-last"]);
+});
+
+it("keeps partial no-pin recommendations for counted bosses and batches just the selected units", () => {
+  const counted = run("recurring", "a", 2, 15, 10, { kind: "boss", units: 3 });
+  const plan = recommend([counted], [], 30);
+  expect(plan.minutes).toBe(30);
+  expect(plan.segments[0].blocks[0].runs).toMatchObject([{ todoId: "recurring", batchUnits: 2, unitMinutes: 30 }]);
+});
 
 function timeline(segment: Segment, items: readonly DopingItem[]) {
   const byMinute: Record<number, string[]> = {};

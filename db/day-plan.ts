@@ -1,6 +1,6 @@
 import type { SqlClient } from "./client";
 import { serializePlan, type Plan, type PlanRow } from "./plans";
-import type { MustDoPosition } from "../lib/day-planner";
+import { mustDoRank, type MustDoPosition } from "../lib/day-planner";
 import { DOPING_LEVELS } from "../lib/doping";
 import { DAY_PLAN } from "../lib/limits";
 import { parseDeadlineInput, periodFor, todaySeoul } from "../lib/time";
@@ -91,17 +91,19 @@ type SequencePick = {
 function validateSequence(picks: SequencePick[]): void {
   if (!picks.some((pick) => pick.segment_no !== null)) return;
   const invalid = () => new ValidationError("picks", INVALID_PICKS);
-  const rank = (pick: SequencePick) => pick.must_do === "first" ? 0 : pick.must_do === "last" ? 2 : 1;
   const ordered = [...picks].sort((a, b) => a.position - b.position);
+  const characters = new Set<string>();
   const blocks = new Map<number, SequencePick[]>();
   for (const [i, pick] of ordered.entries()) {
     const prev = ordered[i - 1];
-    if (pick.position !== i + 1 || !pick.segment_no || rank(pick) < (prev ? rank(prev) : 0)) throw invalid();
+    const character = pick.preview_character_id;
+    if (pick.position !== i + 1 || !pick.segment_no || !character ||
+        (prev && mustDoRank(pick.must_do) < mustDoRank(prev.must_do))) throw invalid();
     if (pick.segment_no === prev?.segment_no) {
-      if (pick.preview_character_id !== prev.preview_character_id || pick.must_do !== prev.must_do ||
-          (prev.block_no === null && pick.block_no !== null)) throw invalid();
+      if (character !== prev.preview_character_id) throw invalid();
     } else {
-      if (pick.segment_no !== (prev?.segment_no ?? 0) + 1) throw invalid();
+      if (pick.segment_no !== (prev?.segment_no ?? 0) + 1 || characters.has(character)) throw invalid();
+      characters.add(character);
     }
     if (pick.block_no === null) {
       if (pick.block_level !== null || pick.preview_level !== 1) throw invalid();
@@ -183,7 +185,7 @@ async function writeDayPlan(
     throw new ValidationError("picks", "Use each todo and position only once.");
   }
   validateSequence(picks);
-  const enforceBudget = expectedVersion !== null || picks.some((pick) => pick.segment_no !== null);
+  const enforceBudget = expectedVersion !== null || source === "recommended" || picks.some((pick) => pick.must_do !== null);
 
   const [, [checked], [inserted]] = await sql.transaction((tx) => [
     // Run and registration writes use this same todo lock. Read remaining units after the lock.
@@ -209,6 +211,8 @@ async function writeDayPlan(
       ), eligible AS (
         SELECT *, unit_minutes * planned_units AS planned_minutes,
           character_id IS DISTINCT FROM lag(character_id, 1, character_id) OVER (ORDER BY position) AS switched,
+          row_number() OVER (ORDER BY position) -
+            row_number() OVER (PARTITION BY character_id ORDER BY position) AS character_visit,
           (segment_no IS NULL OR (
             is_boss = boss AND preview_character_id = character_id AND preview_unit_minutes = unit_minutes
             AND preview_level = CASE WHEN boss THEN COALESCE(array_position(${[...DOPING_LEVELS]}::text[], doping), 1) ELSE 1 END
@@ -226,6 +230,9 @@ async function writeDayPlan(
       ), valid AS (
         SELECT picks FROM totals WHERE matches_preview AND run_minutes <= ${MAX_SQL_INT}
           AND (NOT ${enforceBudget}::boolean OR fit_minutes <= ${budget})
+          AND NOT EXISTS (
+            SELECT 1 FROM eligible GROUP BY character_id HAVING count(DISTINCT character_visit) > 1
+          )
       ), retired AS (
         UPDATE plan SET use_yn = 'N'
         WHERE id = ${expectedVersion} AND period_kind = 'daily' AND starts_at = ${startsAt} AND use_yn = 'Y'

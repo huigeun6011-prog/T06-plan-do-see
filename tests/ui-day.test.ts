@@ -86,12 +86,16 @@ describe("must-do recommendations", () => {
   });
 
   it("requires the whole must-do set, including a picked monthly boss, before spending on optional runs", () => {
-    expect(recommendWithMustDos(runs, items, 22, pins, monthlyIds)).toEqual({ ok: false, requiredMinutes: 23 });
-    const exact = recommendWithMustDos(runs, items, 23, pins, monthlyIds);
+    const candidates = [weekly, first, { ...monthly, characterId: "c1" }, mission, last];
+    expect(recommendWithMustDos(candidates, items, 22, pins, monthlyIds)).toEqual({ ok: false, requiredMinutes: 23 });
+    const exact = recommendWithMustDos(candidates, items, 23, pins, monthlyIds);
     expect(exact.ok && planOrder(exact.plan)).toEqual(["first", "monthly", "last"]);
-    const result = recommendWithMustDos(runs, items, 48, pins, monthlyIds);
+    const result = recommendWithMustDos(candidates, items, 48, pins, monthlyIds);
     expect(result.ok && planOrder(result.plan)).toEqual(["first", "monthly", "weekly", "last"]);
-    expect(arrangeWithMustDos(runs, [weekly], items, 40, pins)).toEqual({ ok: false, requiredMinutes: 48 });
+    expect(arrangeWithMustDos(candidates, [weekly], items, 40, pins)).toEqual({ ok: false, requiredMinutes: 48 });
+    expect(recommendWithMustDos(runs, items, 60, pins, monthlyIds)).toMatchObject({
+      ok: false, pinConflict: { characterIds: ["c1", "c2"] },
+    });
   });
 
   it("keeps an optional counted boss at one position, including when manually picking fewer units", () => {
@@ -108,7 +112,7 @@ describe("must-do recommendations", () => {
     ]);
   });
 
-  it("reopens adjacent stretches of one character in the same visible order with the same block timing", () => {
+  it("reopens one character visit in the same visible order with the same block timing", () => {
     const opt = bossRun("opt", 5, 0, "쌀먹");
     const result = arrangeWithMustDos([first, weekly, opt, last], [weekly, opt], items, 50, { first: "first", last: "last" });
     if (!result.ok) throw new Error("Expected a plan");
@@ -124,6 +128,9 @@ describe("must-do recommendations", () => {
     const visibleOrder = (segments: typeof reopened) =>
       segments.flatMap((seg) => segmentView(seg, items).cols.flatMap((col) => col.runs.map((g) => g.run.todoId)));
     const expected = ["first", "weekly", "opt", "last"];
+    expect(result.plan.segments).toHaveLength(1);
+    expect(reopened).toHaveLength(1);
+    expect(payload.picks.map((p) => p.sequence?.segment)).toEqual([1, 1, 1, 1]);
     expect(visibleOrder(result.plan.segments)).toEqual(expected);
     expect(planOrder(result.plan)).toEqual(expected);
     expect(payload.picks.map((p) => p.todoId)).toEqual(expected);
@@ -150,8 +157,9 @@ describe("plan to picks, order, source and confirm payload", () => {
     expect(payload.picks.map((p) => p.position)).toEqual(order.map((_, i) => i + 1));
     expect(payload.picks.find((p) => p.todoId === "a")).toMatchObject({ plannedUnits: 1, blockLevel: 2, blockNo: 1 });
     expect(payload.picks.find((p) => p.todoId === "x")).toMatchObject({ blockNo: null, blockLevel: null });
-    // only ids, units, order and block go over: minutes, title and doping come from the database
-    expect(Object.keys(payload.picks[0]).sort()).toEqual(["blockLevel", "blockNo", "plannedUnits", "position", "todoId"]);
+    expect(payload.picks[0]).toMatchObject({
+      mustDo: null, sequence: { segment: 1, characterId: "c1", unitMinutes: 15, level: 2, kind: "boss" },
+    });
   });
   it("recommended only while the picks equal the recommendation", () => {
     const rec = picksFromPlan(plan);

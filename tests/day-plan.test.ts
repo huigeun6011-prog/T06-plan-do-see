@@ -7,7 +7,7 @@ import { editPlan, ensurePeriodPlan, generateTodos, listPlans } from "../db/plan
 import { getRetro, listRetroHistory } from "../db/retro";
 import { completeTodo } from "../db/runs";
 import { createTodo, deleteTodo, listTodos } from "../db/todos";
-import { recommendWithMustDos } from "../lib/day-planner";
+import { recommendWithMustDos, segmentParts } from "../lib/day-planner";
 import { confirmPayload, planOrder, remainingMustDos, segmentsFromPicks } from "../lib/ui/day";
 import { useTestDatabase } from "./helpers/db";
 
@@ -215,17 +215,16 @@ describe("daily plans", () => {
 
   it("reopens the previewed pin order and keeps valid pins for another replan", async () => {
     const ch = await createCharacter(sql, "Hero");
-    const other = await createCharacter(sql, "Other");
     const base = { period_kind: "weekly" as const, reward_meso: 0, party_size: 1, target_count: 1 };
     await createEntry(sql, { ...base, character_id: ch.id, title: "First", clear_minutes: 10, doping: "풀도핑" });
-    await createEntry(sql, { ...base, character_id: other.id, title: "Middle", clear_minutes: 5, doping: "base" });
+    await createEntry(sql, { ...base, character_id: ch.id, title: "Middle", clear_minutes: 5, doping: "base" });
     await createEntry(sql, { ...base, character_id: ch.id, title: "Last", clear_minutes: 12, doping: "콜렉터", target_count: 3 });
     const weekly = await ensurePeriodPlan(sql, "weekly", now);
     const todos = await listTodos(sql, { planRootId: weekly.root_id }, now);
     const byTitle = Object.fromEntries(todos.map((todo) => [todo.title, todo.id]));
     const runs = [
       { todoId: byTitle.First, characterId: ch.id, unitMinutes: 10, units: 1, level: 3 },
-      { todoId: byTitle.Middle, characterId: other.id, unitMinutes: 5, units: 1, level: 1 },
+      { todoId: byTitle.Middle, characterId: ch.id, unitMinutes: 5, units: 1, level: 1 },
       { todoId: byTitle.Last, characterId: ch.id, unitMinutes: 12, units: 3, level: 2 },
     ].map((run) => ({ ...run, mesoPerUnit: 1, kind: "boss" as const, level: run.level as 1 | 2 | 3 }));
     const pins = { [byTitle.First]: "first" as const, [byTitle.Last]: "last" as const };
@@ -236,23 +235,57 @@ describe("daily plans", () => {
     await expect(confirmDayPlan(sql, { ...payload, picks: reversed }, now)).rejects.toMatchObject({ field: "picks" });
     await confirmDayPlan(sql, payload, now);
     const stored = (await getDayPlan(sql, day))!;
-    const visibleOrder = (segments: typeof result.plan.segments) => segments.flatMap((segment) => [
-      ...segment.blocks.flatMap((block) => block.runs), ...segment.freeRuns,
-    ].map((run) => run.todoId));
+    const visibleOrder = (segments: typeof result.plan.segments) =>
+      segments.flatMap((segment) => segmentParts(segment).flatMap((part) => part.runs.map((run) => run.todoId)));
     const expectedOrder = [byTitle.First, byTitle.Middle, byTitle.Last];
     const reopened = segmentsFromPicks(stored.picks, () => 1);
     expect(visibleOrder(result.plan.segments)).toEqual(expectedOrder);
     expect(planOrder(result.plan)).toEqual(expectedOrder);
     expect(payload.picks.map((p) => p.todoId)).toEqual(expectedOrder);
     expect(visibleOrder(reopened)).toEqual(expectedOrder);
+    expect(reopened).toHaveLength(1);
     expect(reopened.map((segment) => [segment.characterId, segment.startMinute, segment.minutes])).toEqual(
       result.plan.segments.map((segment) => [segment.characterId, segment.startMinute, segment.minutes]),
     );
-    expect(reopened[2].blocks[0]).toMatchObject({ level: 2, minutes: 36, capacityMinutes: 60 });
+    expect(reopened[0].blocks[1]).toMatchObject({ level: 2, minutes: 36, capacityMinutes: 60 });
     expect(remainingMustDos(stored.picks, runs)).toEqual(pins);
     await completeTodo(sql, byTitle.First, now);
     const refreshed = (await getDayPlan(sql, day))!;
     expect(remainingMustDos(refreshed.picks, runs)).toEqual({ [byTitle.Last]: "last" });
+  });
+
+  it("rejects character reentry in both payload formats and preserves a historical reentry in saved order", async () => {
+    const { character, boss, task, weekly } = await setup();
+    await createEntry(sql, {
+      character_id: character.id, period_kind: "weekly", title: "Later boss",
+      clear_minutes: 5, doping: "base", reward_meso: 0, party_size: 1, target_count: 1,
+    });
+    await generateTodos(sql, weekly.root_id);
+    const later = (await listTodos(sql, { planRootId: weekly.root_id }, now)).find((todo) => todo.title === "Later boss")!;
+    const reentry = [pick(boss.id), pick(task.id, 2), pick(later.id, 3)];
+    await expect(confirm(reentry)).rejects.toMatchObject({ field: "picks" });
+    const sequence = (segment: number, unitMinutes: number, level: 1 | 2) =>
+      ({ segment, characterId: character.id, unitMinutes, level, kind: "boss" as const });
+    await expect(confirm([
+      { ...pick(boss.id), blockNo: 1, blockLevel: 2, sequence: sequence(1, 7, 2) },
+      { ...pick(later.id, 2), sequence: sequence(2, 5, 1) },
+    ])).rejects.toMatchObject({ field: "picks" });
+    expect(await getDayPlan(sql, day)).toBeNull();
+
+    const contiguous = [pick(boss.id), pick(later.id, 2), pick(task.id, 3)];
+    const { plan } = await confirm(contiguous);
+    // Fixture for an older version created before the single-visit rule.
+    await sql`UPDATE plan_pick SET position = 4 WHERE plan_id = ${plan.id} AND todo_id = ${later.id}`;
+    const oldOrder = [boss.id, task.id, later.id];
+    const revision = { today: day, expectedVersionId: plan.id, budgetMinutes: 20, pickSource: "own" as const };
+    await expect(reviseDayPlan(sql, { ...revision, picks: reentry }, now)).rejects.toMatchObject({ field: "picks" });
+    expect((await getDayPlan(sql, day))?.picks.map((p) => p.todo_id)).toEqual(oldOrder);
+    await reviseDayPlan(sql, { ...revision, picks: contiguous }, now);
+    const history = await getDayPlanHistory(sql, day);
+    expect(history.map(({ picks }) => picks.map((p) => p.todo_id))).toEqual([oldOrder, contiguous.map((p) => p.todoId)]);
+    expect(segmentsFromPicks(history[0].picks, () => 0).map((segment) => segment.characterId)).toEqual([
+      character.id, "", character.id,
+    ]);
   });
 
   it.each(["done todo", "too many units", "inactive character", "unknown todo", "deleted todo", "old week"] as const)(
