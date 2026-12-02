@@ -64,6 +64,8 @@ Nothing is running. Everything launched on 2026-12-01 returned, was checked (ful
 
 ## Decision log
 
+- 2026-12-02: the 풀도핑 plate shows its two icons OVERLAPPED (both 18px, 챔피언의 가호 in front with a light outline, MVP peeking out 10px behind it, plate 36px wide) instead of side by side (41px); confirmed by the human after seeing it on the dev server. Doping level chips and cell icons (D2) are DONE and merged on the local `main` (not pushed).
+
 - 2026-12-02: doping icons on the boss cell use variant A of `docs/design/mockups/doping-icons.html`: a small plate (card color, 1px line, radius 8) at the image's bottom-left that straddles the bottom edge (about 8px outside), icons 18px; 콜렉터 = 챔피언의 가호, 풀도핑 = 가호 + MVP, 쌀먹 nothing (the human rejected the plain overlay as too hard to read; variants B-H were also shown).
 
 - 2026-12-02: ROUTE CHOSEN by the human: the daily plan IS included before task 6 is frozen (chunks D0, D2, D1+D3, D4, D5, D6 of `docs/plans/0003-daily-plan-and-doping.md`, plus W4, P, F, Z). Assumptions A2-A5 of the plan are proceeding on their defaults (block fill 80 percent, a boss run must fit inside one block, hunting only as leftover filler, the improvement line is a pre-selected removable pick); A6: the doping duplicates are folded into one item each in the table (`안함` on the second of each pair: blue/red potion, blue/red star, 무기 제련/대영웅), 영웅의 메아리 = 1440. The human has downloaded a `/export` (fresh one again right before the actual production schema change). Work is committed locally only; do not push until the human says so.
