@@ -160,11 +160,13 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, e
     // ---- a day that already has a plan: read-only
     const segs = segmentsFromPicks(stored.picks, (id) => { const t = todos.get(id); return t ? t.meso / t.target_count : 0; });
     const total = segs.reduce((s, x) => s + x.meso, 0);
+    const last = segs[segs.length - 1];
+    const plannedMinutes = last ? last.startMinute + last.minutes + last.transitionMinutes : 0;
     body = (
       <>
         <div className="pd-dayctl">
           <ClockIcon />
-          <b>{stored.plan.budget_minutes}분</b>
+          <b>{plannedMinutes}분</b>
           <span title={stored.plan.pick_source === "recommended" ? "추천" : "직접 고름"} aria-label={stored.plan.pick_source === "recommended" ? "추천" : "직접 고름"}>
             {stored.plan.pick_source === "recommended"
               ? <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l2 4.5 4.8.5-3.6 3.2 1 4.8L10 13.6 5.8 16l1-4.8L3.2 8l4.8-.5z" /></svg>
@@ -199,7 +201,7 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, e
         {data?.itemsProblem && <p className="pd-err" role="status">{data.itemsProblem}</p>}
         {pl.hasPicks && (
           <div className="pd-daysum">
-            <b>{plan.minutes}분</b>
+            <b>{plan.minutes + plan.transitionMinutes}분</b>
             <span>{formatMesoOk(plan.meso)}</span>
             {rec && samePicks(picks, rec.picks) && <svg className="pd-i" viewBox="0 0 20 20" role="img" aria-label="추천"><title>추천</title><path d="M10 3l2 4.5 4.8.5-3.6 3.2 1 4.8L10 13.6 5.8 16l1-4.8L3.2 8l4.8-.5z" /></svg>}
           </div>

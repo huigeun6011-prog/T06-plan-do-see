@@ -22,6 +22,8 @@ type Block = {
   level: BlockLevel;
   runs: UnitRun[];
   minutes: number;
+  transitionMinutes: number;
+  slackMinutes: number;
   capacityMinutes: number;
   blockCount: number;
   fill: number;
@@ -32,6 +34,8 @@ export type Segment = {
   characterId: string;
   startMinute: number;
   minutes: number;
+  transitionMinutes: number;
+  slackMinutes: number;
   meso: number;
   blocks: Block[];
   freeRuns: UnitRun[];
@@ -39,6 +43,7 @@ export type Segment = {
 
 export type Plan = {
   minutes: number;
+  transitionMinutes: number;
   meso: number;
   segments: Segment[];
   warnings: (
@@ -70,6 +75,15 @@ const largestHigh = (runs: readonly UnitRun[]) => runs.reduce((longest, run) => 
 const density = (meso: number, minutes: number) => minutes ? meso / minutes : Infinity;
 const byDensity = (a: UnitRun, b: UnitRun) =>
   density(b.mesoPerUnit, b.unitMinutes) - density(a.mesoPerUnit, a.unitMinutes) || byTodo(a, b);
+
+// Each block and the free-run list are separate sequences. Missions interrupt a boss sequence.
+export function transitionMinutesFor(runs: readonly Pick<Run, "kind">[]): number {
+  let gaps = 0;
+  for (let i = 1; i < runs.length; i++) {
+    if (runs[i - 1].kind !== "mission" && runs[i].kind !== "mission") gaps++;
+  }
+  return gaps * DAY_PLAN.TRANSITION_MINUTES;
+}
 
 function groupRuns(runs: readonly Run[]): CharacterRuns[] {
   const byCharacter = new Map<string, UnitRun[]>();
@@ -429,10 +443,11 @@ function finish(characters: CharacterRuns[], packings: Packing[], items: readonl
   }).sort((a, b) => b.level - a.level || b.meso - a.meso);
 
   let minutes = 0;
+  let transitionMinutes = 0;
   const warnings: Plan["warnings"] = [];
   const segments = ordered.map(({ characterId, blocks, freeRuns, minutes: runMinutes, meso }, index): Segment => {
     if (index) minutes += SWITCH_MINUTES;
-    const startMinute = minutes;
+    const startMinute = minutes + transitionMinutes;
     minutes += runMinutes;
     let start = startMinute;
     const expires = required.map(() => -Infinity);
@@ -445,9 +460,19 @@ function finish(characters: CharacterRuns[], packings: Packing[], items: readonl
       if (underfilled) warnings.push({ kind: "underfilled-block", characterId, fill });
       walkRuns(runs, required, expires, start);
       start += duration;
-      return { runs, level: topLevel(runs) as BlockLevel, minutes: duration, capacityMinutes, blockCount: capacityMinutes / BLOCK_MINUTES, fill, underfilled };
+      const blockTransitions = transitionMinutesFor(runs);
+      return {
+        runs, level: topLevel(runs) as BlockLevel, minutes: duration,
+        transitionMinutes: blockTransitions, slackMinutes: blockTransitions,
+        capacityMinutes, blockCount: capacityMinutes / BLOCK_MINUTES, fill, underfilled,
+      };
     });
-    return { characterId, startMinute, minutes: runMinutes, meso, blocks: orderedBlocks, freeRuns };
+    const segmentTransitions = orderedBlocks.reduce((sum, block) => sum + block.transitionMinutes, transitionMinutesFor(freeRuns));
+    transitionMinutes += segmentTransitions;
+    return {
+      characterId, startMinute, minutes: runMinutes, transitionMinutes: segmentTransitions, slackMinutes: segmentTransitions,
+      meso, blocks: orderedBlocks, freeRuns,
+    };
   });
 
   if (!segments.length) {
@@ -456,7 +481,7 @@ function finish(characters: CharacterRuns[], packings: Packing[], items: readonl
     );
     if (shortest) warnings.push({ kind: "shortest-run", title: shortest.title ?? shortest.todoId, minutes: shortest.unitMinutes });
   }
-  return { segments, minutes, meso: segments.reduce((sum, segment) => sum + segment.meso, 0), warnings };
+  return { segments, minutes, transitionMinutes, meso: segments.reduce((sum, segment) => sum + segment.meso, 0), warnings };
 }
 
 export function arrange(runs: readonly Run[], items: readonly DopingItem[]): Plan {

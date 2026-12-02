@@ -39,12 +39,12 @@ function timeline(segment: Segment, items: readonly DopingItem[]) {
 
 it("chooses both blocks for the 60-minute worked example and derives all drinks from the table", () => {
   const plan = recommend(example, realItems, 60);
-  expect(plan.minutes).toBe(60);
+  expect(plan).toMatchObject({ minutes: 60, transitionMinutes: 4 });
   expect(plan.meso).toBe(1_780_000_000);
   expect(plan.warnings).toEqual([]);
   expect(plan.segments.map((segment) => [
     segment.characterId, segment.startMinute, segment.blocks[0].level, segment.blocks[0].minutes,
-  ])).toEqual([["가", 0, 3, 30], ["나", 30, 2, 30]]);
+  ])).toEqual([["가", 0, 3, 30], ["나", 32, 2, 30]]);
   expect(picked(plan)).toEqual(["가1", "가2", "가3", "나1", "나2", "나3"]);
   const initialCollector = [
     "챔피언의 가호", "콜렉터의 영약", "영웅의 메아리", "명예의 영약", "전설의 영웅 비약", "세이람의 영약",
@@ -62,11 +62,11 @@ it("chooses both blocks for the 60-minute worked example and derives all drinks 
     24: ["콜렉터의 영약"],
   });
   expect(timeline(plan.segments[1], realItems)).toEqual({
-    30: initialCollector,
-    38: ["콜렉터의 영약"],
-    45: ["세이람의 영약"],
-    46: ["콜렉터의 영약"],
-    54: ["콜렉터의 영약"],
+    32: initialCollector,
+    40: ["콜렉터의 영약"],
+    47: ["세이람의 영약"],
+    48: ["콜렉터의 영약"],
+    56: ["콜렉터의 영약"],
   });
   expect(recommend(example, realItems, 60)).toEqual(plan);
 });
@@ -83,9 +83,45 @@ it("selects the 25-minute block, then only a low boss and hunting at 20, then na
   expect(at20).toMatchObject({ minutes: 20, meso: 40_000_000, warnings: [] });
   expect(at20.segments[0].blocks).toEqual([]);
   expect(recommend(example, realItems, 3)).toEqual({
-    minutes: 0, meso: 0, segments: [],
+    minutes: 0, transitionMinutes: 0, meso: 0, segments: [],
     warnings: [{ kind: "shortest-run", title: "Five-minute boss", minutes: 5 }],
   });
+});
+
+it.each([[10, 20], [13, 17]])("fits %i + %i registered minutes in one block and displays 31", (first, second) => {
+  const runs = [run("a", "hero", 2, first, 1), run("b", "hero", 2, second, 1)];
+  for (const plan of [arrange(runs, []), recommend(runs, [], 30)]) {
+    expect(plan.minutes + plan.transitionMinutes).toBe(31);
+    expect(plan.segments[0]).toMatchObject({ minutes: 30, transitionMinutes: 1, slackMinutes: 1 });
+    expect(plan.segments[0].blocks).toEqual([
+      expect.objectContaining({ minutes: 30, transitionMinutes: 1, slackMinutes: 1, capacityMinutes: 30, fill: 1 }),
+    ]);
+  }
+});
+
+it("adds zero after a lone boss and three gaps within a four-boss block", () => {
+  const runs = [
+    run("solo", "hero", 3, 30, 1),
+    ...Array.from({ length: 4 }, (_, index) => run(`group-${index}`, "hero", 2, 7, 1)),
+  ];
+  const plan = arrange(runs, []);
+  const [solo, group] = plan.segments[0].blocks;
+  expect(solo.minutes + solo.transitionMinutes).toBe(30);
+  expect(solo.slackMinutes).toBe(0);
+  expect(group).toMatchObject({ minutes: 28, transitionMinutes: 3, slackMinutes: 3 });
+  expect(plan).toMatchObject({ minutes: 58, transitionMinutes: 3 });
+});
+
+it("counts consecutive free bosses and resets at a mission or character switch", () => {
+  const plan = arrange([
+    run("a", "hero", 1, 5, 1), run("b", "hero", 1, 5, 1),
+    run("c", "hero", 1, 5, 0, { kind: "mission", units: 2 }),
+    run("d", "hero", 1, 5, 1), run("a", "other", 1, 5, 1),
+  ], []);
+  expect(plan.segments).toMatchObject([
+    { startMinute: 0, minutes: 25, transitionMinutes: 1, slackMinutes: 1 },
+    { startMinute: 26 + DAY_PLAN.SWITCH_MINUTES, minutes: 5, transitionMinutes: 0, slackMinutes: 0 },
+  ]);
 });
 
 it("uses grouped knapsack when everything is free of doping and excludes completed units", () => {
