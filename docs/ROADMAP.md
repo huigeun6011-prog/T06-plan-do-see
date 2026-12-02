@@ -4,24 +4,24 @@ Priorities, not tasks. Detailed work lives in `docs/plans/`. Chunk numbers refer
 
 ## Now
 
-Nothing is in flight (2026-12-02). The human picks the next item from "Next".
+The weekly retro UI is ready on `feat/weekly-retro-ui`. Integration and production schema application require the owner's approval. The daily retro (D6) is the next daily-plan chunk.
 
 ## Next (in this order, the human may reorder)
 
 **Task 6 completion order (agreed with the human 2026-12-02; real production data already meets C78-C80: 3 plans, 58 todos, 52 run records, 4 characters; actual minutes are still empty).** Do it one chunk at a time, each after the human's OK, then freeze the no-login version at its own URL before task 7 (login would break T06-C01 for the task 6 submission):
 1. Plan header on the home (`period`, success criterion, priority, expected minutes; the DB columns exist), editing of success criterion and priority in the edit mode, and `이전 버전 보기` for plan and registration history (C04-C08). The calendar is NOT the plan history: it shows completion records.
 2. Cube chips as filter (who gives which cube) plus a search box (C18, C19); sort choice `보스 순` / `내 순서` with the active rule shown and a tie-breaker (game order, then registration order) (C20).
-3. Actual minutes and block reason when completing (optionally a small `시작` timer that stores start, end and actual minutes) (C23-C26). No separate boss-timer program is needed.
-4. Retro screen: counts, delays, blocks, expected vs actual minutes, click a number to reach its evidence records (the month calendar can be that evidence view), one improvement line that becomes a todo of the next plan (C28-C33, C83).
+3. The local daily plan records actual minutes through the timer or the minutes field. The weekly retro supplies the automatic block reasons (C23-C26).
+4. Integrate the weekly retro (C28-C33, C83). It shows counts, time and their evidence. The chosen improvement is an adjustment to a boss's registered time that appears with the following week (ADR 0011).
 5. Final sweep (script string input, secrets, private window, refresh keeps data, double click), submission texts (C59, C60), final Reviewer run.
 6. Freeze task 6 at a login-free URL, then start task 7.
-Open design question (human, 2026-12-02): daily plans instead of or on top of the weekly plan (`오늘 뭐 해야지` -> `오늘 뭐 했다` -> next day...). See STATUS "Parked / undecided"; it changes chunks 1, 3 and 4 and needs a Planner design first.
+The owner confirmed that the daily plan runs alongside the weekly plan before task 6 is frozen. See `docs/plans/0003-daily-plan-and-doping.md`.
 
 Screens are wired to the real data one at a time: the UI profile builds the screen, the Implementer adds the server code, a Reviewer of the other provider reviews big screen diffs.
 
-- [ ] Apply the 24-color CHECK to `production` (the human's OK and a fresh `/export` first; needs a production `.env.local` in the main folder)
-- [ ] W3 minutes input, miss reason (200 characters) on a todo (task card 3: C23-C26)
-- [ ] W4 retro screen: numbers with drill-down, history, per-character and per-tag view, improvement line, note for ended plans without a retro on the home page (server side exists: `db/retro.ts`, `db/improvement.ts`; cards 4: C28-C33, C83)
+- [x] Apply the 24-color CHECK to `production` (2026-12-02).
+- [x] W3 timer and minutes input in the daily execution panel on local `main` (C23-C25). R1 supplies automatic reasons (C26).
+- [ ] Integrate W4 weekly retro UI from `feat/weekly-retro-ui`: counts with evidence, week navigation and the time adjustment question. Per-character and per-tag grouped summaries remain available on the server.
 - [ ] Search, filter and sort of todos with the sort rule shown (C18-C20); plan view and edit with history (C04-C08)
 - [ ] Month calendar of completions (agreed, waiting for the go; one query per month, additive index on `run_record(run_date)`)
 - [ ] W5 event plans: create, missions, own retro
