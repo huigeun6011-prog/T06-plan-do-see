@@ -305,8 +305,10 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 /* doping plate (variant A): a small card straddling the bottom-left edge of the image, 8px of it below the edge */
 .pd-dope { position: absolute; left: 4px; top: 76px; transform: translateY(calc(-100% + 8px)); display: flex; gap: 1px; padding: 2px 3px; box-sizing: border-box; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 1px 3px rgba(20,24,32,.25); pointer-events: none; }
 .pd-dope img { display: block; width: 18px; height: 18px; }
-/* two icons: 16px each, so the plate ends at x=45, right where the party badge starts (no overlap) */
-.pd-dope[data-two="1"] img { width: 16px; height: 16px; }
+/* two icons overlap by 8px: the champion icon (coin management) in front, the MVP icon peeking out behind it; plate ~36px wide */
+.pd-dope[data-two="1"] { gap: 0; }
+.pd-dope[data-two="1"] img:first-child { position: relative; z-index: 1; filter: drop-shadow(0 0 1px var(--card)) drop-shadow(0 0 1px var(--card)); }
+.pd-dope[data-two="1"] img + img { margin-left: -8px; }
 /* the plate hangs ~8px into the reward line: every boss cell keeps that room so the texts stay aligned */
 .pd-cell[data-kind="boss"] .pd-info { margin-top: 10px; }
 .pd-cell[data-done="true"] .pd-dope { opacity: .45; }
