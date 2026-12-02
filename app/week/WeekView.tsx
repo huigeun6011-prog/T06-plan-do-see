@@ -81,7 +81,9 @@ export function WeekTile({ todo, monthly, owner, ctx, showPlannedUnits }: {
 export function PinIcon({ place }: { place?: "first" | "any" | "last" }) {
   return (
     <svg viewBox="0 0 20 20" aria-hidden="true">
-      {place === "first" ? <path d="M5 4h10M10 16V7M6.5 10.5L10 7l3.5 3.5" /> : place === "last" ? <path d="M5 16h10M10 4v9M6.5 9.5L10 13l3.5-3.5" /> : <path d="M10 3.5l2 4 4 .6-3 2.8.8 4.1L10 13l-3.8 2 .8-4.1-3-2.8 4-.6z" />}
+      <path d="M10 17v-5M6.5 4h7l-1 5.5 2 2.5h-9l2-2.5z" />
+      {place === "first" && <path d="M5 1.8h10" />}
+      {place === "last" && <path d="M5 19h10" />}
     </svg>
   );
 }

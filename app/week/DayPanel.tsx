@@ -14,7 +14,7 @@ import { stopwatchView, type Stopwatch } from "../../lib/ui/exec";
 import { BossCell } from "../components/BossCell";
 import { confirmDayPlanAction, loadDayPlanHistoryAction, reviseDayPlanAction } from "./day-actions";
 import type { WeekData, WeekTodo } from "./types";
-import { PinIcon, WeekTile, type PickMode, type WeekTileContext } from "./WeekView";
+import { WeekTile, type PickMode, type WeekTileContext } from "./WeekView";
 
 export type DayLoad = { items: DopingItem[] | null; itemsProblem: string | null; stored: DayPlanDetail | null; today: string };
 
@@ -22,7 +22,6 @@ const MINUTES_MIN = 1;
 const MINUTES_MAX = 1440;
 const MINUTES_DEFAULT = 60;
 const QUICK_MINUTES = [30, 60, 90, 120];
-const doping = (file: string) => `/maple/doping-icons/${encodeURIComponent(file)}`;
 
 type Timers = {
   get: (id: string) => Stopwatch | undefined;
@@ -40,20 +39,11 @@ function PlanCards({ segments, items, names, colors, renderTile }: {
         const { cols } = segmentView(seg, items);
         const color = colors.get(seg.characterId);
         const name = names.get(seg.characterId);
-        const drinks = cols.flatMap((c) => c.drinks);
         const groups = [...new Map(cols.flatMap((c) => c.runs.map((g) => [g.run.todoId, g] as const))).values()];
         return (
           <section key={`${seg.characterId}:${i}`} className="pd-hseg" style={color ? ({ "--cc": color } as CSSProperties) : undefined}>
             <div className="pd-hseghead">
               {name && <span className="pd-segname" title={name}>{name}</span>}
-              {drinks.length > 0 && (
-                <span className="pd-hdrinks">
-                  {drinks.map((d, k) => {
-                    const label = `${Math.round(d.minute)}분 ${d.item.name}`;
-                    return <img key={k} src={doping(d.item.icon)} alt={label} title={label} width={16} height={16} />;
-                  })}
-                </span>
-              )}
             </div>
             <div className="pd-hruns">
               {groups.map((g) => <div key={g.run.todoId} className="pd-hrun">{renderTile(g, name ?? "")}</div>)}
@@ -96,16 +86,17 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
 
   // The recommendation is just a pre-selection: the first change falls back to arrange() and the source becomes `own`.
   // With pins the must-do planner runs; a budget that is too small leaves `need` and no plan.
-  const { plan, need } = useMemo<{ plan: Plan; need: number | null }>(() => {
-    if (rec && rec.minutes === minutes && samePicks(picks, rec.picks) && samePins(active, rec.pins)) return { plan: rec.plan, need: null };
+  const { plan, need, conflict } = useMemo<{ plan: Plan; need: number | null; conflict: boolean }>(() => {
+    if (rec && rec.minutes === minutes && samePicks(picks, rec.picks) && samePins(active, rec.pins)) return { plan: rec.plan, need: null, conflict: false };
     const chosen = runsFromPicks(runs, picks);
     if (!pinned) {
       const p = arrange(chosen, items);
-      return revising && p.minutes > minutes ? { plan: p, need: Math.ceil(p.minutes) } : { plan: p, need: null }; // a revision never saves over its budget
+      return revising && p.minutes > minutes ? { plan: p, need: Math.ceil(p.minutes), conflict: false } : { plan: p, need: null, conflict: false }; // a revision never saves over its budget
     }
     const r = arrangeWithMustDos(runs, chosen, items, minutes, active);
-    if (r.ok) return { plan: r.plan, need: null };
-    return { plan: arrange([], items), need: "requiredMinutes" in r ? r.requiredMinutes : 0 };
+    if (r.ok) return { plan: r.plan, need: null, conflict: false };
+    // pinConflict: first/last pins cannot share one visit per character; no plan, saving stays blocked until a pin changes
+    return { plan: arrange([], items), need: "requiredMinutes" in r ? r.requiredMinutes : 0, conflict: "pinConflict" in r };
   }, [rec, picks, active, pinned, runs, items, minutes, revising]);
   const order = useMemo(() => new Map(planOrder(plan).map((id, i) => [id, i + 1] as const)), [plan]);
   const hasPicks = Object.keys(picks).length > 0 && need === null;
@@ -115,7 +106,8 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
   const recommendNow = () => {
     const r = recommendWithMustDos(runs, items, minutes, active, monthly);
     if (!r.ok) {
-      if ("requiredMinutes" in r) setError(`최소 ${r.requiredMinutes}분`);
+      if ("pinConflict" in r) setError("고정 순서가 맞지 않습니다");
+      else if ("requiredMinutes" in r) setError(`최소 ${r.requiredMinutes}분`);
       else { setPins(activePins(active, new Set(runs.map((x) => x.todoId).filter((id) => !r.unavailableTodoIds.includes(id))))); setError("고를 수 없는 항목이 있습니다"); }
       return;
     }
@@ -176,7 +168,7 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
     };
     return undefined;
   }
-  return { runs, monthly, todoById, names, items, stored, minutes, setN, rec, plan, need, hasPicks, confirming, error, hasDraft, recommendNow, confirm, pickMode, characters, only, setOnly, pins: active, revising, startRevise, cancelRevise };
+  return { runs, monthly, todoById, names, items, stored, minutes, setN, rec, plan, need, conflict, hasPicks, confirming, error, hasDraft, recommendNow, confirm, pickMode, characters, only, setOnly, pins: active, revising, startRevise, cancelRevise };
 }
 export type DayPlanner = ReturnType<typeof useDayPlanner>;
 
@@ -195,16 +187,18 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, c
   const [historyOpen, setHistoryOpen] = useState(false);
   const [historyError, setHistoryError] = useState(false);
   const storedId = stored?.plan.id;
+  const loadingHistory = useRef(false);
   useEffect(() => { setHistory(null); setHistoryOpen(false); }, [storedId]); // a new version: reload on the next look
   const toggleHistory = async () => {
     if (historyOpen) { setHistoryOpen(false); return; }
     setHistoryOpen(true);
-    if (history || !data) return;
+    if (history || !data || loadingHistory.current) return; // a second tap while loading must not send a second request
+    loadingHistory.current = true;
     setHistoryError(false);
     try {
       const r = await loadDayPlanHistoryAction(data.today);
       if (r.ok) setHistory(r.history); else setHistoryError(true);
-    } catch { setHistoryError(true); }
+    } catch { setHistoryError(true); } finally { loadingHistory.current = false; }
   };
   const summary = showStored ? chipText(stored, todoById) : pl.hasPicks ? `오늘 ${minutes}분` : "";
   const revenue = formatMesoOk(total);
@@ -247,7 +241,7 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, c
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5v4h4M4.4 8.7a6 6 0 1 1-.1 3.1" /></svg>
           </button>
           <button type="button" className="pd-ab" aria-label="계획 기록" title="계획 기록" aria-expanded={historyOpen} onClick={toggleHistory}>
-            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="5.5" width="10" height="10" rx="2" /><path d="M6.5 3.5h8a2 2 0 012 2v8" /></svg>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 10a6.5 6.5 0 102-4.6M3.5 3.5v3h3M10 6.5V10l2.5 1.5" /></svg>
           </button>
         </div>
         {historyOpen && (
@@ -289,17 +283,13 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, c
             {QUICK_MINUTES.map((m) => <button type="button" key={m} className="pd-chip" aria-pressed={minutes === m} onClick={() => pl.setN(m)}>{m}</button>)}
           </span>
           <button type="button" className="pd-ab" aria-label="추천" title={data?.itemsProblem ?? "추천"} disabled={!!data?.itemsProblem || !data?.items || pl.runs.length === 0} onClick={pl.recommendNow}>
-            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 3l2 4.5 4.8.5-3.6 3.2 1 4.8L10 13.6 5.8 16l1-4.8L3.2 8l4.8-.5z" /></svg>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 6h3.5c4 0 3 8 7 8H17M3 14h3.5c1 0 1.800-.8 2.400-2M11 7.300c.7-.8 1.500-1.300 2.500-1.300H17M15 4l2 2-2 2M15 12l2 2-2 2" /></svg>
           </button>
         </div>
         {data?.itemsProblem && <p className="pd-err" role="status">{data.itemsProblem}</p>}
-        {Object.keys(pl.pins).length > 0 && (
-          <span className="pd-charrow" aria-label="고정">
-            {Object.entries(pl.pins).map(([id, place]) => <span key={id} className="pd-pin" data-pin={place} title={todoById.get(id)?.title}><PinIcon place={place} /></span>)}
-          </span>
-        )}
         {pl.hasPicks && segments.length > 0 && cards}
         {!pl.hasPicks && rec && warn?.kind === "shortest-run" && <p className="pd-dim" role="status">{`가장 짧은 항목 ${warn.title} ${warn.minutes}분`}</p>}
+        {pl.conflict && <p className="pd-err" role="status">고정 순서가 맞지 않습니다</p>}
         {!!pl.need && <p className="pd-err" role="status">{`최소 ${pl.need}분`}</p>}
         {rec && !pl.hasPicks && !warn && <p className="pd-dim" role="status">{`${minutes}분 안에 넣을 항목이 없습니다`}</p>}
         <div className="pd-dayact">

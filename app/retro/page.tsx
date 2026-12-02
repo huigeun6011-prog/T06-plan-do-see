@@ -61,18 +61,19 @@ export default async function RetroPage({ searchParams }: { searchParams: Promis
             {prev ? <Link prefetch={false} className="pd-ib" href={retroHref(prev, show)} aria-label="이전 주" title="이전 주"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5" /></svg></Link> : <span />}
             <h1 className="pd-rtitle">{retro.plan.title}</h1>
             {next ? <Link prefetch={false} className="pd-ib" href={retroHref(next, show)} aria-label="다음 주" title="다음 주"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5" /></svg></Link> : <span />}
+            <Link prefetch={false} className="pd-ib" href="/" aria-label="닫기" title="닫기"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg></Link>
           </header>
 
           <ul className="pd-rnums">
             {NUMBERS.map((n) => (
               <li key={n.show}>
-                <Link prefetch={false} href={retroHref(selected, n.show)} aria-current={show === n.show ? "true" : undefined} className="pd-rnum">
+                <Link prefetch={false} href={retroHref(selected, show === n.show ? undefined : n.show)} aria-current={show === n.show ? "true" : undefined} className="pd-rnum">
                   <b>{n.pick(retro)}</b><span>{n.label}</span>
                 </Link>
               </li>
             ))}
             <li>
-              <Link prefetch={false} href={retroHref(selected, "time")} aria-current={show === "time" ? "true" : undefined} className="pd-rnum"
+              <Link prefetch={false} href={retroHref(selected, show === "time" ? undefined : "time")} aria-current={show === "time" ? "true" : undefined} className="pd-rnum"
                 aria-label={`예상 ${retro.expected_minutes}분, 실제 ${retro.actual_minutes}분, 차이 ${retro.diff_minutes}분`}>
                 <b>{diffText(retro.expected_minutes, retro.actual_minutes)}</b><span>예상 → 실제 (분)</span>
               </Link>
@@ -85,27 +86,22 @@ export default async function RetroPage({ searchParams }: { searchParams: Promis
             </p>
           )}
 
-          {show && (
-            <div className="pd-rev" aria-label="근거">
-              <div className="pd-revhead"><b>{NUMBERS.find((n) => n.show === show)?.label ?? "예상 → 실제"}</b><Link prefetch={false} className="pd-ib" href={retroHref(selected)} aria-label="닫기" title="닫기"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg></Link></div>
-              {evidence.length === 0 ? <p className="pd-dim">없음</p> : (
-                <ul className="pd-rrows">
-                  {evidence.map((t) => (
-                    <li key={t.id} className="pd-rrow">
-                      {tile(t.title, t.character_name)}
-                      <span className="pd-rrstat">
-                        {diffText(t.expected_minutes ?? 0, t.actual_minutes)}분
-                        {t.reasons.length > 0 && <span className="pd-dim"> {t.reasons.join(" · ")}</span>}
-                      </span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
-
-          <h2 className="pd-sr">보스 기록</h2>
-          {retro.rows.length === 0 ? <p className="pd-dim">보스가 없습니다</p> : (
+          <h2 className="pd-sr">{show ? "근거" : "보스 기록"}</h2>
+          {show ? (
+            evidence.length === 0 ? <p className="pd-dim">없음</p> : (
+              <ul className="pd-rrows" aria-label={`${NUMBERS.find((n) => n.show === show)?.label ?? "예상 → 실제"} 근거`}>
+                {evidence.map((t) => (
+                  <li key={t.id} className="pd-rrow">
+                    {tile(t.title, t.character_name)}
+                    <span className="pd-rrstat">
+                      {diffText(t.expected_minutes ?? 0, t.actual_minutes)}분
+                      {t.reasons.length > 0 && <span className="pd-dim"> {t.reasons.join(" · ")}</span>}
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )
+          ) : retro.rows.length === 0 ? <p className="pd-dim">보스가 없습니다</p> : (
             <ul className="pd-rrows">
               {retro.rows.map((r) => {
                 const s = rowStatus(r);
@@ -128,7 +124,10 @@ export default async function RetroPage({ searchParams }: { searchParams: Promis
   } catch {
     return (
       <Shell wide mode="retro">
-        <Section no="01" title="오류"><p role="alert">불러오지 못했습니다. 새로고침하세요.</p></Section>
+        <Section no="01" title="오류">
+          <p role="alert">불러오지 못했습니다. 새로고침하세요.</p>
+          <p><Link prefetch={false} className="pd-ib" href="/" aria-label="닫기" title="닫기"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg></Link></p>
+        </Section>
       </Shell>
     );
   }

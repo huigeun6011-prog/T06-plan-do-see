@@ -334,8 +334,9 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-charrow { display: inline-flex; flex-wrap: wrap; gap: 6px; }
 .pd .pd-charbtn { width: 36px; height: 36px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--tile); display: grid; place-items: center; padding: 0; }
 .pd .pd-charbtn[aria-pressed="true"] { background: var(--line); border-color: var(--dim); }
-.pd-pin { width: 28px; height: 28px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--tile); display: grid; place-items: center; padding: 0; }
-.pd-pin[data-pin] { background: var(--fg); color: var(--bg); border-color: var(--fg); }
+.pd-pin { width: 28px; height: 28px; border-radius: var(--r-sm); border: 0; background: none; color: var(--dim); display: grid; place-items: center; padding: 0; }
+.pd-pin[data-pin] { color: var(--fg); }
+.pd-pin[data-pin] svg { fill: color-mix(in srgb, currentColor 25%, transparent); }
 .pd-pin svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 /* snapshot/replan icon buttons reuse .pd-ab; the snapshot list is a compact horizontal strip */
 .pd-snaps { display: flex; gap: 10px; overflow-x: auto; }
@@ -347,15 +348,17 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-hl { min-width: 0; display: flex; gap: 12px; align-items: flex-start; overflow-x: auto; padding: 3px 2px 8px; }
 .pd-hl:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .pd-hseg { flex: none; display: grid; gap: 8px; padding: 10px 12px; border-radius: var(--r-card); background: var(--card); border: 2px solid var(--cc, var(--line)); }
+.pd-hseg { width: max-content; }
 .pd-hseghead { display: flex; align-items: center; gap: 8px; }
 .pd-hseghead:empty { display: none; }
 .pd-segname { font-weight: 800; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9em; }
 .pd-hdrinks { display: inline-flex; gap: 2px; }
 .pd-hdrinks img { display: block; }
-.pd-hruns { display: flex; align-items: flex-start; gap: 10px; }
-.pd-hrun { display: grid; justify-items: start; align-content: start; gap: 6px; }
-.pd-hrun:has(.pd-timer) > .pd-wtile { margin-inline-start: 17px; }
+.pd-hruns { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 10px; }
+.pd-hrun { flex: none; display: grid; justify-items: center; align-content: start; gap: 6px; }
 .pd-hrun .pd-wtile, .pd-hrun .pd-cellwrap { width: max-content; justify-items: start; }
+.pd-hrun .pd-timer, .pd-hrun .pd-timer * { white-space: nowrap; }
+.pd-hrun .pd-timer { flex: none; max-width: none; }
 .pd-hrun .pd-memo { display: contents; }
 .pd .pd-hrun .pd-memobtn { position: absolute; top: 11px; left: 56px; }
 .pd .pd-hrun .pd-memo[data-left="1"] .pd-memobtn { left: -1px; }
@@ -397,8 +400,10 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd { --planno-bg: #17181a; --planno-fg: #fff; }
 .pd .pd-pickno { background: var(--planno-bg); color: var(--planno-fg); box-shadow: 0 0 0 1.5px #fff, 0 1px 3px rgba(0, 0, 0, .35); }
 .pd-wtile:has(.pd-pin) { position: relative; }
-.pd-wtile > .pd-pin { position: absolute; top: 32px; right: 0; width: 24px; height: 24px; }
-.pd-wtile > .pd-pin svg { width: 14px; height: 14px; }
+.pd-wtile > .pd-pin { position: absolute; top: 9px; right: -3px; width: 22px; height: 22px; border-radius: 50%; background: var(--card); box-shadow: 0 0 0 2px var(--card); }
+.pd-wtile > .pd-pin svg { width: 16px; height: 16px; }
+.pd-wtile:has(.pd-pin) .pd-memo { top: 34px; }
+.pd-wtile:has(.pd-pin) .pd-memotip { top: 47px; }
 .pd .pd-charbtn[disabled] { opacity: .45; }
 .pd-charbtn .pd-icon { width: 28px; height: 28px; }
 .pd-snaplabel { font-weight: 800; font-size: .8rem; }
