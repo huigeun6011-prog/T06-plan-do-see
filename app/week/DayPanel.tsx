@@ -313,8 +313,8 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, c
               <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" /><path d="M10 6.5v4.2M10 13.3v.1" /></svg>
             </span>
           )}
-          <button type="button" className="pd-confirm pd-primary" disabled={pl.confirming || pl.hasDraft || !pl.hasPicks} aria-busy={pl.confirming || undefined} onClick={pl.confirm}>
-            {pl.confirming ? <Spinner /> : pl.revising ? <svg className="pd-i" viewBox="0 0 20 20" aria-label="저장"><path d="M4.5 10.5l3.5 3.5 7.5-8" /></svg> : "확정"}
+          <button type="button" className="pd-confirm pd-primary" aria-label={pl.revising ? "저장" : undefined} title={pl.revising ? "저장" : undefined} disabled={pl.confirming || pl.hasDraft || !pl.hasPicks} aria-busy={pl.confirming || undefined} onClick={pl.confirm}>
+            {pl.confirming ? <Spinner /> : pl.revising ? <svg className="pd-i" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.5 10.5l3.5 3.5 7.5-8" /></svg> : "확정"}
           </button>
         </div>
         {pl.error && <p className="pd-err" role="alert">{pl.error}</p>}
