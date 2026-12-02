@@ -4,7 +4,7 @@
   height: 44px;
 }
 .pd-retro, .pd-rcard { min-width: 0; }
-.pd-rhead { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; align-items: center; gap: 8px; text-align: center; }
+.pd-rhead { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px 44px; align-items: center; gap: 8px; text-align: center; }
 .pd-rtitle { margin: 0; font-size: 1.25rem; overflow-wrap: anywhere; }
 .pd-rnums, .pd-rrows, .pd-rcrows { list-style: none; margin: 0; padding: 0; min-width: 0; }
 .pd-rnums { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)) minmax(0, 2fr); gap: 8px; }

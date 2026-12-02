@@ -317,7 +317,6 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd .pd-seg3.pd-neutral button[aria-pressed="true"] { background: var(--line); border-color: var(--dim); color: var(--fg); }
 
 /* ===== day mode: pick ring, number badge (top-left; the top-right belongs to the check/memo/marks) ===== */
-.pd-cell[data-picked="1"] .pd-ico { outline: 3px solid var(--cc, var(--fg)); outline-offset: 3px; }
 .pd-pickno { position: absolute; top: 12px; left: 0; min-width: 17px; height: 17px; padding: 0 3px; box-sizing: border-box; border-radius: 9px; display: grid; place-items: center; background: var(--cc, var(--fg)); color: #17181a; font-size: .68rem; font-weight: 800; line-height: 1; box-shadow: 0 0 0 2px var(--card); pointer-events: none; }
 
 /* ===== day screen ===== */
@@ -330,25 +329,44 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd .pd-chip { min-height: 36px; padding: 0 12px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--tile); }
 .pd .pd-chip[aria-pressed="true"] { background: var(--line); border-color: var(--dim); }
 .pd-daytotal { font-weight: 800; white-space: nowrap; }
+/* narrowing: character icon row and must-do pins */
+.pd-charrow { display: inline-flex; flex-wrap: wrap; gap: 6px; }
+.pd .pd-charbtn { width: 36px; height: 36px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--tile); display: grid; place-items: center; padding: 0; }
+.pd .pd-charbtn[aria-pressed="true"] { background: var(--line); border-color: var(--dim); }
+.pd-pin { width: 28px; height: 28px; border-radius: var(--r-sm); border: 0; background: none; color: var(--dim); display: grid; place-items: center; padding: 0; }
+.pd-pin[data-pin] { background: var(--fg); color: var(--bg); }
+.pd-pin svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+/* snapshot/replan icon buttons reuse .pd-ab; the snapshot list is a compact horizontal strip */
+.pd-snaps { display: grid; gap: 8px; min-width: 0; }
+.pd-vers { display: flex; gap: 6px; }
+.pd .pd-ver { min-width: 32px; min-height: 32px; padding: 0 8px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--tile); font-size: .8rem; }
+.pd .pd-ver[aria-selected="true"] { background: var(--line); border-color: var(--dim); font-weight: 800; }
+.pd-snap { min-width: 0; display: grid; gap: 6px; padding: 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--tile); }
 .pd-dayact { display: flex; align-items: center; justify-content: flex-end; gap: 10px; }
 .pd-hint { display: inline-flex; color: var(--dim); }
 .pd .pd-confirm { min-height: 44px; min-width: 88px; padding: 0 20px; border-radius: var(--r-sm); border: 1px solid var(--fg); display: inline-flex; align-items: center; justify-content: center; font-weight: 800; }
 .pd-hl { min-width: 0; display: flex; gap: 12px; align-items: flex-start; overflow-x: auto; padding: 3px 2px 8px; }
 .pd-hl:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .pd-hseg { flex: none; display: grid; gap: 8px; padding: 10px 12px; border-radius: var(--r-card); background: var(--card); border: 2px solid var(--cc, var(--line)); }
+.pd-hseg { width: max-content; }
 .pd-hseghead { display: flex; align-items: center; gap: 8px; }
 .pd-hseghead:empty { display: none; }
 .pd-segname { font-weight: 800; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9em; }
-.pd-hdrinks { display: inline-flex; gap: 2px; }
-.pd-hdrinks img { display: block; }
-.pd-hruns { display: flex; align-items: flex-start; gap: 10px; }
-.pd-hrun { display: grid; justify-items: start; align-content: start; gap: 6px; }
-.pd-hrun:has(.pd-timer) > .pd-wtile { margin-inline-start: 17px; }
-.pd-hrun .pd-wtile, .pd-hrun .pd-cellwrap { width: max-content; justify-items: start; }
+.pd-hruns { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 10px; }
+.pd-hrun { flex: none; display: grid; justify-items: start; align-content: start; gap: 6px; }
+.pd-hrun .pd-wtile, .pd-hrun .pd-cellwrap { width: 72px; justify-items: center; }
+/* the timer is exactly the boss width (72px) and centered under it; the value shrinks, never the box */
+.pd-hrun .pd-timer, .pd-hrun .pd-timer * { white-space: nowrap; }
+.pd-hrun .pd-timer { box-sizing: border-box; width: 72px; max-width: 72px; min-width: 0; overflow: hidden; justify-self: center; padding: 0; gap: 0; }
+.pd-hrun .pd-timer .pd-timerbtn { flex: 1 1 0; min-width: 0; padding: 0; }
+.pd-hrun .pd-timervalue { min-width: 0; font-size: .74rem; letter-spacing: -.02em; }
+.pd .pd-hrun .pd-timer button:not(.pd-timerbtn) { flex: none; width: 22px; }
 .pd-hrun .pd-memo { display: contents; }
 .pd .pd-hrun .pd-memobtn { position: absolute; top: 11px; left: 56px; }
 .pd .pd-hrun .pd-memo[data-left="1"] .pd-memobtn { left: -1px; }
-.pd-hrun .pd-memotip { position: static; box-sizing: border-box; width: 150px; margin-top: 4px; }
+/* out of flow: opening a memo must not reflow the plan (pin, confirm); anchored to the tile, text scrolls when long */
+.pd-hrun .pd-memotip { position: absolute; z-index: 17; top: 20px; left: 0; right: auto; box-sizing: border-box; width: 150px; max-height: 96px; overflow-y: auto; margin: 0; }
+.pd-hrun:last-child .pd-memotip { left: auto; right: 0; }
 
 .pd-timer { --timer-tone: var(--dim); display: inline-flex; align-items: center; gap: 2px; min-height: 32px; padding: 0 3px 0 0; border-radius: var(--r-sm); color: var(--timer-tone); background: color-mix(in srgb, var(--timer-tone) 13%, var(--card)); }
 .pd-timer[data-tone="running"] { --timer-tone: #186c42; }
@@ -385,3 +403,19 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 /* the plan number: one neutral dark circle with a white digit and a white ring (readable on any art; the party badge is the blue one at the bottom-right) */
 .pd { --planno-bg: #17181a; --planno-fg: #fff; }
 .pd .pd-pickno { background: var(--planno-bg); color: var(--planno-fg); box-shadow: 0 0 0 1.5px #fff, 0 1px 3px rgba(0, 0, 0, .35); }
+.pd-wtile:has(.pd-pinbox) { position: relative; }
+.pd-wtile > .pd-pinbox { position: absolute; top: 9px; right: -3px; }
+.pd-pinbox .pd-pin { width: 22px; height: 22px; border-radius: 50%; background: var(--card); box-shadow: 0 0 0 2px var(--card); }
+.pd-pinbox .pd-pin[data-pin] { background: var(--fg); color: var(--bg); }
+.pd-pinbox .pd-pin svg { width: 16px; height: 16px; }
+/* the menu stacks inside the 72px tile, so a scroller or the screen edge never clips it */
+.pd-pinmenu { position: absolute; z-index: 21; top: 25px; right: -3px; display: grid; gap: 2px; width: 72px; box-sizing: border-box; padding: 3px; border-radius: var(--r-sm); background: var(--card); border: 1px solid var(--line); box-shadow: 0 2px 8px rgba(20,24,32,.25); }
+.pd .pd-pinmenu button { display: flex; align-items: center; justify-content: center; gap: 3px; min-height: 30px; padding: 0 2px; border: 0; border-radius: 6px; background: none; color: var(--fg); font-size: .72rem; white-space: nowrap; }
+.pd .pd-pinmenu button[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.pd-pinmenu svg { width: 14px; height: 14px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.pd-wtile:has(.pd-pinbox) .pd-memo { top: 34px; }
+.pd-wtile:has(.pd-pinbox) .pd-memotip { top: 47px; }
+.pd .pd-hrun .pd-wtile:has(.pd-pinbox) .pd-memobtn { top: 34px; }
+.pd .pd-charbtn[disabled] { opacity: .45; }
+.pd-charbtn .pd-icon { width: 28px; height: 28px; }
+.pd-snaplabel { font-weight: 800; font-size: .8rem; }
