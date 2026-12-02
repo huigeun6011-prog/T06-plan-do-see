@@ -40,7 +40,7 @@ Screens are wired to the real data one at a time: the UI profile builds the scre
 
 ## Later
 
-- [ ] Open question (human, 2026-12-01): track a weekly 30-minute hunting block (`사냥`) as its own thing? Decide with the human before building
+- [x] (closed 2026-12-02) weekly 30-minute hunting tracking: the human just turns the timer off for it
 - [ ] Automatic clear-time measurement from a browser screen share (about one week; samples first, then a spike, then a full build; OCR choice gets an ADR)
 - [ ] Optional: apply a registration edit to this week's todos too (today an edit affects only todos generated afterwards)
 
