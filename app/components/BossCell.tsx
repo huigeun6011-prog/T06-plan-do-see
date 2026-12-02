@@ -1,10 +1,16 @@
 import { useEffect, useRef, useState } from "react";
 import { cellLetters, difficultyKey } from "../../lib/ui/boss-cell";
+import { dopingLevel } from "../../lib/doping";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { wedgePoints, wedgeStates } from "../../lib/ui/pizza";
 
 export type CellReward = { meso: number; bronze: number; silver: number; gold: number };
 export type CellMark = "new" | "edit" | "del";
+
+const DOPING_ICON_PATH = "/maple/doping-icons";
+const CHAMPION_ICON = "champion_blessing_챔피언의_가호.png";
+const MVP_ICON = "mvp_superpower_MVP_슈퍼파워.png";
+const dopingSrc = (file: string) => `${DOPING_ICON_PATH}/${encodeURIComponent(file)}`;
 
 const CUBES = [["gold", "cube_gold_2711033.png"], ["silver", "cube_silver_2711032.png"], ["bronze", "cube_bronze_add_2730034.png"]] as const;
 
@@ -40,12 +46,13 @@ function MemoMark({ memo, left }: { memo: string; left: boolean }) {
 }
 
 // Boss or mission cell: no box. Framed image (letter placeholder without one), reward text under it, check badge when done.
-export function BossCell({ title, label, kind, monthly, done, count, times, minutes, reward, imageUrl, cut, busy, locked, earlier, mark, expanded, pressed, pizza, memo, party, onClick }: {
+export function BossCell({ title, label, kind, monthly, done, count, times, minutes, reward, imageUrl, cut, busy, locked, earlier, mark, expanded, pressed, pizza, memo, party, doping, onClick }: {
   title: string; label: string; kind: "boss" | "mission" | "other"; monthly: boolean; done: boolean; count?: string; times?: number; minutes?: number | null;
   reward: CellReward | null; imageUrl: string | null; cut?: boolean; busy?: boolean; locked?: boolean; earlier?: boolean; mark?: CellMark;
-  expanded?: boolean; pressed?: boolean; pizza?: { target: number; floor: number; units: number }; memo?: string; party?: number; onClick: () => void;
+  expanded?: boolean; pressed?: boolean; pizza?: { target: number; floor: number; units: number }; memo?: string; party?: number; doping?: string | null; onClick: () => void;
 }) {
   const letter = cellLetters(title);
+  const level = kind === "boss" ? dopingLevel(doping) : "쌀먹";
   const crystal = monthly ? "crystal_4001929_monthly.png" : "crystal_4001928_weekly.png";
   const cell = (
     <button
@@ -58,6 +65,12 @@ export function BossCell({ title, label, kind, monthly, done, count, times, minu
       <span className="pd-ico" data-n={letter.length > 1 ? 2 : 1} data-d={kind === "boss" ? difficultyKey(title) ?? undefined : undefined} data-p={kind === "mission" ? (monthly ? "m" : "w") : undefined}>
         {pizza ? <Pizza letter={letter} {...pizza} /> : imageUrl ? <img src={imageUrl} alt="" width={50} height={50} /> : <span aria-hidden="true">{letter}</span>}
       </span>
+      {level !== "쌀먹" && (
+        <span className="pd-dope" aria-hidden="true">
+          <img src={dopingSrc(CHAMPION_ICON)} alt="" width={16} height={16} />
+          {level === "풀도핑" && <img className="pd-dope2" src={dopingSrc(MVP_ICON)} alt="" width={16} height={16} />}
+        </span>
+      )}
       {party !== undefined && party >= 2 && <span className="pd-party" aria-hidden="true">{party}</span>}
       {done && <span className="pd-chk" aria-hidden="true">✓</span>}
       {mark && <span className="pd-mark2" data-m={mark} aria-hidden="true">{mark === "new" ? "+" : mark === "del" ? "×" : "•"}</span>}

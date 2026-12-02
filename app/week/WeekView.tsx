@@ -2,6 +2,7 @@
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { isPlainClick } from "../../lib/ui/mode";
+import { dopingTag } from "../../lib/doping";
 import { setTodo, type Baseline, type Draft } from "../../lib/ui/draft";
 import { cycleCount, unitsToSend } from "../../lib/ui/pizza";
 import { formatMinutes, hasAnyTodos, orderBySaved } from "../../lib/ui/week-ui";
@@ -26,7 +27,7 @@ function WeekTile({ todo, monthly, owner, ctx }: { todo: WeekTodo; monthly: bool
   const state = counter ? `${count}/${target}` : done ? "완료" : "";
   const unit = counter && todo.expected_minutes ? Math.round(todo.expected_minutes / target) : todo.expected_minutes; // the cell shows the time of ONE unit
   const party = todo.party_size && todo.party_size > 1 ? todo.party_size : 0;
-  const label = [owner, todo.title, unit ? `${unit}분` : "", party ? `${party}인` : "", state, locked ? "이전 날 기록" : ""].filter(Boolean).join(", ");
+  const label = [owner, todo.title, unit ? `${unit}분` : "", party ? `${party}인` : "", dopingTag(todo.kind === "boss" ? todo.doping : null), state, locked ? "이전 날 기록" : ""].filter(Boolean).join(", ");
   const click = () =>
     ctx.setDraft((d) => setTodo(d, ctx.base, todo.id, counter ? { units: unitsToSend(floor, cycleCount(floor, count, target)) } : { done: !done }));
   const err = ctx.failed[todo.id];
@@ -37,7 +38,7 @@ function WeekTile({ todo, monthly, owner, ctx }: { todo: WeekTodo; monthly: bool
         title={todo.title} label={err ? `${label}. ${err}` : label} kind={todo.kind === "boss" ? "boss" : todo.kind === "mission" ? "mission" : "other"} monthly={monthly}
         minutes={unit} done={done} count={counter ? `${count}/${target}` : undefined}
         reward={todo.kind === "boss" ? { meso: todo.meso, ...todo.cubes } : null} imageUrl={todo.bossImageUrl} cut={!!todo.entry_id && ctx.cut.has(todo.entry_id)}
-        pizza={counter ? { target, floor, units: todo.today_units } : undefined} memo={todo.memo} party={party} locked={locked} earlier={counter && done && todo.today_units === 0}
+        pizza={counter ? { target, floor, units: todo.today_units } : undefined} memo={todo.memo} party={party} doping={todo.doping} locked={locked} earlier={counter && done && todo.today_units === 0}
         pressed={counter ? undefined : done} mark={err ? "del" : undefined} onClick={click}
       />
     </div>

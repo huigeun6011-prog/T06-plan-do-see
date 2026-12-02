@@ -300,3 +300,11 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 /* a cell with a change mark (top-right) keeps its memo marker on the top-left; the tooltip opens inward */
 .pd-memo[data-left="1"] { right: auto; left: -1px; }
 .pd-memo[data-left="1"] .pd-memotip { right: auto; left: -1px; }
+
+/* doping level: icons inside the image box, bottom-left (2px inset), ignoring the pointer */
+.pd-dope { position: absolute; left: 10px; top: 58px; width: 0; height: 0; pointer-events: none; }
+.pd-dope img { position: absolute; top: 0; left: 0; width: 16px; height: 16px; filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); }
+.pd-dope img.pd-dope2 { left: 14px; }
+.pd-cell[data-done="true"] .pd-dope { opacity: .45; }
+/* neutral selected chip (the period colors belong to the cycle chips) */
+.pd .pd-seg3.pd-neutral button[aria-pressed="true"] { background: var(--line); border-color: var(--dim); color: var(--fg); }

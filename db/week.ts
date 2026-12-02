@@ -14,6 +14,7 @@ type WeekTodoFields = WeekProgress & {
   title: string;
   tags: string[];
   party_size: number | null;
+  doping: string | null; // the CURRENT registration's doping text (bosses only), so the home follows edits
   memo: string;
   actual_minutes: number;
 };
@@ -85,6 +86,7 @@ export async function loadWeek(sql: SqlClient, now: Date): Promise<WeekData> {
         t.title, t.tags, t.expected_minutes, t.target_count, t.done_n, t.is_done, t.due_at, t.actual_minutes,
         COALESCE(saved_entry.party_size, original_entry.party_size) AS party_size,
         COALESCE(saved_entry.reward_meso, original_entry.reward_meso) AS reward_meso,
+        current_entry.doping AS doping,
         t.note AS memo
       FROM todo_state t
       JOIN game_character c ON c.id = t.character_id AND c.use_yn = 'Y'
@@ -117,6 +119,7 @@ export async function loadWeek(sql: SqlClient, now: Date): Promise<WeekData> {
   const rows = (todoRows as WeekTodoRow[]).map((row) => {
     const { plan_id, character_id, character_name, character_color, due_at, reward_meso, ...fields } = row;
     const kind = classifyWeekTodo(fields);
+    if (kind !== "boss") fields.doping = null;
     const rewards = bossRewards(catalog, kind, fields.title, fields.party_size, Number(reward_meso));
     const todo: WeekTodo = {
       ...fields, kind, ...rewards, due_at: due_at.toISOString(),
