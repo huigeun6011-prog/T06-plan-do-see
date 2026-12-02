@@ -1,10 +1,10 @@
 import type { WeekData, WeekTodo } from "../../db/week";
 import type { ConfirmDayPlanInput, DayPlanPick, DayPlanSource } from "../../db/day-plan";
-import { simulate, type Plan, type Run, type Segment } from "../day-planner";
+import { simulate, transitionMinutesFor, type Plan, type Run, type Segment } from "../day-planner";
 import { dopingLevel } from "../doping";
 import type { DopingItem } from "../doping-items";
 import { DAY_PLAN } from "../limits";
-import { remainingUnits } from "../week-logic";
+import { classifyWeekTodo, remainingUnits } from "../week-logic";
 
 // ---- the runs the planner works on ---------------------------------------------------------------
 
@@ -116,10 +116,10 @@ export const segmentTotal = (seg: { minutes: number; transitionMinutes?: number 
 
 export type SegmentView = {
   cols: ColumnView[];
-  characterId: string; startMinute: number; minutes: number; meso: number;
+  characterId: string; startMinute: number; minutes: number; transitionMinutes: number; slackMinutes: number; meso: number;
   start: DopingItem[]; // drunk when the segment starts
   rail: { minute: number; pct: number; item: DopingItem }[]; // re-drinks later in the segment
-  blocks: { level: 2 | 3; label: string; underfilled: boolean; runs: RunGroup[] }[];
+  blocks: { level: 2 | 3; label: string; minutes: number; transitionMinutes: number; slackMinutes: number; underfilled: boolean; runs: RunGroup[] }[];
   free: RunGroup[];
 };
 
@@ -151,41 +151,48 @@ export function segmentView(seg: Segment, items: readonly DopingItem[]): Segment
   });
   return {
     cols,
-    characterId: seg.characterId, startMinute: seg.startMinute, minutes: seg.minutes, meso: seg.meso,
+    characterId: seg.characterId, startMinute: seg.startMinute, minutes: seg.minutes,
+    transitionMinutes: seg.transitionMinutes, slackMinutes: seg.slackMinutes, meso: seg.meso,
     start: [...new Map(first.map((s) => [s.item.name, s.item])).values()],
     rail: steps.filter((s) => s.minute > seg.startMinute).map((s) => ({ minute: s.minute, pct: seg.minutes ? ((s.minute - seg.startMinute) / seg.minutes) * 100 : 0, item: s.item })),
-    blocks: seg.blocks.map((b) => ({ level: b.level, label: `${Math.round(b.minutes)}/${b.capacityMinutes}`, underfilled: b.underfilled, runs: groupUnits(b.runs) })),
+    blocks: seg.blocks.map((b) => ({
+      level: b.level, label: `${Math.round(b.minutes)}/${b.capacityMinutes}`,
+      minutes: b.minutes, transitionMinutes: b.transitionMinutes, slackMinutes: b.slackMinutes,
+      underfilled: b.underfilled, runs: groupUnits(b.runs),
+    })),
     free: groupUnits(seg.freeRuns),
   };
 }
 
 // The stored plan back into segments (same renderer as a fresh recommendation): consecutive picks of one character make a segment.
 export function segmentsFromPicks(picks: readonly DayPlanPick[], mesoOf: (todoId: string) => number): Segment[] {
-  const { BLOCK_MINUTES, MIN_BLOCK_FILL } = DAY_PLAN;
+  const { BLOCK_MINUTES, MIN_BLOCK_FILL, SWITCH_MINUTES } = DAY_PLAN;
   const sorted = [...picks].sort((a, b) => a.position - b.position);
   const segments: Segment[] = [];
-  let at = 0;
   for (const p of sorted) {
     const character = p.character_id ?? "";
     let seg = segments[segments.length - 1];
     if (!seg || seg.characterId !== character) {
-      seg = { characterId: character, startMinute: at, minutes: 0, meso: 0, blocks: [], freeRuns: [] };
+      seg = { characterId: character, startMinute: 0, minutes: 0, transitionMinutes: 0, slackMinutes: 0, meso: 0, blocks: [], freeRuns: [] };
       segments.push(seg);
     }
     const unitMinutes = p.planned_units ? p.planned_minutes / p.planned_units : 0;
     const level = p.block_level ?? 1;
+    const kind = classifyWeekTodo(p) === "boss" ? "boss" : "mission";
     const units: UnitRun[] = Array.from({ length: p.planned_units }, () => ({
-      todoId: p.todo_id, characterId: character, title: p.title, unitMinutes, units: 1, mesoPerUnit: mesoOf(p.todo_id), level: level as 1 | 2 | 3,
+      todoId: p.todo_id, characterId: character, title: p.title, unitMinutes, units: 1, mesoPerUnit: mesoOf(p.todo_id), level, kind,
     }));
     seg.minutes += p.planned_minutes;
     seg.meso += units.reduce((s, u) => s + u.mesoPerUnit, 0);
-    at += p.planned_minutes;
     if (p.block_no === null) { seg.freeRuns.push(...units); continue; }
     const last = seg.blocks[seg.blocks.length - 1] as (Segment["blocks"][number] & { no?: number }) | undefined;
     if (last && last.no === p.block_no) { last.runs.push(...units); }
-    else seg.blocks.push({ level: (p.block_level ?? 2) as 2 | 3, runs: units, minutes: 0, capacityMinutes: BLOCK_MINUTES, blockCount: 1, fill: 0, underfilled: false, no: p.block_no } as Segment["blocks"][number]);
+    else seg.blocks.push({ level: (p.block_level ?? 2) as 2 | 3, runs: units, minutes: 0, transitionMinutes: 0, slackMinutes: 0, capacityMinutes: BLOCK_MINUTES, blockCount: 1, fill: 0, underfilled: false, no: p.block_no } as Segment["blocks"][number]);
   }
+  let startMinute = 0;
   for (const seg of segments) {
+    seg.startMinute = startMinute;
+    seg.transitionMinutes = transitionMinutesFor(seg.freeRuns);
     for (const b of seg.blocks) {
       b.minutes = b.runs.reduce((s, r) => s + r.unitMinutes, 0);
       const longest = Math.max(0, ...b.runs.map((r) => r.unitMinutes));
@@ -193,7 +200,12 @@ export function segmentsFromPicks(picks: readonly DayPlanPick[], mesoOf: (todoId
       b.blockCount = b.capacityMinutes / BLOCK_MINUTES;
       b.fill = b.minutes / b.capacityMinutes;
       b.underfilled = b.fill < MIN_BLOCK_FILL;
+      b.transitionMinutes = transitionMinutesFor(b.runs);
+      b.slackMinutes = b.transitionMinutes;
+      seg.transitionMinutes += b.transitionMinutes;
     }
+    seg.slackMinutes = seg.transitionMinutes;
+    startMinute += seg.minutes + seg.transitionMinutes + SWITCH_MINUTES;
   }
   return segments;
 }

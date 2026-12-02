@@ -102,19 +102,27 @@ describe("segment view and the stored plan", () => {
     const v = segmentView(plan.segments[0], items);
     expect(v.start.map((i) => i.name)).toEqual(expect.arrayContaining(["가호", "영약"]));
     expect(v.rail.every((r) => r.pct > 0 && r.pct < 100)).toBe(true);
-    expect(v.blocks[0]).toMatchObject({ level: 2, label: "30/30", underfilled: false });
+    expect(v).toMatchObject({ minutes: 30, transitionMinutes: 1, slackMinutes: 1 });
+    expect(v.blocks[0]).toMatchObject({ level: 2, label: "30/30", minutes: 30, transitionMinutes: 1, slackMinutes: 1, underfilled: false });
   });
   it("the stored picks rebuild the same segments and blocks", () => {
     const stored: DayPlanPick[] = confirmPayload(plan, 30, "recommended").picks.map((p, i) => ({
       id: String(i), plan_id: "p", todo_id: p.todoId, position: p.position, block_no: p.blockNo ?? null, block_level: p.blockLevel ?? null,
       planned_units: p.plannedUnits, units_before: 0, planned_minutes: 15 * p.plannedUnits, doping: "콜렉터", title: p.todoId, character_id: "c1", miss_reason: null,
-      created_at: "", entry_id: null, tags: [], done_n: 0, target_count: 1, units_today: 0,
+      created_at: "", entry_id: p.todoId, tags: ["boss"], done_n: 0, target_count: 1, units_today: 0,
     }));
+    stored.push({
+      ...stored[0], id: "2", todo_id: "mission", position: 3, block_no: null, block_level: null,
+      character_id: "c2", tags: ["mission"], planned_units: 2, planned_minutes: 10,
+    });
     const segs = segmentsFromPicks(stored, () => 4.5);
-    expect(segs).toHaveLength(1);
-    expect(segs[0]).toMatchObject({ startMinute: 0, minutes: 30 });
+    expect(segs).toHaveLength(2);
+    expect(segs[0]).toMatchObject({ startMinute: 0, minutes: 30, transitionMinutes: 1, slackMinutes: 1 });
     expect(segs[0].blocks).toHaveLength(1);
-    expect(segs[0].blocks[0]).toMatchObject({ level: 2, minutes: 30, capacityMinutes: 30, underfilled: false });
+    expect(segs[0].blocks[0]).toMatchObject({
+      level: 2, minutes: 30, transitionMinutes: 1, slackMinutes: 1, capacityMinutes: 30, underfilled: false,
+    });
+    expect(segs[1]).toMatchObject({ startMinute: 31, minutes: 10, transitionMinutes: 0, slackMinutes: 0 });
     expect(segmentView(segs[0], items).start.length).toBeGreaterThan(0);
   });
 });
