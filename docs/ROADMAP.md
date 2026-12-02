@@ -9,8 +9,8 @@ The weekly retro UI is ready on `feat/weekly-retro-ui`. Integration and producti
 ## Next (in this order, the human may reorder)
 
 **Task 6 completion order (agreed with the human 2026-12-02; real production data already meets C78-C80: 3 plans, 58 todos, 52 run records, 4 characters; actual minutes are still empty).** Do it one chunk at a time, each after the human's OK, then freeze the no-login version at its own URL before task 7 (login would break T06-C01 for the task 6 submission):
-1. Plan header on the home (`period`, success criterion, priority, expected minutes; the DB columns exist), editing of success criterion and priority in the edit mode, and `이전 버전 보기` for plan and registration history (C04-C08). The calendar is NOT the plan history: it shows completion records.
-2. Cube chips as filter (who gives which cube) plus a search box (C18, C19); sort choice `보스 순` / `내 순서` with the active rule shown and a tie-breaker (game order, then registration order) (C20).
+1. Show C08 in the daily planner: revise a confirmed minute budget and show the original plan from the same panel (ADR 0012).
+2. Use the daily planner for finding and ordering work: narrow remaining bosses by character and pin required picks (C18), recommend a combination within the time budget (C19), and display the execution order including first or last pins (C20). The character picker demonstrates narrowing and selection without text entry. Acceptance as search depends on the assessment.
 3. The local daily plan records actual minutes through the timer or the minutes field. The weekly retro supplies the automatic block reasons (C23-C26).
 4. Integrate the weekly retro (C28-C33, C83). It shows counts, time and their evidence. The chosen improvement is an adjustment to a boss's registered time that appears with the following week (ADR 0011).
 5. Final sweep (script string input, secrets, private window, refresh keeps data, double click), submission texts (C59, C60), final Reviewer run.
@@ -22,7 +22,7 @@ Screens are wired to the real data one at a time: the UI profile builds the scre
 - [x] Apply the 24-color CHECK to `production` (2026-12-02).
 - [x] W3 timer and minutes input in the daily execution panel on local `main` (C23-C25). R1 supplies automatic reasons (C26).
 - [ ] Integrate W4 weekly retro UI from `feat/weekly-retro-ui`: counts with evidence, week navigation and the time adjustment question. Per-character and per-tag grouped summaries remain available on the server.
-- [ ] Search, filter and sort of todos with the sort rule shown (C18-C20); plan view and edit with history (C04-C08)
+- [x] Daily planner boss lookup, execution order and revised plan history (C18, C20, C08, ADR 0012) implemented and verified on `feat/today-plan-replanning`. Release awaits approval.
 - [ ] Month calendar of completions (agreed, waiting for the go; one query per month, additive index on `run_record(run_date)`)
 - [ ] W5 event plans: create, missions, own retro
 - [ ] Doping catalog (on hold, human decision 2026-12-01: the free-text field stays for now; the Planner's design is kept in STATUS; the human gives rules and the item table), then net meso, "today" suggestion and the monthly coin forecast

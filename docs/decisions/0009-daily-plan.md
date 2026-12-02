@@ -3,6 +3,8 @@
 - **Status:** accepted (human decisions of 2026-12-02; design in `docs/plans/0003-daily-plan-and-doping.md`; nothing was built when this was written)
 - **Date:** 2026-12-02
 
+The one-confirm rule and the C08 evidence path were superseded by [0012 — Daily plan revisions](0012-daily-plan-revisions.md).
+
 ## Context
 
 Task 6 wants plan, do and see linked, and it wants to expose how plans keep missing. A weekly plan gives one plan-versus-actual point a week. The owner's real routine is decided daily: "I have N minutes today, what should I do?". The data already has a weekly plan with the todos of all registrations, run records per todo per Seoul day, a versioned plan row and a retro that works per plan. The weekly rings and progress must not be counted twice.
