@@ -58,6 +58,8 @@ CREATE TABLE IF NOT EXISTS plan (
 );
 ALTER TABLE plan DROP CONSTRAINT IF EXISTS plan_period_kind_check;
 ALTER TABLE plan ADD CONSTRAINT plan_period_kind_check CHECK (period_kind IN ('weekly','monthly','event','daily'));
+-- Stored on the original weekly plan row so header edits do not reopen a decision.
+ALTER TABLE plan ADD COLUMN IF NOT EXISTS retro_decision jsonb;
 ALTER TABLE plan ADD COLUMN IF NOT EXISTS budget_minutes int CHECK (budget_minutes BETWEEN 1 AND 1440);
 ALTER TABLE plan ADD COLUMN IF NOT EXISTS pick_source text CHECK (pick_source IN ('recommended','own'));
 ALTER TABLE plan DROP CONSTRAINT IF EXISTS plan_daily_fields;
@@ -154,20 +156,58 @@ CREATE TABLE IF NOT EXISTS run_record (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS run_one_per_day ON run_record (todo_id, run_date) WHERE use_yn = 'Y';
 
+ALTER TABLE run_record ADD COLUMN IF NOT EXISTS miss_reason text
+  CHECK (miss_reason IS NULL OR (miss_reason <> '' AND char_length(miss_reason) <= 200));
+ALTER TABLE run_record ADD COLUMN IF NOT EXISTS miss_reason_auto boolean NOT NULL DEFAULT false;
+
+CREATE OR REPLACE FUNCTION weekly_run_delay(actual int, units int, expected int, target int) RETURNS text
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT CASE WHEN delta >= 1 THEN '지연 +' || delta::text || '분' END
+  FROM (SELECT actual - round(expected::numeric * units / target)::bigint AS delta) d
+$$;
+
+CREATE OR REPLACE FUNCTION set_weekly_run_miss_reason() RETURNS trigger
+LANGUAGE plpgsql AS $$
+BEGIN
+  IF TG_OP = 'UPDATE' AND NEW.miss_reason IS DISTINCT FROM OLD.miss_reason THEN
+    NEW.miss_reason_auto := false;
+  END IF;
+  IF NEW.miss_reason IS NOT NULL AND NOT NEW.miss_reason_auto THEN
+    RETURN NEW;
+  END IF;
+  NEW.miss_reason := NULL;
+  IF NEW.done AND NEW.use_yn = 'Y' AND NEW.actual_minutes IS NOT NULL THEN
+    SELECT weekly_run_delay(NEW.actual_minutes, NEW.units, t.expected_minutes, t.target_count)
+    INTO NEW.miss_reason
+    FROM todo t JOIN plan p ON p.root_id = t.plan_id AND p.use_yn = 'Y' AND p.period_kind = 'weekly'
+    WHERE t.id = NEW.todo_id AND t.use_yn = 'Y'
+      AND NEW.run_date >= (p.starts_at AT TIME ZONE 'Asia/Seoul')::date
+      AND NEW.run_date < (p.ends_at AT TIME ZONE 'Asia/Seoul')::date;
+  END IF;
+  NEW.miss_reason_auto := NEW.miss_reason IS NOT NULL;
+  RETURN NEW;
+END;
+$$;
+
+CREATE OR REPLACE TRIGGER run_record_weekly_miss_reason
+  BEFORE INSERT OR UPDATE OF actual_minutes, units, done, use_yn, run_date, todo_id, miss_reason ON run_record
+  FOR EACH ROW EXECUTE FUNCTION set_weekly_run_miss_reason();
+
 -- Single definition of "done / actual / blocked" for every read.
 CREATE OR REPLACE VIEW todo_state AS
 SELECT t.id, t.plan_id, t.entry_id, t.source_plan_id, t.title, t.note, t.character_id,
        t.due_at, t.priority, t.tags, t.expected_minutes, t.target_count, t.miss_reason, t.use_yn, t.created_at,
        COALESCE(r.done_n, 0)      AS done_n,
        COALESCE(r.actual, 0)      AS actual_minutes,
-       (t.miss_reason IS NOT NULL) AS blocked,
+       (t.miss_reason IS NOT NULL OR COALESCE(r.blocked, false)) AS blocked,
        COALESCE(r.done_n, 0) >= t.target_count AS is_done,
        t.entry_version_id
 FROM todo t
 LEFT JOIN (
   SELECT todo_id,
          COALESCE(sum(units) FILTER (WHERE done), 0)::int AS done_n,
-         COALESCE(sum(actual_minutes) FILTER (WHERE done), 0)::int AS actual
+         COALESCE(sum(actual_minutes) FILTER (WHERE done), 0)::int AS actual,
+         bool_or(miss_reason IS NOT NULL) AS blocked
   FROM run_record WHERE use_yn = 'Y' GROUP BY todo_id
 ) r ON r.todo_id = t.id
 WHERE t.use_yn = 'Y';

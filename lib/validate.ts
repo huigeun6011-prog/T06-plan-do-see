@@ -77,6 +77,10 @@ function validateTags(value: unknown, unique = false): string[] {
   return tags;
 }
 
+export function validateClearMinutes(value: unknown): number {
+  return integer(value, "clear_minutes", 1, 10000);
+}
+
 export function validateEntry({
   title,
   period_kind,
@@ -94,7 +98,7 @@ export function validateEntry({
   return {
     title: text(title, "title", 1, 100),
     period_kind: validatePeriodKind(period_kind),
-    clear_minutes: clear_minutes === null ? null : integer(clear_minutes, "clear_minutes", 1, 10000),
+    clear_minutes: clear_minutes === null ? null : validateClearMinutes(clear_minutes),
     reward_meso: validateReward(reward_meso),
     party_size: integer(party_size, "party_size", 1, 99),
     doping: entryKind(cleanTags) === "mission" ? "" : text(doping, "doping", 1, 100),

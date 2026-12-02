@@ -7,6 +7,7 @@ import {
   createCharacter, getCharacter, hideCharacter, renameCharacter, setCharacterColor,
 } from "./characters";
 import type { SqlClient } from "./client";
+import { decideWeekRetro } from "./weekly-retro";
 import { setPickMissReason } from "./day-plan";
 import { createEntry, deleteEntry, editEntry, getActiveEntry, type Entry } from "./entries";
 import { reorderCharacters, reorderOwnerEntries } from "./register";
@@ -187,6 +188,8 @@ export async function applyChanges(
         if (!todo) throw new ValidationError("todo_id", "차단 사유를 기록할 할 일이 없습니다.");
         return { changed };
       }
+      case "retro.decide":
+        return { changed: await decideWeekRetro(sql, change.planId, change.changes, now) };
       default:
         throw new ValidationError("op", "반영할 변경의 종류를 확인하세요.");
     }

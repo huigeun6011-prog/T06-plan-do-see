@@ -72,9 +72,35 @@ function totals(row: TotalsRow): RetroTotals {
   };
 }
 
+async function refreshWeeklyReasons(sql: SqlClient, root: string, now: Date): Promise<void> {
+  // Materialize missed todos only once, and backfill late reasons for existing timed runs.
+  await sql`
+    WITH week AS (
+      SELECT root_id, ends_at, (starts_at AT TIME ZONE 'Asia/Seoul')::date AS first_day,
+        (ends_at AT TIME ZONE 'Asia/Seoul')::date AS next_day
+      FROM plan WHERE root_id = ${root} AND use_yn = 'Y' AND period_kind = 'weekly'
+    ), missed AS (
+      UPDATE todo t SET miss_reason = '미완료'
+      FROM week p
+      WHERE t.plan_id = p.root_id AND p.ends_at <= ${now} AND t.use_yn = 'Y' AND t.miss_reason IS NULL
+        AND COALESCE((
+          SELECT sum(r.units) FROM run_record r WHERE r.todo_id = t.id AND r.done AND r.use_yn = 'Y'
+            AND r.run_date >= p.first_day AND r.run_date < p.next_day
+        ), 0) < t.target_count
+    )
+    UPDATE run_record r SET actual_minutes = r.actual_minutes
+    FROM todo t JOIN week p ON p.root_id = t.plan_id
+    WHERE r.todo_id = t.id AND t.use_yn = 'Y' AND r.done AND r.use_yn = 'Y'
+      AND r.run_date >= p.first_day AND r.run_date < p.next_day AND r.actual_minutes IS NOT NULL
+      AND (r.miss_reason IS NULL OR r.miss_reason_auto)
+      AND r.miss_reason IS DISTINCT FROM weekly_run_delay(r.actual_minutes, r.units, t.expected_minutes, t.target_count)
+  `;
+}
+
 export async function getRetro(sql: SqlClient, planRootId: string, now: Date): Promise<Retro | null> {
   const root = validateId(planRootId, "plan_id");
   const instant = validateDate(now, "now");
+  await refreshWeeklyReasons(sql, root, instant);
   const [row] = await sql.query(
     `SELECT p.*, ${RETRO_TOTALS_SQL}, ${DONE_WITHOUT_MINUTES_SQL}
      FROM plan p
@@ -110,6 +136,7 @@ export async function getRetroByGroup(
   if (group !== "character" && group !== "tag") {
     throw new ValidationError("group", "Choose character or tag.");
   }
+  await refreshWeeklyReasons(sql, root, instant);
   const { columns, join, keys, order } = GROUP_SQL[group];
   const rows = await sql.query(
     `SELECT ${columns}, ${RETRO_TOTALS_SQL}, ${DONE_WITHOUT_MINUTES_SQL}
@@ -148,7 +175,9 @@ export async function listRetroHistory(
      LEFT JOIN todo_state t ON t.plan_id = p.root_id
      WHERE p.use_yn = 'Y' AND p.period_kind <> 'daily' AND ($1::text IS NULL OR p.period_kind = $1)
        AND (NOT $4::boolean OR (
-         p.ends_at <= as_of AND NOT EXISTS (
+         p.ends_at <= as_of
+         AND NOT EXISTS (SELECT 1 FROM plan original WHERE original.id = p.root_id AND original.retro_decision IS NOT NULL)
+         AND NOT EXISTS (
            SELECT 1 FROM todo improvement WHERE improvement.source_plan_id = p.root_id AND improvement.use_yn = 'Y'
          )
        ))

@@ -1,0 +1,222 @@
+import { describe, expect, it, vi } from "vitest";
+import { applyChanges } from "../db/changes";
+import { createCharacter } from "../db/characters";
+import { createEntry, editEntry, getEntryHistory } from "../db/entries";
+import { buildExport } from "../db/export";
+import { listPlansNeedingRetro } from "../db/improvement";
+import { editPlan, ensurePeriodPlan } from "../db/plans";
+import { completeTodo, listRuns } from "../db/runs";
+import { getTodo, listTodos } from "../db/todos";
+import { getPendingWeekRetro, getWeeklyRetro, getWeekRetroImprovement } from "../db/weekly-retro";
+import { todaySeoul } from "../lib/time";
+import type { Change } from "../lib/changes";
+import { useTestDatabase } from "./helpers/db";
+
+const now = new Date("2026-12-02T13:30:00.000Z");
+const reset = new Date("2026-12-02T15:00:00.000Z");
+const runDate = todaySeoul(now);
+const success = { results: [{ index: 0, ok: true }] };
+
+describe("weekly retro", () => {
+  const sql = useTestDatabase();
+
+  async function setup() {
+    const owner = await createCharacter(sql, "Hero");
+    const add = (title: string, target_count = 1) => createEntry(sql, {
+      title, period_kind: "weekly", clear_minutes: 10, reward_meso: 125,
+      party_size: 1, character_id: owner.id, tags: ["boss"], target_count,
+    }, now);
+    const caught = await add("Caught");
+    const missed = await add("Missed");
+    const noted = await add("Noted");
+    const week = await ensurePeriodPlan(sql, "weekly", now);
+    const todos = await listTodos(sql, { planRootId: week.root_id }, now);
+    const todo = (entryId: string) => todos.find((t) => t.entry_id === entryId)!;
+    return { owner, week, caught, missed, noted, caughtTodo: todo(caught.id), missedTodo: todo(missed.id), notedTodo: todo(noted.id), add };
+  }
+
+  it("reads during the week and prompts from the exact Seoul reset; only an ended read stores missed reasons", async () => {
+    const { week, caught, caughtTodo, missedTodo, notedTodo } = await setup();
+    await completeTodo(sql, caughtTodo.id, now, { actual_minutes: 12 });
+    await applyChanges(sql, [{ op: "todo.miss", todoId: notedTodo.id, reason: "직접 기록" }], now);
+
+    const justBefore = new Date(reset.getTime() - 1);
+    await expect(getPendingWeekRetro(sql, justBefore)).resolves.toBeNull();
+    const retro = await getWeeklyRetro(sql, week.root_id, justBefore);
+    expect(retro).toMatchObject({
+      plan_count: 3, done_count: 1, late_count: 0, blocked_count: 2,
+      expected_minutes: 30, actual_minutes: 12, diff_minutes: -18, decision: null,
+      rows: expect.arrayContaining([
+        expect.objectContaining({
+          todoId: caughtTodo.id, entryId: caught.root_id, characterName: "Hero", expectedMinutes: 10,
+          actualMinutes: 12, diffMinutes: 2, status: "late", suggestedMinutes: 12, runReasons: ["지연 +2분"],
+        }),
+        expect.objectContaining({ todoId: missedTodo.id, status: "undone", missReason: null, suggestedMinutes: null }),
+      ]),
+    });
+    const pending = await getPendingWeekRetro(sql, reset);
+    expect(pending).toMatchObject({ plan: { root_id: week.root_id }, late_count: 2, blocked_count: 3 });
+    const missedRow = () => sql`SELECT miss_reason, xmin::text FROM todo WHERE id = ${missedTodo.id}`;
+    const saved = await missedRow();
+    expect(saved).toEqual([expect.objectContaining({ miss_reason: "미완료" })]);
+    await getWeeklyRetro(sql, week.root_id, reset);
+    expect(await missedRow()).toEqual(saved);
+    expect((await getTodo(sql, notedTodo.id))?.miss_reason).toBe("직접 기록");
+    const blocked = await listTodos(sql, { planRootId: week.root_id, scope: pending!.drill.blocked }, reset);
+    expect(blocked.map(({ id }) => id).sort()).toEqual([caughtTodo.id, missedTodo.id, notedTodo.id].sort());
+  });
+
+  it("records time-derived delay, recomputes it when minutes change, and preserves manual reasons", async () => {
+    const { caughtTodo } = await setup();
+    const timer: Change = {
+      op: "run.times", todoId: caughtTodo.id, runDate,
+      startedAt: "2026-12-02T13:14:30.000Z", endedAt: now.toISOString(),
+    };
+    await expect(applyChanges(sql, [{ op: "todo.done", todoId: caughtTodo.id, runDate, done: true }], now)).resolves.toEqual(success);
+    await expect(applyChanges(sql, [timer], now)).resolves.toEqual(success);
+    const run = async () => (await listRuns(sql, caughtTodo.id))[0];
+    expect(await run()).toMatchObject({ actual_minutes: 16, miss_reason: "지연 +6분" });
+
+    const minutes = (value: number | null) => applyChanges(sql, [
+      { op: "todo.minutes", todoId: caughtTodo.id, runDate, minutes: value },
+    ], now);
+    await expect(minutes(11)).resolves.toEqual(success);
+    expect((await run()).miss_reason).toBe("지연 +1분");
+    await expect(minutes(10)).resolves.toEqual(success);
+    expect((await run()).miss_reason).toBeNull();
+    await applyChanges(sql, [{ op: "todo.miss", todoId: caughtTodo.id, reason: "기존 메모" }], now);
+    await expect(minutes(14)).resolves.toEqual(success);
+    expect((await getTodo(sql, caughtTodo.id))?.miss_reason).toBe("기존 메모");
+    await sql`UPDATE run_record SET miss_reason = '수동 기록' WHERE todo_id = ${caughtTodo.id}`;
+    await expect(minutes(null)).resolves.toEqual(success);
+    expect(await run()).toMatchObject({ actual_minutes: null, miss_reason: "수동 기록" });
+  });
+
+  it("sums timed records for the snapshot comparison and uses rounded minutes per clear for suggestions", async () => {
+    const { week, add } = await setup();
+    const multi = await add("Multi", 2);
+    const flat = await add("On time");
+    const missing = await add("No timer");
+    const todos = await listTodos(sql, { planRootId: week.root_id }, now);
+    const todoId = (entryId: string) => todos.find((t) => t.entry_id === entryId)!.id;
+    await completeTodo(sql, todoId(multi.id), new Date("2026-12-01T06:00:00Z"), { actual_minutes: 7 });
+    await completeTodo(sql, todoId(multi.id), now, { actual_minutes: 8 });
+    await completeTodo(sql, todoId(flat.id), now, { actual_minutes: 10 });
+    await completeTodo(sql, todoId(missing.id), now);
+
+    const retro = await getWeeklyRetro(sql, week.root_id, now);
+    expect(retro?.rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ entryId: multi.id, expectedMinutes: 20, actualMinutes: 15, diffMinutes: -5, suggestedMinutes: 8, status: "early" }),
+      expect.objectContaining({ entryId: flat.id, diffMinutes: 0, status: "on-time" }),
+      expect.objectContaining({ entryId: missing.id, actualMinutes: null, diffMinutes: null, status: "untimed" }),
+    ]));
+    const month = await ensurePeriodPlan(sql, "monthly", now);
+    await expect(getWeeklyRetro(sql, month.root_id, now)).resolves.toBeNull();
+  });
+
+  it("validates the entire decision, versions once and carries it into the next plan", async () => {
+    const { week, caught, missed, caughtTodo } = await setup();
+    await completeTodo(sql, caughtTodo.id, now, { actual_minutes: 12 });
+    const next = await ensurePeriodPlan(sql, "weekly", reset);
+    const op: Change = { op: "retro.decide", planId: week.root_id, changes: [{ entryId: caught.id, minutes: 12 }] };
+    expect((await applyChanges(sql, [op], now)).results).toEqual([
+      { index: 0, ok: false, message: "종료된 주간 계획을 확인하세요." },
+    ]);
+    const invalid = { ...op, changes: [...op.changes, { entryId: missed.id, minutes: 7 }] };
+    expect((await applyChanges(sql, [invalid], reset)).results).toEqual([
+      { index: 0, ok: false, message: "이번 회고에서 시간을 바꿀 수 있는 보스를 확인하세요." },
+    ]);
+    expect(await getEntryHistory(sql, caught.id)).toHaveLength(1);
+    await expect(getPendingWeekRetro(sql, reset)).resolves.not.toBeNull();
+
+    const invalidate = vi.fn();
+    await expect(applyChanges(sql, [op], reset, invalidate)).resolves.toEqual(success);
+    await expect(applyChanges(sql, [op], reset, invalidate)).resolves.toEqual(success);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    const versions = await getEntryHistory(sql, caught.id);
+    expect(versions).toEqual([
+      expect.objectContaining({ use_yn: "N", clear_minutes: 10 }),
+      expect.objectContaining({ use_yn: "Y", clear_minutes: 12, root_id: caught.id, reward_meso: caught.reward_meso }),
+    ]);
+    expect(await getTodo(sql, caughtTodo.id)).toMatchObject({ expected_minutes: 10, entry_version_id: caught.id });
+    expect(await listTodos(sql, { planRootId: next.root_id }, reset)).toEqual(expect.arrayContaining([
+      expect.objectContaining({ entry_id: caught.id, expected_minutes: 12, entry_version_id: versions[1].id }),
+    ]));
+    const decision = {
+      decidedAt: reset.toISOString(), changes: [{ entryId: caught.id, title: caught.title, previousMinutes: 10, minutes: 12 }],
+    };
+    await expect(getWeekRetroImprovement(sql, next.root_id)).resolves.toEqual(decision);
+    await expect(getPendingWeekRetro(sql, reset)).resolves.toBeNull();
+    expect((await listPlansNeedingRetro(sql, reset)).map((r) => r.plan.root_id)).not.toContain(week.root_id);
+
+    await expect(editPlan(sql, week.root_id, week.id, {
+      title: "Renamed", priority: week.priority, success_criteria: week.success_criteria, expected_minutes: week.expected_minutes,
+    })).resolves.toHaveProperty("id");
+    await expect(getWeeklyRetro(sql, week.root_id, reset)).resolves.toMatchObject({ decision });
+    await expect(getPendingWeekRetro(sql, reset)).resolves.toBeNull();
+    const snapshot = await buildExport(sql, reset);
+    expect(snapshot.tables.plan.find(({ id }) => id === week.root_id)?.retro_decision).toEqual(decision);
+    expect(snapshot.tables.run_record[0]).toMatchObject({ miss_reason: "지연 +2분", miss_reason_auto: true });
+  });
+
+  it("chooses the newest finished week with differences, even for a retired registration", async () => {
+    const { week, caught, caughtTodo } = await setup();
+    await completeTodo(sql, caughtTodo.id, now, { actual_minutes: 12 });
+    const nextWeek = await ensurePeriodPlan(sql, "weekly", reset);
+    const nextTodos = await listTodos(sql, { planRootId: nextWeek.root_id }, reset);
+    const nextCaught = nextTodos.find((todo) => todo.entry_id === caught.id)!;
+    const nextReset = new Date(nextWeek.ends_at);
+    expect((await getPendingWeekRetro(sql, nextReset))?.plan.root_id).toBe(week.root_id);
+    await completeTodo(sql, nextCaught.id, reset, { actual_minutes: 9 });
+    await sql`UPDATE entry SET use_yn = 'N' WHERE id = ${caught.id}`;
+    const pending = await getPendingWeekRetro(sql, nextReset);
+    expect(pending?.plan.root_id).toBe(nextWeek.root_id);
+    expect(pending?.rows.find((row) => row.entryId === caught.id))
+      .toMatchObject({ diffMinutes: -1, canUpdateRegistration: false });
+  });
+
+  it("keeps the historical comparison when the registration now points at a different boss", async () => {
+    const { week, caught, caughtTodo } = await setup();
+    await completeTodo(sql, caughtTodo.id, now, { actual_minutes: 12 });
+    await expect(editEntry(sql, caught.id, caught.id, { ...caught, title: "Hard Caught" }, reset))
+      .resolves.toHaveProperty("id");
+    const pending = await getPendingWeekRetro(sql, reset);
+    expect(pending?.rows.find((row) => row.entryId === caught.id))
+      .toMatchObject({ diffMinutes: 2, title: "Caught", canUpdateRegistration: false });
+    const result = await applyChanges(sql, [
+      { op: "retro.decide", planId: week.root_id, changes: [{ entryId: caught.id, minutes: 12 }] },
+    ], reset);
+    expect(result.results[0].ok).toBe(false);
+    expect(await getEntryHistory(sql, caught.id)).toHaveLength(2);
+  });
+
+  it("records an empty decision once and leaves every registration version intact", async () => {
+    const { week, caught, caughtTodo } = await setup();
+    await completeTodo(sql, caughtTodo.id, now, { actual_minutes: 8 });
+    const op: Change = { op: "retro.decide", planId: week.root_id, changes: [] };
+    const invalidate = vi.fn();
+    await expect(applyChanges(sql, [op], reset, invalidate)).resolves.toEqual(success);
+    await expect(applyChanges(sql, [op], reset, invalidate)).resolves.toEqual(success);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    await expect(getWeeklyRetro(sql, week.root_id, reset)).resolves.toMatchObject({
+      decision: { decidedAt: reset.toISOString(), changes: [] },
+    });
+    await expect(getPendingWeekRetro(sql, reset)).resolves.toBeNull();
+    expect(await getEntryHistory(sql, caught.id)).toEqual([caught]);
+  });
+
+  it("lets exactly one of two competing decisions create a version", async () => {
+    const { week, caught, caughtTodo } = await setup();
+    await completeTodo(sql, caughtTodo.id, now, { actual_minutes: 13 });
+    const invalidate = vi.fn();
+    const results = await Promise.all([12, 13].map((minutes) => applyChanges(sql, [
+      { op: "retro.decide", planId: week.root_id, changes: [{ entryId: caught.id, minutes }] },
+    ], reset, invalidate)));
+    expect(results).toEqual([success, success]);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    const versions = await getEntryHistory(sql, caught.id);
+    expect(versions).toHaveLength(2);
+    const retro = await getWeeklyRetro(sql, week.root_id, reset);
+    expect(retro?.decision?.changes[0].minutes).toBe(versions[1].clear_minutes);
+  });
+});

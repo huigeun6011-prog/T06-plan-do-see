@@ -89,7 +89,8 @@
         "use_yn": { "type": "character(1)", "nullable": false, "default": "'Y'" },
         "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" },
         "budget_minutes": { "type": "integer", "nullable": true, "default": null },
-        "pick_source": { "type": "text", "nullable": true, "default": null }
+        "pick_source": { "type": "text", "nullable": true, "default": null },
+        "retro_decision": { "type": "jsonb", "nullable": true, "default": null }
       },
       "primary_key": ["id"],
       "unique_indexes": [
@@ -182,6 +183,8 @@
         "started_at": { "type": "timestamp with time zone", "nullable": true, "default": null },
         "ended_at": { "type": "timestamp with time zone", "nullable": true, "default": null },
         "actual_minutes": { "type": "integer", "nullable": true, "default": null },
+        "miss_reason": { "type": "text", "nullable": true, "default": null },
+        "miss_reason_auto": { "type": "boolean", "nullable": false, "default": "false" },
         "done": { "type": "boolean", "nullable": false, "default": "true" },
         "use_yn": { "type": "character(1)", "nullable": false, "default": "'Y'" },
         "created_at": { "type": "timestamp with time zone", "nullable": false, "default": "now()" }
@@ -194,7 +197,8 @@
         "Units are at least 1.",
         "Actual minutes are null or nonnegative.",
         "Use flag is Y or N.",
-        "If both times are present, the end is at or after the start."
+        "If both times are present, the end is at or after the start.",
+        "Miss reason is null or nonempty and at most 200 characters."
       ]
     },
     "todo_state": {
@@ -224,7 +228,7 @@
       "primary_key": [],
       "unique_indexes": [],
       "checks": [],
-      "note": "Nullability reflects information_schema metadata for views. The view returns current todos only. done_n and actual_minutes sum current completed runs, with zero for no data. blocked means miss_reason is present. is_done means done_n is at least target_count."
+      "note": "Nullability reflects information_schema metadata for views. The view returns current todos only. done_n and actual_minutes sum current completed runs, with zero for no data. blocked means a todo or one of its active runs has a miss reason. is_done means done_n is at least target_count."
     }
   },
   "relations": [
@@ -254,7 +258,7 @@
     "plan_count": "Count of all current todos.",
     "done_count": "Count of todos with is_done.",
     "late_count": "Count of todos with NOT is_done AND due_at <= as_of, where as_of is supplied by the caller.",
-    "blocked_count": "Count of todos with blocked (miss_reason is not NULL).",
+    "blocked_count": "Count of todos with a reason in the todo or an active run.",
     "expected_minutes": "Sum of todo expected_minutes.",
     "actual_minutes": "Sum of todo actual_minutes, which sums minutes from current runs with done = true.",
     "diff_minutes": "Actual minutes minus expected minutes.",
