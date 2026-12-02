@@ -4,7 +4,7 @@
 
 - **Phase:** Active
 - **Last updated:** 2026-12-03 by Codex (Orchestrator)
-- **Branches:** `main` and its tracked remote are at `0b7ca66`, including the daily plan through D5, execution cards and the weekly retro UI. The latest deployment was not verified. Production has the 24-color CHECK and the daily plan schema.
+- **Branches:** `main` and `origin/main` are at `9f4a8a6` (pulled from GitHub on 2026-12-03), including the daily plan through D5, execution cards, the weekly retro UI and the today-plan replanning/pins/history (ADR 0012). The latest deployment was not verified. Production has the 24-color CHECK and the `plan_pick` schema (the three revision columns were added before this release).
 
 ## Summary
 
@@ -24,7 +24,7 @@ ALEPH task 6: a Plan-Do-See diary for the owner's weekly MapleStory (KR) boss ro
 
 **1. Production schema step: DONE on 2026-12-02** (the human downloaded `/export` first and filled the main folder's `.env.local` with the production direct address; `npm run db:apply:production` ran; checked before and after: the CHECK on `game_character.color` went from 10 to 24 allowed colors, 4 characters, none with a color, so nothing could violate it). The main folder's `.env.local` still holds the production address: the human may blank it; while it exists a dev server started in the main folder would write to production. Still to do on `production` when the calendar is built: an additive index on `run_record(run_date)` (same procedure: export first, the human's OK).
 
-**2. Daily planner release:** The approved feature was merged at `c1469b7`. Production now has the three additive `plan_pick` columns. The production export was saved before the change. Daily retro and submission checks are tracked in `ROADMAP.md`.
+**2. Daily planner release: merged (`c1469b7`) and on GitHub (`9f4a8a6`).** Production has the three additive `plan_pick` columns; the export was saved before the change. Still unverified: the Vercel deployment and the new plan UI on production. Daily retro (D6) and submission checks are tracked in `ROADMAP.md`.
 
 **3. Agreed, waiting for the go: month calendar.** An icon left of the mode switch, view mode only; opens a month view of what was completed when (all history); per-day list; defaults proposed by the Orchestrator: undone checks are not shown, records of hidden characters stay visible but faded, phone shows dots and counts. One query per month; add an additive index on `run_record(run_date)`. Load on Neon free (100 CU-hours, 1 GB) and Vercel Hobby is negligible (checked against the official limits on 2026-12-01).
 
@@ -71,7 +71,7 @@ R2 verification: `npm test` on the test branch passed 611 tests, with 2 skipped.
 Everything launched on 2026-12-01 returned, was checked (full DB suite 492 tests green on `dev/local`, 288 non-DB tests and the build on `main`) and is pushed. Workers of that day and their branches: QHD recognizer `feat/recognizer-qhd`, mode switch and catalog cache `feat/edit-switch-fast`, cheap week load `feat/load-week-fast`, 24 colors `feat/colors-24-data` and `feat/colors-24-ui`, time sync `fix/sync-time-with-progress`, done badge and refresh `feat/done-badge-refresh`. Details: the decision log and `docs/ARCHITECTURE.md`. Earlier work (2026-11-26 to 30): `docs/history/decision-log-2026-11.md`.
 
 ## Decision log
-- 2026-12-03: Merged `feat/today-plan-replanning` into local `main` (`c1469b7`) with the owner's approval. The merged source differs from the verified preview only in docs, and `git diff --check` passed. The push awaits production schema verification or the approved additive migration.
+- 2026-12-03: Merged `feat/today-plan-replanning` into local `main` (`c1469b7`) with the owner's approval. The merged source differs from the verified preview only in docs, and `git diff --check` passed. Pushed to GitHub afterwards (`9f4a8a6`).
 - 2026-12-03: A lower boss card tap toggles its required pin. Use a filled pin background and explicit horizontal first/last controls, remove the selection outline, use a calculator for recommendation, fit the timer within the boss width, and show one selectable history version with boss portraits.
 - 2026-12-03: Limit each character to one continuous part of a new daily plan, even when repeated visits would increase reward. Move the pin into the completion badge position, align the stopwatch on one line, use a history icon, and hide the doping timeline. Opening a memo keeps the plan controls in place. The weekly retro closes directly and shows only the selected metric's rows.
 - 2026-12-02: Keep C18/C20/C08 in the daily planner so the owner can find and pin a boss, choose its execution position, and replan when their available time changes. Use the existing cards, icons and numbers rather than adding a text search or a separate screen.
