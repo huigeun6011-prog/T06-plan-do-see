@@ -144,3 +144,28 @@ it("English server messages of the new fields get a Korean hint; Korean ones sta
   expect(koMessage("miss_reason", "too long")).toBe("사유는 200자까지 입력할 수 있습니다");
   expect(koMessage("ended_at", "종료 시각이 서버 시간보다 2분 넘게 앞서 있습니다. 기기의 시계를 확인하세요.")).toContain("2분");
 });
+
+import { fasterBy, minutesFromTimes } from "../lib/run-minutes";
+describe("minutesFromTimes: half-up, never 0", () => {
+  const from = (seconds: number) => minutesFromTimes("2026-12-02T03:00:00.000Z", new Date(Date.parse("2026-12-02T03:00:00.000Z") + seconds * 1000));
+  it.each([[0, 1], [29, 1], [30, 1], [89, 1], [90, 2], [12 * 60 + 29, 12], [12 * 60 + 30, 13]])("%is -> %i min", (s, m) => expect(from(s)).toBe(m));
+  it("null without both times, with junk, or when the end is before the start", () => {
+    expect(minutesFromTimes(null, "2026-12-02T03:00:00Z")).toBeNull();
+    expect(minutesFromTimes("2026-12-02T03:00:00Z", undefined)).toBeNull();
+    expect(minutesFromTimes("nope", "2026-12-02T03:00:00Z")).toBeNull();
+    expect(minutesFromTimes("2026-12-02T03:10:00Z", "2026-12-02T03:00:00Z")).toBeNull();
+  });
+  it("the execution list uses the same rule", () => {
+    expect(actualMinutes({ startedAt: "2026-12-02T03:00:00Z", endedAt: "2026-12-02T03:00:10Z", recorded: null })).toBe(1);
+  });
+});
+
+describe("fasterBy", () => {
+  it("whole minutes saved, 0 when not faster or unknown", () => {
+    expect(fasterBy(15, 12)).toBe(3);
+    expect(fasterBy(15, 14)).toBe(1);
+    expect(fasterBy(15, 15)).toBe(0);
+    expect(fasterBy(15, 17)).toBe(0);
+    expect(fasterBy(15, null)).toBe(0);
+  });
+});

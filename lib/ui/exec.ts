@@ -1,5 +1,6 @@
 import type { DayPlanPick } from "../../db/day-plan";
 import type { WeekTodo } from "../../db/week";
+import { minutesFromTimes } from "../run-minutes";
 import type { Draft, TodoDraft } from "./draft";
 
 // ---- the execution list of a confirmed plan --------------------------------------------------------
@@ -14,10 +15,8 @@ export function diffText(expected: number, actual: number | null): string {
 // A typed number wins; else the start/stop times; else what the server recorded today.
 export function actualMinutes(a: { typed?: number | null; startedAt?: string | null; endedAt?: string | null; recorded: number | null }): number | null {
   if (a.typed !== undefined && a.typed !== null) return a.typed;
-  if (a.startedAt && a.endedAt) {
-    const ms = Date.parse(a.endedAt) - Date.parse(a.startedAt);
-    if (Number.isFinite(ms) && ms >= 0) return Math.round(ms / 60000);
-  }
+  const derived = minutesFromTimes(a.startedAt, a.endedAt);
+  if (derived !== null) return derived;
   return a.recorded;
 }
 
