@@ -2,6 +2,16 @@ import { describe, expect, it } from "vitest";
 import { formatDeadline, nextPeriod, parseDeadlineInput, periodFor, todaySeoul } from "../lib/time";
 
 describe("Seoul periods", () => {
+  it("uses Seoul midnight to midnight for each daily plan", () => {
+    const startsAt = new Date("2026-12-30T15:00:00.000Z");
+    const endsAt = new Date("2026-12-31T15:00:00.000Z");
+    const before = new Date(endsAt.getTime() - 1);
+    expect(periodFor("daily", before)).toEqual({ startsAt, endsAt });
+    expect(periodFor("daily", endsAt)).toEqual({
+      startsAt: endsAt, endsAt: new Date("2027-01-01T15:00:00.000Z"),
+    });
+  });
+
   it("uses Thursday at midnight as the weekly boundary", () => {
     const before = new Date("2026-11-25T14:59:59.000Z");
     const boundary = new Date("2026-11-25T15:00:00.000Z");

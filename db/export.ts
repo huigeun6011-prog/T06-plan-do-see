@@ -2,7 +2,7 @@ import type { SqlClient } from "./client";
 import { RETRO_TOTALS_SQL, type RetroTotals } from "./retro";
 import { todaySeoul } from "../lib/time";
 
-type ExportTable = "game_character" | "entry" | "plan" | "todo" | "run_record";
+type ExportTable = "game_character" | "entry" | "plan" | "plan_pick" | "todo" | "run_record";
 type ExportRetro = RetroTotals & { derived: true; plan_root_id: string };
 
 export type ExportSnapshot = {
@@ -21,7 +21,7 @@ export async function buildExport(sql: SqlClient, now: Date): Promise<ExportSnap
        FROM plan p
        CROSS JOIN (SELECT $1::text::timestamptz AS as_of) AS clock
        LEFT JOIN todo_state t ON t.plan_id = p.root_id
-       WHERE p.use_yn = 'Y'
+       WHERE p.use_yn = 'Y' AND p.period_kind <> 'daily'
        GROUP BY p.id
      )
      SELECT jsonb_build_object(
@@ -44,6 +44,12 @@ export async function buildExport(sql: SqlClient, now: Date): Promise<ExportSnap
            SELECT COALESCE(jsonb_agg(to_jsonb(p) || jsonb_build_object(
              'id', p.id::text, 'root_id', p.root_id::text
            ) ORDER BY p.id), '[]'::jsonb) FROM plan p
+         ),
+         'plan_pick', (
+           SELECT COALESCE(jsonb_agg(to_jsonb(pick) || jsonb_build_object(
+             'id', pick.id::text, 'plan_id', pick.plan_id::text,
+             'todo_id', pick.todo_id::text, 'character_id', pick.character_id::text
+           ) ORDER BY pick.id), '[]'::jsonb) FROM plan_pick pick
          ),
          'todo', (
            SELECT COALESCE(jsonb_agg(to_jsonb(t) || jsonb_build_object(

@@ -80,7 +80,7 @@ export async function getRetro(sql: SqlClient, planRootId: string, now: Date): P
      FROM plan p
      CROSS JOIN (SELECT $2::timestamptz AS as_of) AS clock
      LEFT JOIN todo_state t ON t.plan_id = p.root_id
-     WHERE p.root_id = $1 AND p.use_yn = 'Y'
+     WHERE p.root_id = $1 AND p.use_yn = 'Y' AND p.period_kind <> 'daily'
      GROUP BY p.id`,
     [root, instant],
   ) as (PlanRow & TotalsRow & MissingMinutes)[];
@@ -117,7 +117,7 @@ export async function getRetroByGroup(
      JOIN plan p ON p.root_id = t.plan_id AND p.use_yn = 'Y'
      CROSS JOIN (SELECT $2::timestamptz AS as_of) AS clock
      ${join}
-     WHERE t.plan_id = $1
+     WHERE t.plan_id = $1 AND p.period_kind <> 'daily'
      GROUP BY ${keys}
      ORDER BY ${order}`,
     [root, instant],
@@ -146,7 +146,7 @@ export async function listRetroHistory(
      FROM plan p
      CROSS JOIN (SELECT $2::timestamptz AS as_of) AS clock
      LEFT JOIN todo_state t ON t.plan_id = p.root_id
-     WHERE p.use_yn = 'Y' AND ($1::text IS NULL OR p.period_kind = $1)
+     WHERE p.use_yn = 'Y' AND p.period_kind <> 'daily' AND ($1::text IS NULL OR p.period_kind = $1)
        AND (NOT $4::boolean OR (
          p.ends_at <= as_of AND NOT EXISTS (
            SELECT 1 FROM todo improvement WHERE improvement.source_plan_id = p.root_id AND improvement.use_yn = 'Y'

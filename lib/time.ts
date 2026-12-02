@@ -1,4 +1,4 @@
-type PeriodKind = "weekly" | "monthly";
+type PeriodKind = "weekly" | "monthly" | "daily";
 
 // shortcut: fixed +09:00 offset, no historical DST, replace with Intl if dates before 1988 matter
 const SEOUL_OFFSET_MS = 9 * 60 * 60 * 1000;
@@ -22,6 +22,11 @@ export function todaySeoul(now: Date): string {
 export function periodFor(kind: PeriodKind, now: Date): { startsAt: Date; endsAt: Date } {
   const start = seoulClock(now);
   start.setUTCHours(0, 0, 0, 0);
+
+  if (kind === "daily") {
+    const startsAt = fromSeoulClock(start);
+    return { startsAt, endsAt: new Date(startsAt.getTime() + DAY_MS) };
+  }
 
   if (kind === "weekly") {
     const daysSinceThursday = (start.getUTCDay() - THURSDAY + 7) % 7;

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import contract from "../contracts/pds-schema-v2.json";
 import { createCharacter, setCharacterColor } from "../db/characters";
 import type { SqlClient } from "../db/client";
+import { confirmDayPlan } from "../db/day-plan";
 import { createEntry, editEntry } from "../db/entries";
 import { buildExport, buildResponse, type ExportSnapshot } from "../db/export";
 import { saveImprovement } from "../db/improvement";
@@ -49,6 +50,10 @@ describe("diary export", () => {
     await sql`UPDATE entry SET reward_meso = ${big} WHERE id = ${first.id}`;
     const weekly = await ensurePeriodPlan(sql, "weekly", now);
     const [generated] = await listTodos(sql, { planRootId: weekly.root_id }, now);
+    const daily = await confirmDayPlan(sql, {
+      budgetMinutes: 15, pickSource: "recommended",
+      picks: [{ todoId: generated.id, position: 1, plannedUnits: 2 }],
+    }, now);
     const source = await event();
     await expect(editPlan(sql, source.root_id, source.id, { ...fields, title: "Edited event" }))
       .resolves.toHaveProperty("id");
@@ -81,6 +86,7 @@ describe("diary export", () => {
       entry: await sql`SELECT * FROM entry ORDER BY id`,
       plan: await sql`SELECT * FROM plan ORDER BY id`,
       todo: await sql`SELECT * FROM todo ORDER BY id`,
+      plan_pick: await sql`SELECT * FROM plan_pick ORDER BY id`,
       run_record: await sql`
         SELECT id, todo_id, run_date::text, units, started_at, ended_at, actual_minutes, done, use_yn, created_at
         FROM run_record ORDER BY id
@@ -89,7 +95,8 @@ describe("diary export", () => {
     const [counts] = await sql`
       SELECT (SELECT count(*)::int FROM game_character) AS game_character,
         (SELECT count(*)::int FROM entry) AS entry, (SELECT count(*)::int FROM plan) AS plan,
-        (SELECT count(*)::int FROM todo) AS todo, (SELECT count(*)::int FROM run_record) AS run_record
+        (SELECT count(*)::int FROM todo) AS todo, (SELECT count(*)::int FROM run_record) AS run_record,
+        (SELECT count(*)::int FROM plan_pick) AS plan_pick
     `;
     for (const table of Object.keys(expected) as (keyof typeof expected)[]) {
       const rows = snapshot.tables[table];
@@ -107,13 +114,18 @@ describe("diary export", () => {
     expect(snapshot.tables.entry[0]).toMatchObject({ id: first.id, character_id: big, reward_meso: big, use_yn: "N" });
     expect(snapshot.tables.entry.filter((row) => row.root_id === first.root_id)).toHaveLength(3);
     expect(snapshot.tables.plan.find(({ id }) => id === source.id)).toMatchObject({ use_yn: "N" });
+    expect(snapshot.tables.plan.find(({ id }) => id === daily.plan.id))
+      .toMatchObject({ budget_minutes: 15, pick_source: "recommended" });
+    expect(snapshot.tables.plan_pick).toEqual([expect.objectContaining({
+      plan_id: daily.plan.id, todo_id: generated.id, character_id: big, planned_units: 2,
+    })]);
     expect(snapshot.tables.todo).toContainEqual(expect.objectContaining({ id: removed.id, use_yn: "N" }));
     expect(snapshot.tables.run_record).toEqual(expect.arrayContaining([
       expect.objectContaining({ todo_id: generated.id, started_at: expect.stringMatching(/\.123456/), units: 3, actual_minutes: 12 }),
       expect.objectContaining({ todo_id: manual.id, run_date: "2026-12-10", done: false, actual_minutes: 5 }),
       expect.objectContaining({ todo_id: improvement.todo.id, use_yn: "N", actual_minutes: 40 }),
     ]));
-    const currentPlans = expected.plan.filter(({ use_yn }) => use_yn === "Y");
+    const currentPlans = expected.plan.filter(({ use_yn, period_kind }) => use_yn === "Y" && period_kind !== "daily");
     expect(snapshot.retro).toHaveLength(currentPlans.length);
     for (const [index, current] of currentPlans.entries()) {
       const retro = await getRetro(sql, current.root_id, now);

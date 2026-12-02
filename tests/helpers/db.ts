@@ -9,7 +9,7 @@ export function useTestDatabase() {
   async function reset() {
     try {
       await sql`
-        TRUNCATE game_character, entry, plan, todo, run_record RESTART IDENTITY
+        TRUNCATE game_character, entry, plan, todo, run_record, plan_pick RESTART IDENTITY
       `;
     } catch {
       throw new Error("Could not reset the test schema.");

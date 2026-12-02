@@ -10,6 +10,8 @@ export type PlanRow = PlanFields & {
   id: string;
   root_id: string;
   period_kind: PlanKind;
+  budget_minutes: number | null;
+  pick_source: "recommended" | "own" | null;
   starts_at: Date;
   ends_at: Date;
   use_yn: "Y" | "N";
@@ -29,6 +31,8 @@ export function serializePlan(row: PlanRow): Plan {
     id: row.id,
     root_id: row.root_id,
     period_kind: row.period_kind,
+    budget_minutes: row.budget_minutes,
+    pick_source: row.pick_source,
     title: row.title,
     starts_at: row.starts_at.toISOString(),
     ends_at: row.ends_at.toISOString(),
@@ -129,6 +133,9 @@ export async function generateTodos(sql: SqlClient, planRootId: string): Promise
   if (plan.period_kind === "event") {
     throw new ValidationError("plan_id", "Event plans do not generate todos.");
   }
+  if (plan.period_kind === "daily") {
+    throw new ValidationError("plan_id", "Daily plans select existing todos.");
+  }
 }
 
 export async function ensureCurrentPlans(sql: SqlClient, now: Date): Promise<{ weekly: Plan; monthly: Plan }> {
@@ -191,6 +198,9 @@ export async function editPlan(
   const plan = validatePlanFields(input);
   const current = await getPlan(sql, root);
   if (!current || current.id !== version) return { conflict: true };
+  if (current.period_kind === "daily") {
+    throw new ValidationError("plan_id", "A confirmed daily plan cannot be edited.");
+  }
 
   const { starts_at, ends_at } = validatePlanDates(
     input.starts_at === undefined ? new Date(current.starts_at) : input.starts_at,

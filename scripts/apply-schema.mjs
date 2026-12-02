@@ -12,7 +12,7 @@ try {
     SELECT table_name, table_type
     FROM information_schema.tables
     WHERE table_schema = 'public'
-      AND table_name IN ('game_character', 'entry', 'plan', 'todo', 'run_record', 'todo_state')
+      AND table_name IN ('game_character', 'entry', 'plan', 'plan_pick', 'todo', 'run_record', 'todo_state')
     ORDER BY table_type, table_name
   `;
 
