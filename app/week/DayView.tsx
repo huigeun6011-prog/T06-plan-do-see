@@ -1,5 +1,5 @@
 "use client";
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useRef, useState, type CSSProperties } from "react";
 import type { DayPlanDetail } from "../../db/day-plan";
 import { arrange, recommend, type Plan, type Segment } from "../../lib/day-planner";
 import type { DopingItem } from "../../lib/doping-items";
@@ -89,6 +89,7 @@ export function DayView({ view, edits, colors, rank, data, loading, hasDraft, on
   const [rec, setRec] = useState<{ plan: Plan; picks: Picks } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const inFlight = useRef(false); // a second click before the screen re-renders must not send a second request
 
   // The recommendation is just a pre-selection: the first change falls back to arrange() and the source becomes `own`.
   const plan = useMemo<Plan>(() => (rec && samePicks(picks, rec.picks) ? rec.plan : arrange(runsFromPicks(runs, picks), items)), [rec, picks, runs, items]);
@@ -106,7 +107,8 @@ export function DayView({ view, edits, colors, rank, data, loading, hasDraft, on
   const toggle = (t: WeekTodo) => { setPicks((cur) => cyclePick(cur, t.id, remainingUnits(t))); setError(null); };
 
   async function confirm() {
-    if (confirming || hasDraft || !hasPicks) return;
+    if (inFlight.current || confirming || hasDraft || !hasPicks) return;
+    inFlight.current = true;
     setConfirming(true);
     setError(null);
     try {
@@ -116,6 +118,7 @@ export function DayView({ view, edits, colors, rank, data, loading, hasDraft, on
     } catch {
       setError("서버에 연결하지 못했습니다");
     } finally {
+      inFlight.current = false;
       setConfirming(false);
     }
   }
