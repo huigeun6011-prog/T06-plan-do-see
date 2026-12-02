@@ -6,6 +6,8 @@ it("mode from the URL", () => {
   expect(modeOfSearch("")).toBe("view");
   expect(modeOfSearch("?edit=0")).toBe("view");
   expect(modeOfSearch("?x=2&edit=1")).toBe("edit");
+  expect(modeOfSearch("?day=1")).toBe("day");
+  expect(modeOfSearch("?day=0")).toBe("view");
 });
 it("URL per mode and switch target", () => {
   expect(urlOfMode("view")).toBe("/");
@@ -13,6 +15,8 @@ it("URL per mode and switch target", () => {
   expect(switchTo("view", "edit")).toBe("/?edit=1");
   expect(switchTo("edit", "view")).toBe("/");
   expect(switchTo("edit", "edit")).toBeNull();
+  expect(urlOfMode("day")).toBe("/?day=1");
+  expect(switchTo("view", "day")).toBe("/?day=1");
 });
 it("popstate follows the address on / only", () => {
   expect(modeOnPop("/", "?edit=1", "view")).toBe("edit");

@@ -1,0 +1,172 @@
+import type { WeekData, WeekTodo } from "../../db/week";
+import type { ConfirmDayPlanInput, DayPlanPick, DayPlanSource } from "../../db/day-plan";
+import { simulate, type Plan, type Run, type Segment } from "../day-planner";
+import { dopingLevel } from "../doping";
+import type { DopingItem } from "../doping-items";
+import { DAY_PLAN } from "../limits";
+import { remainingUnits } from "../week-logic";
+
+// ---- the runs the planner works on ---------------------------------------------------------------
+
+// Every UNDONE boss or mission with minutes becomes a run; items without minutes (timer off) are skipped without an error.
+// Bosses carry their doping level and meso (price / party; 0 when the entry is cut by the crystal limit), missions are leftover filler.
+export function buildDayRuns(week: WeekData): { runs: Run[]; todos: Map<string, WeekTodo> } {
+  const cut = new Set([...week.summary.weekly.cutEntryIds, ...week.summary.monthly.cutEntryIds]);
+  const runs: Run[] = [];
+  const todos = new Map<string, WeekTodo>();
+  for (const period of [week.weekly, week.monthly]) {
+    for (const g of period.groups) {
+      for (const t of [...g.bosses, ...g.missions]) {
+        todos.set(t.id, t);
+        const units = t.is_done ? 0 : remainingUnits(t);
+        const unitMinutes = Math.round((t.expected_minutes ?? 0) / t.target_count);
+        if (units < 1 || !(unitMinutes > 0)) continue;
+        const boss = t.kind === "boss";
+        runs.push({
+          todoId: t.id, characterId: g.character.id, title: t.title, unitMinutes, units, kind: boss ? "boss" : "mission",
+          mesoPerUnit: boss && !(t.entry_id && cut.has(t.entry_id)) ? t.meso / t.target_count : 0,
+          level: boss ? dopingLevel(t.doping) : "쌀먹",
+        });
+      }
+    }
+  }
+  return { runs, todos };
+}
+
+// ---- pick mode ------------------------------------------------------------------------------------
+
+export type Picks = Record<string, number>; // todo id -> planned units (>= 1)
+
+// One tap: a boss toggles; a counter adds one planned unit and wraps back to 0 after the remaining ones.
+export function cyclePick(picks: Picks, todoId: string, remaining: number): Picks {
+  const now = picks[todoId] ?? 0;
+  const next = now >= remaining ? 0 : now + 1;
+  const { [todoId]: _old, ...rest } = picks;
+  void _old;
+  return next ? { ...rest, [todoId]: next } : rest;
+}
+
+export const runsFromPicks = (all: readonly Run[], picks: Picks): Run[] =>
+  all.flatMap((r) => (picks[r.todoId] ? [{ ...r, units: Math.min(r.units, picks[r.todoId]) }] : []));
+
+const unitsOf = (plan: Plan) => [...plan.segments.flatMap((s) => [...s.blocks.flatMap((b) => b.runs), ...s.freeRuns])];
+
+export function picksFromPlan(plan: Plan): Picks {
+  const out: Picks = {};
+  for (const r of unitsOf(plan)) out[r.todoId] = (out[r.todoId] ?? 0) + 1;
+  return out;
+}
+
+// The todos in plan order (the number badges): each segment, its blocks first, then its free runs.
+export function planOrder(plan: Plan): string[] {
+  return [...new Set(unitsOf(plan).map((r) => r.todoId))];
+}
+
+export const samePicks = (a: Picks, b: Picks): boolean => {
+  const ka = Object.keys(a);
+  return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
+};
+
+// `recommended` only while the picks are exactly what the recommendation gave.
+export const pickSource = (picks: Picks, recommended: Picks | null): DayPlanSource => (recommended && samePicks(picks, recommended) ? "recommended" : "own");
+
+// ---- confirm ---------------------------------------------------------------------------------------
+
+// The server takes minutes, doping and title from the database: only ids, units, order and block go over.
+export function confirmPayload(plan: Plan, budgetMinutes: number, source: DayPlanSource): ConfirmDayPlanInput {
+  const picks: ConfirmDayPlanInput["picks"] = [];
+  const seen = new Set<string>();
+  const counts = picksFromPlan(plan);
+  let blockNo = 0;
+  for (const seg of plan.segments) {
+    const place = (todoId: string, no: number | null, level: 2 | 3 | null) => {
+      if (seen.has(todoId)) return;
+      seen.add(todoId);
+      picks.push({ todoId, position: picks.length + 1, plannedUnits: counts[todoId], blockNo: no, blockLevel: level });
+    };
+    for (const b of seg.blocks) { blockNo++; for (const r of b.runs) place(r.todoId, blockNo, b.level); }
+    for (const r of seg.freeRuns) place(r.todoId, null, null);
+  }
+  return { budgetMinutes, pickSource: source, picks };
+}
+
+// Shape guard for the server action (values are validated by confirmDayPlan itself).
+export function toConfirmInput(raw: unknown): ConfirmDayPlanInput {
+  const o = raw as Partial<ConfirmDayPlanInput> | null;
+  if (!o || typeof o !== "object" || !Array.isArray(o.picks)) throw new TypeError("bad confirm input");
+  return { budgetMinutes: o.budgetMinutes as number, pickSource: o.pickSource as DayPlanSource, picks: o.picks };
+}
+
+// ---- timeline display model ------------------------------------------------------------------------
+
+type UnitRun = Segment["freeRuns"][number];
+export type RunGroup = { run: UnitRun; count: number };
+export type SegmentView = {
+  characterId: string; startMinute: number; minutes: number; meso: number;
+  start: DopingItem[]; // drunk when the segment starts
+  rail: { minute: number; pct: number; item: DopingItem }[]; // re-drinks later in the segment
+  blocks: { level: 2 | 3; label: string; underfilled: boolean; runs: RunGroup[] }[];
+  free: RunGroup[];
+};
+
+// Consecutive units of one todo (a counter) show as one tile with a count.
+export function groupUnits(runs: readonly UnitRun[]): RunGroup[] {
+  const out: RunGroup[] = [];
+  for (const run of runs) {
+    const last = out[out.length - 1];
+    if (last && last.run.todoId === run.todoId) last.count++;
+    else out.push({ run, count: 1 });
+  }
+  return out;
+}
+
+export function segmentView(seg: Segment, items: readonly DopingItem[]): SegmentView {
+  const steps = simulate(seg, items);
+  const first = steps.filter((s) => s.minute <= seg.startMinute);
+  return {
+    characterId: seg.characterId, startMinute: seg.startMinute, minutes: seg.minutes, meso: seg.meso,
+    start: [...new Map(first.map((s) => [s.item.name, s.item])).values()],
+    rail: steps.filter((s) => s.minute > seg.startMinute).map((s) => ({ minute: s.minute, pct: seg.minutes ? ((s.minute - seg.startMinute) / seg.minutes) * 100 : 0, item: s.item })),
+    blocks: seg.blocks.map((b) => ({ level: b.level, label: `${Math.round(b.minutes)}/${b.capacityMinutes}`, underfilled: b.underfilled, runs: groupUnits(b.runs) })),
+    free: groupUnits(seg.freeRuns),
+  };
+}
+
+// The stored plan back into segments (same renderer as a fresh recommendation): consecutive picks of one character make a segment.
+export function segmentsFromPicks(picks: readonly DayPlanPick[], mesoOf: (todoId: string) => number): Segment[] {
+  const { BLOCK_MINUTES, MIN_BLOCK_FILL } = DAY_PLAN;
+  const sorted = [...picks].sort((a, b) => a.position - b.position);
+  const segments: Segment[] = [];
+  let at = 0;
+  for (const p of sorted) {
+    const character = p.character_id ?? "";
+    let seg = segments[segments.length - 1];
+    if (!seg || seg.characterId !== character) {
+      seg = { characterId: character, startMinute: at, minutes: 0, meso: 0, blocks: [], freeRuns: [] };
+      segments.push(seg);
+    }
+    const unitMinutes = p.planned_units ? p.planned_minutes / p.planned_units : 0;
+    const level = p.block_level ?? 1;
+    const units: UnitRun[] = Array.from({ length: p.planned_units }, () => ({
+      todoId: p.todo_id, characterId: character, title: p.title, unitMinutes, units: 1, mesoPerUnit: mesoOf(p.todo_id), level: level as 1 | 2 | 3,
+    }));
+    seg.minutes += p.planned_minutes;
+    seg.meso += units.reduce((s, u) => s + u.mesoPerUnit, 0);
+    at += p.planned_minutes;
+    if (p.block_no === null) { seg.freeRuns.push(...units); continue; }
+    const last = seg.blocks[seg.blocks.length - 1] as (Segment["blocks"][number] & { no?: number }) | undefined;
+    if (last && last.no === p.block_no) { last.runs.push(...units); }
+    else seg.blocks.push({ level: (p.block_level ?? 2) as 2 | 3, runs: units, minutes: 0, capacityMinutes: BLOCK_MINUTES, blockCount: 1, fill: 0, underfilled: false, no: p.block_no } as Segment["blocks"][number]);
+  }
+  for (const seg of segments) {
+    for (const b of seg.blocks) {
+      b.minutes = b.runs.reduce((s, r) => s + r.unitMinutes, 0);
+      const longest = Math.max(0, ...b.runs.map((r) => r.unitMinutes));
+      b.capacityMinutes = Math.max(1, Math.ceil(longest / BLOCK_MINUTES)) * BLOCK_MINUTES;
+      b.blockCount = b.capacityMinutes / BLOCK_MINUTES;
+      b.fill = b.minutes / b.capacityMinutes;
+      b.underfilled = b.fill < MIN_BLOCK_FILL;
+    }
+  }
+  return segments;
+}
