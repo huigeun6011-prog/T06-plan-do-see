@@ -1,0 +1,44 @@
+"use server";
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { revalidatePath } from "next/cache";
+import { connectDatabase } from "../../db/client";
+import { confirmDayPlan, getDayPlan, type DayPlanDetail } from "../../db/day-plan";
+import { parseDopingItems, type DopingItem } from "../../lib/doping-items";
+import { todaySeoul } from "../../lib/time";
+import { toConfirmInput } from "../../lib/ui/day";
+import { withRegistrationResult } from "../register/action-result";
+import type { WeekActionResult } from "./types";
+
+// Shipped by `outputFileTracingIncludes` in next.config.mjs (key "/"), so the tracer must not follow this dynamic path.
+let itemsCache: DopingItem[] | null = null;
+function loadItems(): { items: DopingItem[] | null; itemsProblem: string | null } {
+  try {
+    itemsCache ??= parseDopingItems(readFileSync(join(/*turbopackIgnore: true*/ process.cwd(), "data", "doping-items.csv"), "utf8"));
+    return { items: itemsCache, itemsProblem: null };
+  } catch {
+    return { items: null, itemsProblem: "도핑 표를 읽지 못했습니다" }; // retried on the next call
+  }
+}
+
+// Only the day screen asks for this (the home gets no extra round trip): the doping table and today's stored plan.
+export async function loadDayAction(): Promise<WeekActionResult<{ items: DopingItem[] | null; itemsProblem: string | null; stored: DayPlanDetail | null; today: string }>> {
+  return withRegistrationResult(async () => {
+    const today = todaySeoul(new Date());
+    return { ok: true, ...loadItems(), stored: await getDayPlan(connectDatabase(), today), today };
+  });
+}
+
+// One click, once: the server takes minutes, doping and title from the database. Either way the answer is the STORED plan.
+export async function confirmDayPlanAction(raw: unknown): Promise<WeekActionResult<{ stored: DayPlanDetail; alreadyConfirmed: boolean }>> {
+  return withRegistrationResult(async () => {
+    const sql = connectDatabase();
+    const now = new Date();
+    const result = await confirmDayPlan(sql, toConfirmInput(raw), now);
+    const stored = await getDayPlan(sql, todaySeoul(now));
+    if (!stored) throw new Error("the confirmed plan is missing");
+    revalidatePath("/");
+    return { ok: true, stored, alreadyConfirmed: !!result.alreadyConfirmed };
+  });
+}
