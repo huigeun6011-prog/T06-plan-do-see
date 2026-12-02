@@ -8,6 +8,15 @@ Nothing is in flight (2026-12-02). The human picks the next item from "Next".
 
 ## Next (in this order, the human may reorder)
 
+**Task 6 completion order (agreed with the human 2026-12-02; real production data already meets C78-C80: 3 plans, 58 todos, 52 run records, 4 characters; actual minutes are still empty).** Do it one chunk at a time, each after the human's OK, then freeze the no-login version at its own URL before task 7 (login would break T06-C01 for the task 6 submission):
+1. Plan header on the home (`period`, success criterion, priority, expected minutes; the DB columns exist), editing of success criterion and priority in the edit mode, and `이전 버전 보기` for plan and registration history (C04-C08). The calendar is NOT the plan history: it shows completion records.
+2. Cube chips as filter (who gives which cube) plus a search box (C18, C19); sort choice `보스 순` / `내 순서` with the active rule shown and a tie-breaker (game order, then registration order) (C20).
+3. Actual minutes and block reason when completing (optionally a small `시작` timer that stores start, end and actual minutes) (C23-C26). No separate boss-timer program is needed.
+4. Retro screen: counts, delays, blocks, expected vs actual minutes, click a number to reach its evidence records (the month calendar can be that evidence view), one improvement line that becomes a todo of the next plan (C28-C33, C83).
+5. Final sweep (script string input, secrets, private window, refresh keeps data, double click), submission texts (C59, C60), final Reviewer run.
+6. Freeze task 6 at a login-free URL, then start task 7.
+Open design question (human, 2026-12-02): daily plans instead of or on top of the weekly plan (`오늘 뭐 해야지` -> `오늘 뭐 했다` -> next day...). See STATUS "Parked / undecided"; it changes chunks 1, 3 and 4 and needs a Planner design first.
+
 Screens are wired to the real data one at a time: the UI profile builds the screen, the Implementer adds the server code, a Reviewer of the other provider reviews big screen diffs.
 
 - [ ] Apply the 24-color CHECK to `production` (the human's OK and a fresh `/export` first; needs a production `.env.local` in the main folder)
