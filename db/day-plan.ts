@@ -1,7 +1,7 @@
 import type { SqlClient } from "./client";
 import { serializePlan, type Plan, type PlanRow } from "./plans";
 import { parseDeadlineInput, periodFor, todaySeoul } from "../lib/time";
-import { validateDate, validateId, validateRunDate, ValidationError } from "../lib/validate";
+import { validateDate, validateId, validateMissReason, validateRunDate, ValidationError } from "../lib/validate";
 
 export type DayPlanSource = "recommended" | "own";
 export type DayPlan = Plan & {
@@ -169,4 +169,18 @@ export async function getDayPlan(sql: SqlClient, seoulDate: string): Promise<Day
     ORDER BY pick.position
   ` as DayPlanPickRow[];
   return { plan, picks: rows.map((row) => ({ ...row, created_at: row.created_at.toISOString() })) };
+}
+
+export async function setPickMissReason(
+  sql: SqlClient, planId: string, todoId: string, reason: string | null,
+): Promise<boolean> {
+  const plan = validateId(planId, "plan_id");
+  const todo = validateId(todoId, "todo_id");
+  const clean = validateMissReason(reason);
+  const rows = await sql`
+    UPDATE plan_pick SET miss_reason = ${clean}
+    WHERE plan_id = ${plan} AND todo_id = ${todo}
+    RETURNING id
+  `;
+  return rows.length > 0;
 }
