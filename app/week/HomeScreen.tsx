@@ -16,7 +16,7 @@ import type { RegistrationData } from "../register/types";
 import { allCharacterColors } from "../../lib/ui/summary-chart";
 import { draftProblem, entriesOf, ownersOf } from "../../lib/ui/edit-model";
 import { Spinner } from "../components/Spinner";
-import { DayView, type DayLoad } from "./DayView";
+import { DayPanel, useDayPlanner, type DayLoad } from "./DayPanel";
 import { loadDayAction } from "./day-actions";
 import { EditView } from "./EditView";
 import { useDraft } from "./useDraft";
@@ -29,18 +29,19 @@ const TOAST_MS = 3000;
 export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: dayProp = false }: { week: WeekData; reg: RegistrationData; catalog: CatalogRow[]; icons: Record<string, string>; edit: boolean; day?: boolean }) {
   const router = useRouter();
   // The mode is client state: the URL only gives its first value (and follows back/forward).
-  const [mode, setMode] = useState<Mode>(editProp ? "edit" : dayProp ? "day" : "view");
+  const [mode, setMode] = useState<Mode>(editProp ? "edit" : "view");
   const edit = mode === "edit";
-  // The day screen's own data (doping table, today's stored plan): fetched when the mode is entered, so the home gets no extra round trip.
+  // The day panel's own data (doping table, today's stored plan) is fetched AFTER the home has rendered, once: the home gets no blocking extra round trip.
   const [dayData, setDayData] = useState<DayLoad | null>(null);
   const [dayLoading, setDayLoading] = useState(false);
+  const [dayOpen, setDayOpen] = useState(dayProp && !editProp); // old `/?day=1` links open it expanded
+  const dayFetched = useRef(false);
   useEffect(() => {
-    if (mode !== "day") return;
-    let live = true;
+    if (mode !== "view" || dayFetched.current) return;
+    dayFetched.current = true;
     setDayLoading(true);
-    loadDayAction().then((r) => { if (live && r.ok) setDayData({ items: r.items, itemsProblem: r.itemsProblem, stored: r.stored, today: r.today }); })
-      .catch(() => {}).finally(() => { if (live) setDayLoading(false); });
-    return () => { live = false; };
+    loadDayAction().then((r) => { if (r.ok) setDayData({ items: r.items, itemsProblem: r.itemsProblem, stored: r.stored, today: r.today }); })
+      .catch(() => { dayFetched.current = false; }).finally(() => setDayLoading(false));
   }, [mode]);
   useEffect(() => {
     const pop = () => setMode((m) => modeOnPop(location.pathname, location.search, m));
@@ -62,6 +63,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: day
   const colors = useMemo(() => allCharacterColors(reg.characters.map((g) => g.character)), [reg]);
   const count = changeCount(draft, base);
   const problem = draftProblem(draft, reg, catalog);
+  const planner = useDayPlanner(view, dayData, count > 0, (d) => setDayData((cur) => ({ items: cur?.items ?? null, itemsProblem: cur?.itemsProblem ?? null, today: cur?.today ?? "", stored: d })));
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false); // a screenshot is being read: locked like during `반영`
   const tokens = useRef(createRequestTokens()).current;
@@ -195,13 +197,11 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: day
       <div className="pd-busyw" inert={locked}>{/* nothing can be edited while a request is in flight */}
         {edit ? (
           <EditView reg={reg} base={base} draft={draft} setDraft={setD} catalog={catalog} icons={icons} failed={failed} reader={reader} />
-        ) : mode === "day" ? (
-          <DayView
-            view={view} edits={{ base, setDraft: setD, failed }} colors={colors} rank={rank} data={dayData} loading={dayLoading} hasDraft={count > 0}
-            onStored={(d) => setDayData((cur) => ({ items: cur?.items ?? null, itemsProblem: cur?.itemsProblem ?? null, today: cur?.today ?? "", stored: d }))} onEdit={() => goMode("edit")}
-          />
         ) : (
-          <WeekView data={view} edits={{ base, setDraft: setD, failed }} colors={colors} rank={rank} onEdit={() => goMode("edit")} />
+          <WeekView
+            data={view} edits={{ base, setDraft: setD, failed }} colors={colors} rank={rank} onEdit={() => goMode("edit")} pick={planner.pickMode(dayOpen)}
+            panel={<DayPanel planner={planner} data={dayData} loading={dayLoading} open={dayOpen} onToggle={() => setDayOpen((o) => !o)} colors={colors} />}
+          />
         )}
       </div>
       {asking && (
