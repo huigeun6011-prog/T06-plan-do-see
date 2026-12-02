@@ -200,3 +200,35 @@ describe("monthly items are never recommended but can be picked by hand", () => 
     expect(payload).toMatchObject({ budgetMinutes: 30, pickSource: "own", picks: [{ todoId: "bm", position: 1, plannedUnits: 1 }] });
   });
 });
+
+import { segmentTotal } from "../lib/ui/day";
+describe("the horizontal plan: totals and columns", () => {
+  it("a sequence total is its minutes plus the transition time, which may be absent", () => {
+    expect(segmentTotal({ minutes: 10 })).toBe(10);
+    expect(segmentTotal({ minutes: 10, transitionMinutes: 20 })).toBe(30);
+    expect(segmentTotal({ minutes: 10.4, transitionMinutes: 20.4 })).toBe(31); // rounded like the display
+  });
+
+  const real = [
+    { name: "가호", icon: "g.png", level: "콜렉터" as const, durationMinutes: 30, note: "", row: 2 },
+    { name: "영약", icon: "y.png", level: "콜렉터" as const, durationMinutes: 8, note: "", row: 3 },
+  ];
+  it("a block and the free runs become columns in time order; the drinks land in the column that contains them", () => {
+    const plan = recommend([bossRun("a", 15, 5), bossRun("b", 15, 4), bossRun("x", 5, 1, "쌀먹")], real, 40);
+    const v = segmentView(plan.segments[0], real);
+    expect(v.cols.map((c) => c.kind)).toEqual(["block", "free"]);
+    expect(v.cols[0]).toMatchObject({ level: 2, label: "30/30", startMinute: 0, minutes: 30 });
+    expect(v.cols[1]).toMatchObject({ level: null, label: null, startMinute: 30, minutes: 5 });
+    expect(v.cols[0].drinks.map((d) => d.item.name)).toEqual(expect.arrayContaining(["가호", "영약"]));
+    expect(v.cols[0].drinks.every((d) => d.minute >= 0 && d.minute < 30)).toBe(true);
+    expect(v.cols.flatMap((c) => c.drinks).length).toBe(v.start.length + v.rail.length); // nothing lost, nothing twice
+    expect(v.cols[0].runs.map((g) => g.run.todoId).sort()).toEqual(["a", "b"]);
+  });
+
+  it("with no block there is one free column", () => {
+    const plan = recommend([bossRun("x", 5, 1, "쌀먹")], real, 10);
+    const v = segmentView(plan.segments[0], real);
+    expect(v.cols).toHaveLength(1);
+    expect(v.cols[0].kind).toBe("free");
+  });
+});

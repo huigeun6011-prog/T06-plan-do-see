@@ -106,7 +106,16 @@ export function toConfirmInput(raw: unknown): ConfirmDayPlanInput {
 
 type UnitRun = Segment["freeRuns"][number];
 export type RunGroup = { run: UnitRun; count: number };
+// One column of the horizontal plan: a 30-minute block (with its level band) or the free runs; the drinks that fall inside it.
+export type ColumnView = {
+  kind: "block" | "free"; level: 2 | 3 | null; label: string | null; underfilled: boolean;
+  startMinute: number; minutes: number; drinks: { minute: number; item: DopingItem }[]; runs: RunGroup[];
+};
+// The total shown for a sequence: its run minutes plus the transition time (when the planner provides one).
+export const segmentTotal = (seg: { minutes: number; transitionMinutes?: number }): number => Math.round(seg.minutes + (seg.transitionMinutes ?? 0));
+
 export type SegmentView = {
+  cols: ColumnView[];
   characterId: string; startMinute: number; minutes: number; meso: number;
   start: DopingItem[]; // drunk when the segment starts
   rail: { minute: number; pct: number; item: DopingItem }[]; // re-drinks later in the segment
@@ -128,7 +137,20 @@ export function groupUnits(runs: readonly UnitRun[]): RunGroup[] {
 export function segmentView(seg: Segment, items: readonly DopingItem[]): SegmentView {
   const steps = simulate(seg, items);
   const first = steps.filter((s) => s.minute <= seg.startMinute);
+  // Columns in time order (blocks, then the free runs); every drink goes to the column whose minutes contain it.
+  const spans: { kind: "block" | "free"; level: 2 | 3 | null; label: string | null; underfilled: boolean; minutes: number; runs: RunGroup[] }[] = [
+    ...seg.blocks.map((b) => ({ kind: "block" as const, level: b.level as 2 | 3, label: `${Math.round(b.minutes)}/${b.capacityMinutes}`, underfilled: b.underfilled, minutes: b.minutes, runs: groupUnits(b.runs) })),
+    ...(seg.freeRuns.length ? [{ kind: "free" as const, level: null, label: null, underfilled: false, minutes: seg.freeRuns.reduce((n, r) => n + r.unitMinutes, 0), runs: groupUnits(seg.freeRuns) }] : []),
+  ];
+  let at = seg.startMinute;
+  const cols = spans.map((c, i): ColumnView => {
+    const startMinute = at;
+    at += c.minutes;
+    const last = i === spans.length - 1;
+    return { ...c, startMinute, drinks: steps.filter((st) => st.minute >= startMinute && (last || st.minute < at)).map((st) => ({ minute: st.minute, item: st.item })) };
+  });
   return {
+    cols,
     characterId: seg.characterId, startMinute: seg.startMinute, minutes: seg.minutes, meso: seg.meso,
     start: [...new Map(first.map((s) => [s.item.name, s.item])).values()],
     rail: steps.filter((s) => s.minute > seg.startMinute).map((s) => ({ minute: s.minute, pct: seg.minutes ? ((s.minute - seg.startMinute) / seg.minutes) * 100 : 0, item: s.item })),
