@@ -60,7 +60,7 @@ ALEPH task 6: a Plan-Do-See diary for the owner's weekly MapleStory (KR) boss ro
 
 ## In flight
 
-Today Plan character picker (2026-12-03): the UI worker is adding the existing job portrait and a character-colored outline to each choice on `feat/day-character-picker-faces`.
+Today Plan character picker (2026-12-03): each choice uses the existing job portrait (letter fallback) and a character-colored outline. The UI worker hit its usage limit, so the Orchestrator made the two-file change on `feat/day-character-picker-faces` (`d86221e`) and fast-forwarded `feat/retro-integrate` for the preview on port 3010. Build and 42 focused tests passed. Browser inspection is pending.
 
 Retro overlay (2026-12-03): both workers returned. The monthly check fix (`b03cf7f`) and the counter, fading and block-label changes (`d6b2dbe`) are together on `feat/retro-integrate` (`ce47192`) in `T06-dev`. The preview runs on port 3010. The data worker reported 648 tests passed and 2 skipped, and the UI worker reported 354 non-DB tests passed. Both worker builds passed. The owner asked to inspect this iteration personally. The Orchestrator reviewed and integrated the commits without rerunning the suites or opening the screen. After the owner's inspection, the next UI chunk is to move the job face and name to the top band on home and edit cards and put the character's total time and mesos on the home band. Earlier browser screenshots are in `../T06-backups/ego/`.
 
