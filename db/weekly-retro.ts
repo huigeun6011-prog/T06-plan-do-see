@@ -138,12 +138,12 @@ async function getMonthlyRetroRows(sql: SqlClient, week: Retro["plan"], now: Dat
     ) closes
     CROSS JOIN LATERAL (
       SELECT COALESCE(sum(r.units) FILTER (WHERE r.done), 0)::int AS units,
-        COALESCE(bool_or(r.run_date >= $3::date), false) AS happened_in_week
+        COALESCE(bool_or(r.run_date >= $3::date) FILTER (WHERE r.done), false) AS happened_in_week
       FROM run_record r
       WHERE r.todo_id = t.id AND r.use_yn = 'Y'
         AND r.run_date >= m.first_day AND r.run_date < LEAST(m.next_day, $4::date)
     ) runs
-    -- Only the week containing the last Seoul date can report a month-end miss.
+    -- Month-end misses belong only to the week containing this plan's last Seoul date.
     WHERE runs.happened_in_week OR (closes.in_week AND runs.units < t.target_count)
     ORDER BY c.sort_order, t.character_id, t.id
   `, [week.ends_at, week.starts_at, firstDay, nextDay, todaySeoul(now)]) as MonthlyTodoRecord[];

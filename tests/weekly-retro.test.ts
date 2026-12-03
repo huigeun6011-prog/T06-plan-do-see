@@ -5,7 +5,7 @@ import { createEntry, editEntry, getEntryHistory } from "../db/entries";
 import { buildExport } from "../db/export";
 import { listPlansNeedingRetro } from "../db/improvement";
 import { editPlan, ensurePeriodPlan } from "../db/plans";
-import { completeTodo, listRuns } from "../db/runs";
+import { completeTodo, listRuns, uncompleteTodo } from "../db/runs";
 import { getTodo, listTodos } from "../db/todos";
 import { getLatestClosedWeekRetro, getPendingWeekRetro, getWeeklyRetro, getWeekRetroImprovement } from "../db/weekly-retro";
 import { todaySeoul } from "../lib/time";
@@ -256,6 +256,43 @@ describe("weekly retro", () => {
       }),
     ]));
     await expect(getWeeklyRetro(sql, month.root_id, dec17)).resolves.toBeNull();
+  });
+
+  it("ignores undone checks in the next month while reporting misses from the month that ended", async () => {
+    const owner = await createCharacter(sql, "Hero");
+    const add = (title: string, target_count = 1) => createEntry(sql, {
+      title, period_kind: "monthly", target_count, tags: ["boss"], clear_minutes: 10,
+      reward_meso: 0, party_size: 1, character_id: owner.id,
+    });
+    const nov30 = new Date("2026-11-30T12:00:00+09:00");
+    const dec1 = new Date("2026-12-01T12:00:00+09:00");
+    const missed = await add("November miss");
+    const november = await ensurePeriodPlan(sql, "monthly", nov30);
+    const week = await ensurePeriodPlan(sql, "weekly", nov30);
+    const undone = await add("검은 마법사");
+    const done = await add("December clear");
+    const partial = await add("December counter", 3);
+    const december = await ensurePeriodPlan(sql, "monthly", dec1);
+    const novemberTodos = await listTodos(sql, { planRootId: november.root_id }, nov30);
+    expect(novemberTodos.map((todo) => todo.entry_id)).toEqual([missed.id]);
+    const decemberTodos = await listTodos(sql, { planRootId: december.root_id }, dec1);
+    const todoId = (entryId: string) => decemberTodos.find((todo) => todo.entry_id === entryId)!.id;
+    await completeTodo(sql, todoId(undone.id), dec1);
+    await uncompleteTodo(sql, todoId(undone.id), todaySeoul(dec1));
+    await completeTodo(sql, todoId(done.id), dec1);
+    await completeTodo(sql, todoId(partial.id), dec1, { units: 2 });
+
+    const retro = await getWeeklyRetro(sql, week.root_id, reset);
+    expect(retro?.allRows).toHaveLength(3);
+    expect(retro?.allRows).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        todoId: novemberTodos[0].id, periodKind: "monthly", unitsDone: 0, unitsTarget: 1, done: false, blocked: true,
+      }),
+      expect.objectContaining({ todoId: todoId(done.id), unitsDone: 1, unitsTarget: 1, done: true, blocked: false }),
+      expect.objectContaining({ todoId: todoId(partial.id), unitsDone: 2, unitsTarget: 3, done: false, blocked: false }),
+    ]));
+    expect(retro?.allRows.some((row) => row.todoId === todoId(undone.id))).toBe(false);
+    expect(retro?.chips).toEqual({ all: 3, done: 1, late: 0, blocked: 1, time: 0 });
   });
 
   it.each([
