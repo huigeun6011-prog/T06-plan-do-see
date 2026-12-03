@@ -1,9 +1,10 @@
 "use server";
 
 import { connectDatabase } from "../../db/client";
+import { listPlans } from "../../db/plans";
 import { getLatestClosedWeekRetro, getPendingWeekRetro, getWeeklyRetro } from "../../db/weekly-retro";
 import { jobKeyForName } from "../../lib/job-aliases";
-import { decisionRows, type PendingRetro, type RetroBell, type RetroOverlay, type RetroOverlayGroup } from "../../lib/ui/retro";
+import { decisionRows, weekNeighbors, type PendingRetro, type RetroBell, type RetroOverlay, type RetroOverlayGroup } from "../../lib/ui/retro";
 import { withRegistrationResult } from "../register/action-result";
 import type { WeekActionResult } from "./types";
 
@@ -42,10 +43,11 @@ export async function loadRetroOverlayAction(planId?: string): Promise<WeekActio
       }
       group.rows.push(row);
     }
-    const { plan, decision, chips, previous } = retro;
+    const { plan, decision, chips } = retro;
+    const neighbors = weekNeighbors((await listPlans(sql, { kind: "weekly", endedBefore: now })).map((p) => p.root_id), plan.root_id);
     const candidates = !decision && new Date(plan.ends_at) <= now
       ? decisionRows(retro.rows).map(({ suggestedMinutes: _legacy, ...row }) => row)
       : [];
-    return { ok: true, retro: { plan, decision, chips, previous, decisionRows: candidates, groups: [...groups.values()] } };
+    return { ok: true, retro: { plan, decision, chips, neighbors, decisionRows: candidates, groups: [...groups.values()] } };
   });
 }

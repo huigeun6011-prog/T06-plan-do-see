@@ -6,7 +6,7 @@ import { applyChanges } from "../../lib/ui/apply-client";
 import { nextFocusIndex } from "../../lib/ui/leave";
 import { koMessage } from "../../lib/ui/messages";
 import {
-  DRILL_VALUES, chipText, faceLetters, filterGroups, groupCandidates, minutesTone, overlayChanges, overlayChoices, rowLine, isFaded, type RetroRowUnits, clampMinutes,
+  DRILL_VALUES, chipText, faceLetters, filterGroups, groupCandidates, minutesTone, overlayChanges, overlayChoices, rowLine, isFaded, clampMinutes,
   type DrillValue, type OverlayChoice, type Tone, type RetroOverlay,
 } from "../../lib/ui/retro";
 import { RETRO_OVERLAY_TEXT as T } from "../../lib/ui/retro-text";
@@ -111,7 +111,6 @@ export function RetroOverlayView({ startId, icons, colors, locked, onClose, onDe
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
   const [drill, setDrill] = useState<DrillValue>("all");
   const cache = useRef(new Map<string, RetroOverlay>());
-  const newer = useRef<string[]>([]); // weeks we walked back from, newest last
   const token = useRef(0);
   const sheet = useRef<HTMLDivElement>(null);
 
@@ -136,10 +135,9 @@ export function RetroOverlayView({ startId, icons, colors, locked, onClose, onDe
   }
   useEffect(() => { void show(startId); return () => { token.current++; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const prevId = retro?.previous?.planId;
-  const nextId = newer.current.at(-1);
-  const goPrev = async () => { if (!retro || !prevId) return; const from = retro.plan.root_id; if (await show(prevId)) newer.current.push(from); };
-  const goNext = () => { const id = newer.current.pop(); if (id) void show(id); };
+  const prevId = retro?.neighbors.prev;
+  const nextId = retro?.neighbors.next;
+  const goTo = (id: string | null | undefined) => { if (id) void show(id); };
 
   const [deciding, setDeciding] = useState(false); // a decision is in flight: nothing in the sheet can be used or closed
   const frozen = locked || deciding;
@@ -166,9 +164,9 @@ export function RetroOverlayView({ startId, icons, colors, locked, onClose, onDe
     <div className="pd-rov" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div className="pd-rsheet" ref={sheet} tabIndex={-1} role="dialog" aria-modal="true" aria-label={T.dialog} inert={frozen}>
         <header className="pd-rhd">
-          <button type="button" className="pd-ib" aria-label={T.prevWeek} title={T.prevWeek} disabled={!prevId} onClick={goPrev}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5" /></svg></button>
+          <button type="button" className="pd-ib" aria-label={T.prevWeek} title={T.prevWeek} disabled={!prevId} onClick={() => goTo(prevId)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M12 5l-5 5 5 5" /></svg></button>
           <h1 className="pd-rtt">{retro?.plan.title ?? ""}</h1>
-          <button type="button" className="pd-ib" aria-label={T.nextWeek} title={T.nextWeek} disabled={!nextId} onClick={goNext}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5" /></svg></button>
+          <button type="button" className="pd-ib" aria-label={T.nextWeek} title={T.nextWeek} disabled={!nextId} onClick={() => goTo(nextId)}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M8 5l5 5-5 5" /></svg></button>
           <button type="button" className="pd-ib" aria-label={T.close} title={T.close} onClick={close}><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5 5l10 10M15 5L5 15" /></svg></button>
         </header>
         {state === "loading" && <p className="pd-rmid" role="status"><Spinner /></p>}
@@ -190,8 +188,7 @@ export function RetroOverlayView({ startId, icons, colors, locked, onClose, onDe
             {groups.length === 0 ? <p className="pd-dim pd-rmid">{T.empty}</p> : groups.map((g) => (
               <Card key={g.characterId ?? "-"} name={g.characterName} color={(g.characterId && colors.get(g.characterId)) || g.characterColor} jobKey={g.jobKey}>
                 <div className="pd-rflow">
-                  {g.rows.map((row) => {
-                    const r = row as typeof row & RetroRowUnits;
+                  {g.rows.map((r) => {
                     const line = rowLine(r);
                     const monthly = r.periodKind === "monthly";
                     return (

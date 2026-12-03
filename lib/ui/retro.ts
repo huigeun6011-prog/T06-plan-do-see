@@ -4,6 +4,13 @@ import { RETRO_OVERLAY_TEXT, RETRO_TEXT } from "./retro-text";
 export const DRILL_VALUES = ["all", "done", "late", "blocked", "time"] as const;
 export type DrillValue = (typeof DRILL_VALUES)[number];
 
+// The weeks come newest first: "previous" is the older neighbour, "next" the newer one.
+export function weekNeighbors(weekIds: readonly string[], selected: string): { prev: string | null; next: string | null } {
+  const i = weekIds.indexOf(selected);
+  if (i < 0) return { prev: null, next: null };
+  return { prev: weekIds[i + 1] ?? null, next: i > 0 ? weekIds[i - 1] : null };
+}
+
 // ---- the question on the first visit after a week ------------------------------------------------
 
 export type PendingRetro = { planId: string; title: string; rows: WeekRetroRow[] };
@@ -20,7 +27,7 @@ export type RetroOverlay = {
   decision: WeeklyRetro["decision"];
   decisionRows: WeekRetroCandidate[];
   chips: WeekRetroChips;
-  previous: WeeklyRetro["previous"];
+  neighbors: { prev: string | null; next: string | null }; // the older and the newer weekly plan
   groups: RetroOverlayGroup[];
 };
 export type RetroBell = LatestClosedWeekRetro;
@@ -30,9 +37,11 @@ export const decisionRows = <T extends WeekRetroCandidate>(rows: readonly T[]): 
   rows.filter((r) => r.canUpdateRegistration && r.registrationDiffMinutes !== null
     && Math.abs(r.registrationDiffMinutes) >= 1 && r.actualMinutesPerUnit !== null);
 
-// The time chip shows the same rows as the plan chip.
+// Monthly rows count in the plan chip but contribute no time to the weekly retro.
 export function matchesRetroDrill(row: WeekRetroTodo, drill: DrillValue): boolean {
-  return drill === "all" || drill === "time" || row[drill];
+  if (drill === "all") return true;
+  if (drill === "time") return row.periodKind === "weekly";
+  return row[drill];
 }
 
 export const clampMinutes = (n: number): number => Math.min(10000, Math.max(1, Math.round(n) || 1));
@@ -48,15 +57,12 @@ export const minutesTone = (diff: number | null): Tone => (!diff ? "" : diff > 0
 // The time chip is a signed number of minutes; the others are counts.
 export const chipText = (chips: WeekRetroChips, key: DrillValue): string => (key === "time" ? signed(chips.time) : String(chips[key]));
 
-// Fields the server adds for counter missions and the period; absent on older payloads.
-export type RetroRowUnits = { unitsDone?: number; unitsTarget?: number; periodKind?: "weekly" | "monthly" };
-
 // What sits under a tile: `완료`, `막힘` (not finished), `+4분` (late, red), `−3분` (fast, blue); a counter shows `3/7` and `4 남음`.
-export function rowLine(row: Pick<WeekRetroTodo, "status" | "diffMinutes"> & RetroRowUnits): { text: string; tone: Tone; rest: string } {
+export function rowLine(row: Pick<WeekRetroTodo, "status" | "diffMinutes" | "unitsDone" | "unitsTarget">): { text: string; tone: Tone; rest: string } {
   const diff = row.diffMinutes === null ? "" : `${signed(row.diffMinutes)}${RETRO_OVERLAY_TEXT.minutes}`;
-  const target = row.unitsTarget ?? 1;
+  const target = row.unitsTarget;
   if (target > 1) {
-    const done = Math.min(row.unitsDone ?? 0, target);
+    const done = Math.min(row.unitsDone, target);
     return done >= target ? { text: `${done}/${target}`, tone: "", rest: "" } : { text: `${done}/${target}`, tone: "blocked", rest: `${target - done} ${RETRO_OVERLAY_TEXT.left}` };
   }
   switch (row.status) {
@@ -68,9 +74,8 @@ export function rowLine(row: Pick<WeekRetroTodo, "status" | "diffMinutes"> & Ret
 }
 
 // Finished on plan or untimed rows fade; late, fast and unfinished ones stay at full strength.
-export const isFaded = (row: Pick<WeekRetroTodo, "status" | "done"> & RetroRowUnits): boolean => {
-  const target = row.unitsTarget ?? 1;
-  const finished = target > 1 ? (row.unitsDone ?? 0) >= target : row.done;
+export const isFaded = (row: Pick<WeekRetroTodo, "status" | "done" | "unitsDone" | "unitsTarget">): boolean => {
+  const finished = row.unitsTarget > 1 ? row.unitsDone >= row.unitsTarget : row.done;
   return finished && row.status !== "late" && row.status !== "early";
 };
 

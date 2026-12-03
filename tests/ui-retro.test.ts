@@ -4,7 +4,7 @@ import { chipText, clampMinutes, decisionRows, faceLetters, faceSrc, filterGroup
 
 const row = (o: Partial<WeekRetroRow> = {}): WeekRetroRow => ({
   todoId: "t", entryId: "e1", characterId: "c", characterName: "A", title: "하드 스우", expectedMinutes: 15, actualMinutes: 17, diffMinutes: 2, status: "late",
-  characterColor: null, isBoss: true, targetCount: 1, previous: null, done: true, late: true, blocked: false,
+  characterColor: null, isBoss: true, targetCount: 1, periodKind: "weekly", unitsDone: 1, unitsTarget: 1, done: true, late: true, blocked: false,
   registeredMinutes: 15, actualMinutesPerUnit: 17, registrationDiffMinutes: 2, suggestedMinutes: 17, missReason: null, runReasons: [], canUpdateRegistration: true, ...o,
 });
 
@@ -34,10 +34,14 @@ describe("the question after a week", () => {
   });
 });
 
-it("filters chip evidence from the same rows, with time using the entire list", () => {
+it("filters chip evidence and excludes monthly rows from the time chip", () => {
   const delayedClear = row();
   expect(matchesRetroDrill(delayedClear, "all")).toBe(true);
   expect(matchesRetroDrill(delayedClear, "time")).toBe(true);
+  const monthly = row({ periodKind: "monthly", late: false });
+  expect(matchesRetroDrill(monthly, "all")).toBe(true);
+  expect(matchesRetroDrill(monthly, "done")).toBe(true);
+  expect(matchesRetroDrill(monthly, "time")).toBe(false);
   expect(matchesRetroDrill(delayedClear, "done")).toBe(true);
   expect(matchesRetroDrill(delayedClear, "blocked")).toBe(false);
   expect(matchesRetroDrill(delayedClear, "late")).toBe(true);
