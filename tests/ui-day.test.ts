@@ -38,6 +38,10 @@ describe("buildDayRuns", () => {
     const { runs } = buildDayRuns(week([todo({ id: "a", doping: "아무 글자", entry_id: "cut", meso: 500 })], ["cut"]));
     expect(runs[0]).toMatchObject({ level: "쌀먹", mesoPerUnit: 0 });
   });
+  it("passes a mission's doping level and zero meso to the planner", () => {
+    const { runs } = buildDayRuns(week([todo({ id: "mission", kind: "mission", doping: "풀도핑" })]));
+    expect(runs[0]).toMatchObject({ kind: "mission", level: "풀도핑", mesoPerUnit: 0 });
+  });
 });
 
 describe("cyclePick", () => {

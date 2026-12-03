@@ -12,7 +12,7 @@ export const plannedMesoPerUnit = (todo: WeekTodo | undefined, cut: ReadonlySet<
   todo?.kind === "boss" && !(todo.entry_id && cut.has(todo.entry_id)) ? todo.meso / todo.target_count : 0;
 
 // Every UNDONE boss or mission with minutes becomes a run; items without minutes (timer off) are skipped without an error.
-// Bosses carry their doping level and meso (price / party; 0 when the entry is cut by the crystal limit), missions are leftover filler.
+// Bosses and missions carry their doping level. Only bosses contribute meso.
 export function buildDayRuns(week: WeekData): { runs: Run[]; todos: Map<string, WeekTodo>; monthly: Set<string> } {
   const cut = new Set([...week.summary.weekly.cutEntryIds, ...week.summary.monthly.cutEntryIds]);
   const runs: Run[] = [];
@@ -30,7 +30,7 @@ export function buildDayRuns(week: WeekData): { runs: Run[]; todos: Map<string, 
         runs.push({
           todoId: t.id, characterId: g.character.id, title: t.title, unitMinutes, units, kind: boss ? "boss" : "mission",
           mesoPerUnit: plannedMesoPerUnit(t, cut),
-          level: boss ? dopingLevel(t.doping) : "쌀먹",
+          level: dopingLevel(t.doping),
         });
       }
     }
@@ -209,9 +209,9 @@ export function segmentsFromPicks(picks: readonly DayPlanPick[], mesoOf: (todoId
     }
     const kind = (p.is_boss ?? (classifyWeekTodo(p) === "boss")) ? "boss" : "mission";
     const level = sequenced
-      ? (kind === "boss" ? DOPING_LEVELS.indexOf(dopingLevel(p.doping)) + 1 : 1) as UnitRun["level"]
+      ? (DOPING_LEVELS.indexOf(dopingLevel(p.doping)) + 1) as UnitRun["level"]
       : p.block_level ?? 1;
-    const batchUnits = sequenced && kind === "boss" ? p.planned_units : 1;
+    const batchUnits = sequenced && (kind === "boss" || p.block_no !== null) ? p.planned_units : 1;
     const unitMinutes = p.planned_units ? p.planned_minutes / p.planned_units * batchUnits : 0;
     const units: UnitRun[] = Array.from({ length: p.planned_units / batchUnits }, () => ({
       todoId: p.todo_id, characterId: character, title: p.title, unitMinutes, units: 1, mesoPerUnit: mesoOf(p.todo_id) * batchUnits, level, kind,
@@ -238,7 +238,7 @@ export function segmentsFromPicks(picks: readonly DayPlanPick[], mesoOf: (todoId
       sum + (part.block ? 0 : transitionMinutesFor(part.runs)), 0);
     for (const b of seg.blocks) {
       b.minutes = b.runs.reduce((s, r) => s + r.unitMinutes, 0);
-      const longest = Math.max(0, ...b.runs.filter((r) => r.level > 1).map((r) => r.unitMinutes));
+      const longest = Math.max(0, ...b.runs.filter((r) => r.kind !== "mission" && r.level > 1).map((r) => r.unitMinutes));
       b.capacityMinutes = Math.max(1, Math.ceil(longest / BLOCK_MINUTES)) * BLOCK_MINUTES;
       b.blockCount = b.capacityMinutes / BLOCK_MINUTES;
       b.fill = b.minutes / b.capacityMinutes;

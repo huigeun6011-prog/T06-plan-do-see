@@ -7,8 +7,9 @@ import { editPlan, ensurePeriodPlan, generateTodos, listPlans } from "../db/plan
 import { getRetro, listRetroHistory } from "../db/retro";
 import { completeTodo } from "../db/runs";
 import { createTodo, deleteTodo, listTodos } from "../db/todos";
-import { recommendWithMustDos, segmentParts } from "../lib/day-planner";
-import { confirmPayload, planOrder, remainingMustDos, segmentsFromPicks } from "../lib/ui/day";
+import { loadWeek } from "../db/week";
+import { recommend, recommendWithMustDos, segmentParts } from "../lib/day-planner";
+import { buildDayRuns, confirmPayload, planOrder, remainingMustDos, segmentsFromPicks } from "../lib/ui/day";
 import { useTestDatabase } from "./helpers/db";
 
 const now = new Date("2026-12-02T19:00:00.000Z");
@@ -85,6 +86,26 @@ describe("daily plans", () => {
     expect(created.plan).toMatchObject({ expected_minutes: 15 + 10 + 60, success_criteria: "계획한 3개 완료" });
     const stored = await getDayPlan(sql, day);
     expect(stored?.picks.map((p) => [p.title, p.planned_units, p.block_level])).toEqual([["하드 스우", 1, 3], ["하드 검은 마법사", 1, 3], ["사냥", 2, null]]);
+  });
+
+  it("loads a leveled mission and saves it with a boss in the same doping block", async () => {
+    const character = await createCharacter(sql, "Hero");
+    const base = { character_id: character.id, reward_meso: 0, party_size: 1, doping: "풀도핑", period_kind: "weekly" } as const;
+    await createEntry(sql, { ...base, title: "Boss", clear_minutes: 20, tags: ["boss"] });
+    await createEntry(sql, { ...base, title: "Mission", clear_minutes: 10, tags: ["mission"] });
+    const { runs } = buildDayRuns(await loadWeek(sql, now));
+    expect(runs.find((run) => run.kind === "mission")).toMatchObject({ level: "풀도핑", mesoPerUnit: 0 });
+
+    const payload = confirmPayload(recommend(runs, [], 30), 30, "recommended");
+    const mission = payload.picks.find((pick) => pick.sequence?.kind === "mission")!;
+    await expect(confirmDayPlan(sql, { ...payload, picks: [{ ...mission, position: 1 }] }, now)).rejects.toMatchObject({ field: "picks" });
+    await confirmDayPlan(sql, payload, now);
+    const stored = await getDayPlan(sql, day);
+    const [segment] = segmentsFromPicks(stored!.picks, () => 0);
+    expect(segment.blocks).toMatchObject([{
+      level: 3, minutes: 30, capacityMinutes: 30,
+      runs: [{ title: "Boss", level: 3 }, { title: "Mission", kind: "mission", level: 3 }],
+    }]);
   });
 
   it("rejects empty picks without taking the day's plan slot", async () => {

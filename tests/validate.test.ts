@@ -29,14 +29,15 @@ describe("character validation", () => {
 });
 
 describe("registration validation", () => {
-  it("accepts an untimed mission with one check or several units and drops mission doping", () => {
+  it("accepts an untimed mission with one check or several units and optional doping", () => {
     for (const target_count of [1, 6]) {
       expect(validateEntry({
-        ...base, tags: ["mission"], clear_minutes: null, target_count, doping: "ignored",
-      })).toMatchObject({ clear_minutes: null, target_count, doping: "" });
+        ...base, tags: ["mission"], clear_minutes: null, target_count, doping: " 풀도핑 ",
+      })).toMatchObject({ clear_minutes: null, target_count, doping: "풀도핑" });
       expect(validateTodo({ title: "Untimed", expected_minutes: null, target_count }))
         .toMatchObject({ expected_minutes: null, target_count });
     }
+    expect(validateEntry({ ...base, tags: ["mission"] }).doping).toBe("");
   });
 
   it("accepts the lower boundaries and fills defaults", () => {
