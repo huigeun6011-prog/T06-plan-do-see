@@ -4,6 +4,7 @@ import { segmentParts, sequencePlan, simulate, transitionMinutesFor, type MustDo
 import { DOPING_LEVELS, dopingLevel } from "../doping";
 import type { DopingItem } from "../doping-items";
 import { DAY_PLAN } from "../limits";
+import { samePins, type Pins } from "./day-narrow";
 import { classifyWeekTodo, remainingUnits } from "../week-logic";
 
 // ---- the runs the planner works on ---------------------------------------------------------------
@@ -85,6 +86,10 @@ export const samePicks = (a: Picks, b: Picks): boolean => {
 
 // `recommended` only while the picks are exactly what the recommendation gave.
 export const pickSource = (picks: Picks, recommended: Picks | null): DayPlanSource => (recommended && samePicks(picks, recommended) ? "recommended" : "own");
+
+// The last recommendation's plan, while picks and pins are still exactly its own. Minutes are only the budget, never part of this test.
+export const keepRecommendation = (rec: { plan: Plan; picks: Picks; pins: Pins } | null, picks: Picks, active: Pins): Plan | null =>
+  rec && samePicks(picks, rec.picks) && samePins(active, rec.pins) ? rec.plan : null;
 
 // ---- confirm ---------------------------------------------------------------------------------------
 

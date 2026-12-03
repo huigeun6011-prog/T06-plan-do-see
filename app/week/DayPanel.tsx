@@ -3,11 +3,11 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type Keyboard
 import type { DayPlanDetail, DayPlanPick } from "../../db/day-plan";
 import { arrange, arrangeWithMustDos, recommend, recommendWithMustDos, type Plan, type Segment } from "../../lib/day-planner";
 import type { DopingItem } from "../../lib/doping-items";
-import { activePins, candidateCharacters, narrowByCharacter, runsForRecommendation, samePins, setPin as pinTo, tapListPin, type Pins } from "../../lib/ui/day-narrow";
+import { activePins, candidateCharacters, narrowByCharacter, runsForRecommendation, setPin as pinTo, tapListPin, type Pins } from "../../lib/ui/day-narrow";
 import { bossImageUrl } from "../../lib/boss-icons";
 import { CharacterFace } from "../components/CharacterFace";
 import { PLAN_TEXT } from "../../lib/ui/plan-text";
-import { segmentTotalMinutes, buildDayRuns, chipText, remainingMustDos, pickDone, plannedMesoPerUnit, recommendRuns, confirmPayload, cyclePick, pickSource, picksFromPlan, planOrder, runsFromPicks, samePicks, segmentsFromPicks, segmentView, historyDefaultId, storedPickState, tapMeaning, type Picks, type RunGroup } from "../../lib/ui/day";
+import { keepRecommendation, segmentTotalMinutes, buildDayRuns, chipText, remainingMustDos, pickDone, plannedMesoPerUnit, recommendRuns, confirmPayload, cyclePick, picksFromPlan, planOrder, runsFromPicks, segmentsFromPicks, segmentView, historyDefaultId, storedPickState, tapMeaning, type Picks, type RunGroup } from "../../lib/ui/day";
 import { koMessage } from "../../lib/ui/messages";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { remainingUnits } from "../../lib/week-logic";
@@ -92,7 +92,8 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
   // The recommendation is just a pre-selection: the first change falls back to arrange() and the source becomes `own`.
   // With pins the must-do planner runs; a budget that is too small leaves `need` and no plan.
   const { plan, need, conflict } = useMemo<{ plan: Plan; need: number | null; conflict: boolean }>(() => {
-    if (rec && rec.minutes === minutes && samePicks(picks, rec.picks) && samePins(active, rec.pins)) return { plan: rec.plan, need: null, conflict: false };
+    const kept = keepRecommendation(rec, picks, active);
+    if (kept) return { plan: kept, need: kept.minutes > minutes ? Math.ceil(kept.minutes) : null, conflict: false }; // minutes are only the budget
     const chosen = runsFromPicks(runs, picks);
     if (!pinned) {
       const p = arrange(chosen, items);
@@ -105,7 +106,7 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
   }, [rec, picks, active, pinned, runs, items, minutes, revising]);
   const order = useMemo(() => new Map(planOrder(plan).map((id, i) => [id, i + 1] as const)), [plan]);
   const hasPicks = Object.keys(picks).length > 0 && need === null;
-  const source = rec && rec.minutes === minutes && samePins(active, rec.pins) ? pickSource(picks, rec.picks) : "own";
+  const source = keepRecommendation(rec, picks, active) ? "recommended" : "own";
 
   const setN = (n: number) => setMinutes(Math.min(MINUTES_MAX, Math.max(MINUTES_MIN, Math.round(n) || MINUTES_MIN)));
   const recommendNow = () => {
