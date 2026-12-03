@@ -18,7 +18,7 @@ ALEPH task 6: a Plan-Do-See diary for the owner's weekly MapleStory (KR) boss ro
 
 **Not built yet:** daily retro (D6), search/filter/sort with the sort rule shown, plan view and edit with history, event plans screen (W5), month calendar of completions (agreed, waiting for the go), AI recap (ADR 0005, needs the API key), coin forecast, automatic clear-time measurement.
 
-**Data:** the `production` Neon branch has the schema and, since the human started entering data, 4 characters (checked on 2026-12-02; none had a color yet), registrations and records that cannot be recreated: never truncate, delete from or change its schema without the human's explicit OK and a fresh `/export`. It also still has the throwaway `ping` table (4 rows, drop only with the human's OK). The `dev` branch holds the human's own test data and my test data; truncate only after checking `NEON_BRANCH=dev`, and do not erase the human's test data without asking.
+**Data:** the `production` Neon branch has the schema and, since the human started entering data, 4 characters (checked on 2026-12-02; none had a color yet), registrations and records that cannot be recreated: never truncate, delete from or change its schema without the human's explicit OK and a fresh `/export`. It also still has the throwaway `ping` table (4 rows, drop only with the human's OK). The `dev` branch was reset to a copy of `production` on 2026-12-03 (`neon branches reset dev --parent`, same address); the old test data is kept in the branch `dev-before-reset-2026-12-03`. `dev` now holds real data (a copy): test there, remove your own test rows afterwards, truncate only after checking `NEON_BRANCH=dev`.
 
 ## Next step
 
