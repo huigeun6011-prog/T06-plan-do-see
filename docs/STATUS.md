@@ -4,7 +4,7 @@
 
 - **Phase:** Active
 - **Last updated:** 2026-12-03 by Codex (Orchestrator)
-- **Branches:** `origin/main` is at `9f4a8a6`, including the daily plan through D5, execution cards, the weekly retro UI and the today-plan replanning/pins/history (ADR 0012). Local `main` also has recent docs, a mockup and an ignore rule. The experimental retro overlay and character header changes are on `feat/retro-integrate` (`4b0682f`). The latest deployment was not verified. Production has the 24-color CHECK and the `plan_pick` schema (the three revision columns were added before this release).
+- **Branches:** `origin/main` is at `9f4a8a6`, including the daily plan through D5, execution cards, the weekly retro UI and the today-plan replanning/pins/history (ADR 0012). Local `main` also has recent docs, a mockup and an ignore rule. The experimental retro overlay and character header changes are on `feat/retro-integrate` (`2049fe7`). The latest deployment was not verified. Production has the 24-color CHECK and the `plan_pick` schema (the three revision columns were added before this release).
 
 ## Summary
 
@@ -60,7 +60,7 @@ ALEPH task 6: a Plan-Do-See diary for the owner's weekly MapleStory (KR) boss ro
 
 ## In flight
 
-Retro time comparison (2026-12-03): the Implementer is updating the existing `예상→실제` chip and evidence filter on `fix/retro-comparable-time`.
+Retro time comparison (2026-12-03): the Implementer returned `fix/retro-comparable-time` (`2049fe7`), now in `feat/retro-integrate` on port 3010. The weekly overlay reuses the Plan row set, including monthly items, and uses only comparable completed rows for time arithmetic. Unfinished rows remain visible in the time drill. Monthly counters compare the full target when it is completed, using the month's runs through the reviewed week. Build and 36 focused tests passed, including the weekly, standalone and UI retro suites. No browser check was run for this logic change.
 
 Home and Edit character cards (2026-12-03): the Implementer returned `feat/home-edit-character-band` (`4b0682f`), now in `feat/retro-integrate` on port 3010. The existing portrait and name appear in a tinted top band, and the existing Edit actions sit at its right. The build and full test suite passed (661 passed, 2 skipped). Browser checks at 1280 and 360 px found four portraits with outlines on each tab, all cards inside the viewport, and the Edit name/color popover inside the viewport. The home totals are a separate follow-up.
 
