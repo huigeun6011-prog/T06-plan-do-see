@@ -10,6 +10,7 @@ import {
   type DrillValue, type OverlayChoice, type Tone, type RetroOverlay,
 } from "../../lib/ui/retro";
 import { RETRO_OVERLAY_TEXT as T } from "../../lib/ui/retro-text";
+import { Pizza } from "../components/BossCell";
 import { CharacterFace } from "../components/CharacterFace";
 import { Spinner } from "../components/Spinner";
 import { Stepper } from "./EditView";
@@ -18,21 +19,22 @@ import { loadRetroOverlayAction } from "./retro-actions";
 const FOCUSABLE = "button:not(:disabled), input:not(:disabled)";
 
 // The mission/boss tile of the home cell: difficulty-colored frame, boss icon or the first two letters. The name lives in title/aria-label only.
-function Tile({ title, isBoss, icons, period }: { title: string; isBoss: boolean; icons: ReadonlyMap<string, string>; period?: "w" | "m" }) {
+function Tile({ title, isBoss, icons, period, counter }: { title: string; isBoss: boolean; icons: ReadonlyMap<string, string>; period?: "w" | "m"; counter?: { done: number; target: number } }) {
   const url = isBoss ? bossImageUrl(icons, title) : null;
   const letters = faceLetters(title);
+  const label = counter ? `${title} ${counter.done}/${counter.target}` : title;
   return (
-    <span className="pd-ico" role="img" aria-label={title} title={title} data-n={letters.length > 1 ? 2 : 1} data-d={isBoss ? difficultyKey(title) ?? undefined : undefined} data-p={period}>
-      {url ? <img src={url} alt="" width={50} height={50} /> : <span aria-hidden="true">{letters}</span>}
+    <span className="pd-ico" role="img" aria-label={label} title={label} data-n={letters.length > 1 ? 2 : 1} data-d={isBoss ? difficultyKey(title) ?? undefined : undefined} data-p={period}>
+      {counter ? <Pizza letter={letters} target={counter.target} floor={Math.min(counter.done, counter.target)} units={0} /> : url ? <img src={url} alt="" width={50} height={50} /> : <span aria-hidden="true">{letters}</span>}
     </span>
   );
 }
 
 // The timer icon of the home cell with minutes beside it (blank when there is no number, so tiles keep their height).
-function Clock({ minutes, tone, label }: { minutes: number | null; tone?: Tone; label?: string }) {
+function Clock({ minutes, tone }: { minutes: number | null; tone?: Tone }) {
   return (
     <span className="pd-tm" data-tone={tone || undefined} aria-hidden="true">
-      {minutes === null ? null : <><svg viewBox="0 0 12 12"><circle cx="6" cy="7" r="4" /><path d="M6 7V4.8M4.5 1.2h3" /></svg>{label ? `${label} ` : ""}{minutes}{T.minutes}</>}
+      {minutes === null ? null : <><svg viewBox="0 0 12 12"><circle cx="6" cy="7" r="4" /><path d="M6 7V4.8M4.5 1.2h3" /></svg>{minutes}{T.minutes}</>}
     </span>
   );
 }
@@ -66,13 +68,13 @@ function Unit({ row, choice, icons, editing, onToggle, onEdit, onChange }: {
   const close = () => { onEdit(false); edit.current?.focus(); };
   return (
     <div className="pd-unit" data-off={choice.on ? undefined : "1"}>
-      <button type="button" className="pd-unitbtn" aria-pressed={choice.on} aria-label={`${row.title}, ${T.before} ${choice.base}${T.minutes}, ${T.changed} ${choice.minutes}${T.minutes}`} onClick={onToggle} />
+      <button type="button" className="pd-unitbtn" aria-pressed={choice.on} aria-label={`${row.title}, ${T.ariaBefore} ${choice.base}${T.minutes}, ${T.ariaAfter} ${choice.minutes}${T.minutes}`} onClick={onToggle} />
       {choice.on && <span className="pd-chk" aria-hidden="true">✓</span>}
-      <span className="pd-ucol"><Clock minutes={choice.base} label={T.before} /><Tile title={row.title} isBoss icons={icons} /></span>
+      <span className="pd-ucol"><Clock minutes={choice.base} /><Tile title={row.title} isBoss icons={icons} /></span>
       <span className="pd-umid" aria-hidden="true"><svg className="pd-rarrow" viewBox="0 0 20 20"><path d="M3 10h13M11 5l5 5-5 5" /></svg></span>
       <span className="pd-ucol">
         <button type="button" ref={edit} className="pd-unitedit pd-tm" data-tone={tone || undefined} aria-expanded={editing} aria-label={`${row.title} ${T.edit}`} onClick={() => onEdit(!editing)} onKeyDown={(e) => { if (e.key === "Escape" && editing) { e.preventDefault(); e.stopPropagation(); close(); } }}>
-          <svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="7" r="4" /><path d="M6 7V4.8M4.5 1.2h3" /></svg>{T.changed} {choice.minutes}{T.minutes}
+          <svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="7" r="4" /><path d="M6 7V4.8M4.5 1.2h3" /></svg>{choice.minutes}{T.minutes}
         </button>
         <Tile title={row.title} isBoss icons={icons} />
         <span className="pd-pill2" data-tone={exact === null ? undefined : pillTone(exact, row.registeredMinutes)} aria-hidden={exact === null || undefined}>{exact === null ? "" : exactText(exact)}</span>
@@ -233,8 +235,8 @@ export function RetroOverlayView({ startId, icons, colors, locked, onClose, onDe
                     return (
                       <div key={r.todoId} className="pd-rt2" data-faded={isFaded(r) ? "1" : undefined}>
                         <Clock minutes={r.actualMinutes} />
-                        <Tile title={r.title} isBoss={r.isBoss} icons={iconMap} period={r.isBoss ? undefined : monthly ? "m" : "w"} />
-                        <span className="pd-rtx" data-tone={line.tone || undefined}>{line.text}{line.rest && <small className="pd-rrest">{line.rest}</small>}</span>
+                        <Tile title={r.title} isBoss={r.isBoss} icons={iconMap} period={r.isBoss ? undefined : monthly ? "m" : "w"} counter={r.unitsTarget > 1 ? { done: r.unitsDone, target: r.unitsTarget } : undefined} />
+                        <span className="pd-rtx" data-tone={line.tone || undefined}>{line.text}</span>
                       </div>
                     );
                   })}

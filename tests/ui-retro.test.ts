@@ -70,14 +70,14 @@ describe("overlay text and filters", () => {
     expect([minutesTone(4), minutesTone(-2), minutesTone(0), minutesTone(null)]).toEqual(["late", "fast", "", ""]);
   });
   it("row lines under a tile", () => {
-    expect(rowLine(row())).toEqual({ text: "+2분", tone: "late", rest: "" });
-    expect(rowLine(row({ status: "early", diffMinutes: -3 }))).toEqual({ text: "−3분", tone: "fast", rest: "" });
-    expect(rowLine(row({ status: "on-time" }))).toEqual({ text: "완료", tone: "", rest: "" });
-    expect(rowLine(row({ status: "undone", blocked: false }))).toEqual({ text: "막힘", tone: "blocked", rest: "" });
+    expect(rowLine(row())).toEqual({ text: "+2분", tone: "late" });
+    expect(rowLine(row({ status: "early", diffMinutes: -3 }))).toEqual({ text: "−3분", tone: "fast" });
+    expect(rowLine(row({ status: "on-time" }))).toEqual({ text: "완료", tone: "" });
+    expect(rowLine(row({ status: "undone", blocked: false }))).toEqual({ text: "막힘", tone: "blocked" });
   });
-  it("a counter shows done/target and what is left", () => {
-    expect(rowLine({ ...row({ status: "undone" }), unitsDone: 3, unitsTarget: 7 })).toEqual({ text: "3/7", tone: "blocked", rest: "4 남음" });
-    expect(rowLine({ ...row({ status: "on-time" }), unitsDone: 7, unitsTarget: 7 })).toEqual({ text: "7/7", tone: "", rest: "" });
+  it("a counter has no text under its pie", () => {
+    expect(rowLine({ ...row({ status: "undone" }), unitsDone: 3, unitsTarget: 7 })).toEqual({ text: "", tone: "blocked" });
+    expect(rowLine({ ...row({ status: "on-time" }), unitsDone: 7, unitsTarget: 7 })).toEqual({ text: "", tone: "" });
   });
   it("only finished, on-plan rows fade", () => {
     expect(isFaded(row({ status: "on-time", done: true }))).toBe(true);

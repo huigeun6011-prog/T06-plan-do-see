@@ -15,7 +15,7 @@ const dopingSrc = (file: string) => `${DOPING_ICON_PATH}/${encodeURIComponent(fi
 const CUBES = [["gold", "cube_gold_2711033.png"], ["silver", "cube_silver_2711032.png"], ["bronze", "cube_bronze_add_2730034.png"]] as const;
 
 // Same size as every other cell: the square cut into wedges, the first letter in the center with a halo.
-function Pizza({ letter, target, floor, units }: { letter: string; target: number; floor: number; units: number }) {
+export function Pizza({ letter, target, floor, units }: { letter: string; target: number; floor: number; units: number }) {
   const states = wedgeStates(target, floor, units);
   return (
     <svg className="pd-pizza" viewBox="0 0 50 50" width="50" height="50" aria-hidden="true">
