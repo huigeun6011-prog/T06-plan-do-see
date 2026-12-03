@@ -53,12 +53,14 @@ export type WeeklyRetro = Retro & {
 };
 export type LatestClosedWeekRetro = { planId: string; undecided: boolean };
 
-// Shared by detail, pending lookup and decision validation. Times belong to completed runs in this Seoul week.
 const BOSS_SQL = `t.entry_id IS NOT NULL AND t.character_id IS NOT NULL AND
   ('boss' = ANY(t.tags) OR NOT ('mission' = ANY(t.tags)))`;
+// Both summaries restrict their input to active, completed runs.
+const RUN_TOTALS_SQL = `sum(r.actual_minutes) AS actual, COALESCE(sum(r.units), 0) AS done_units,
+    COALESCE(sum(r.units) FILTER (WHERE r.actual_minutes IS NOT NULL), 0) AS timed_units`;
+// Shared by weekly detail, pending lookup and decision validation.
 const RUN_SUMMARY_SQL = `JOIN LATERAL (
-  SELECT sum(r.actual_minutes) AS actual, COALESCE(sum(r.units), 0) AS done_units,
-    COALESCE(sum(r.units) FILTER (WHERE r.actual_minutes IS NOT NULL), 0) AS timed_units,
+  SELECT ${RUN_TOTALS_SQL},
     CASE WHEN count(*) = 1 AND sum(r.units) = 1
       THEN trunc(EXTRACT(EPOCH FROM max(r.ended_at - r.started_at)) * 1000)::bigint
     END AS exact_ms,
@@ -71,6 +73,7 @@ const RUN_SUMMARY_SQL = `JOIN LATERAL (
 ) r ON true`;
 const TIMED_CLEAR_SQL = "r.done_units >= t.target_count AND r.timed_units = r.done_units";
 const COMPARABLE_SQL = `(${TIMED_CLEAR_SQL} AND t.expected_minutes IS NOT NULL)`;
+const COMPARABLE_DIFF_SQL = `CASE WHEN ${COMPARABLE_SQL} THEN r.actual - t.expected_minutes END`;
 const ACTUAL_PER_UNIT_SQL = "round(r.actual::numeric / NULLIF(r.timed_units, 0))::int";
 // Judge a past run against its snapshot, but offer changes against the active registration.
 // For a retired boss, keep its snapshot comparison available to the legacy pending card.
@@ -85,11 +88,10 @@ type RetroTodoRecord = Omit<WeekRetroTodo, "actualMinutes" | "diffMinutes" | "ex
   actualMinutes: string | null;
   diffMinutes: string | null;
   completed: boolean;
-  totalActualMinutes: number;
 };
 
 function presentTodo(record: RetroTodoRecord): WeekRetroTodo {
-  const { completed, totalActualMinutes: _total, actualMinutes, diffMinutes, exactMs, ...row } = record;
+  const { completed, actualMinutes, diffMinutes, exactMs, ...row } = record;
   const diff = diffMinutes === null ? null : Number(diffMinutes);
   return {
     ...row, actualMinutes: actualMinutes === null ? null : Number(actualMinutes), diffMinutes: diff,
@@ -98,21 +100,20 @@ function presentTodo(record: RetroTodoRecord): WeekRetroTodo {
   };
 }
 
-function countChips(weekly: readonly RetroTodoRecord[], monthly: readonly WeekRetroTodo[]): WeekRetroChips {
-  const chips = { all: weekly.length + monthly.length, done: 0, late: 0, blocked: 0, time: 0 };
-  for (const row of [...weekly, ...monthly]) {
+function countChips(rows: readonly WeekRetroTodo[]): WeekRetroChips {
+  const chips = { all: rows.length, done: 0, late: 0, blocked: 0, time: 0 };
+  for (const row of rows) {
     chips.done += Number(row.done);
     chips.late += Number(row.late);
     chips.blocked += Number(row.blocked);
+    if (row.diffMinutes !== null) chips.time += row.diffMinutes;
   }
-  // Monthly activity counts toward the row chips only. Its time belongs to the month.
-  for (const row of weekly) chips.time += row.totalActualMinutes - (row.expectedMinutes ?? 0);
   return chips;
 }
 
-type MonthlyTodoRecord = Pick<WeekRetroTodo,
+type MonthlyTodoRecord = Pick<RetroTodoRecord,
   "todoId" | "entryId" | "characterId" | "characterName" | "characterColor" | "title" | "isBoss" |
-  "unitsDone" | "unitsTarget" | "missReason" | "done" | "blocked"
+  "unitsDone" | "unitsTarget" | "missReason" | "done" | "blocked" | "expectedMinutes" | "actualMinutes" | "diffMinutes"
 >;
 
 async function getMonthlyRetroRows(sql: SqlClient, week: Retro["plan"], now: Date): Promise<WeekRetroTodo[]> {
@@ -127,30 +128,30 @@ async function getMonthlyRetroRows(sql: SqlClient, week: Retro["plan"], now: Dat
     )
     SELECT t.id AS "todoId", t.entry_id AS "entryId", t.character_id AS "characterId",
       c.name AS "characterName", c.color AS "characterColor", (${BOSS_SQL}) AS "isBoss",
-      t.title, runs.units AS "unitsDone", t.target_count AS "unitsTarget", t.miss_reason AS "missReason",
-      runs.units >= t.target_count AS done,
-      (runs.units < t.target_count AND closes.in_week) AS blocked
+      t.title, r.done_units::int AS "unitsDone", t.target_count AS "unitsTarget", t.miss_reason AS "missReason",
+      t.expected_minutes AS "expectedMinutes", r.actual AS "actualMinutes", ${COMPARABLE_DIFF_SQL} AS "diffMinutes",
+      r.done_units >= t.target_count AS done,
+      (r.done_units < t.target_count AND closes.in_week) AS blocked
     FROM months m JOIN todo t ON t.plan_id = m.root_id AND t.use_yn = 'Y' AND t.character_id IS NOT NULL
     JOIN game_character c ON c.id = t.character_id
     CROSS JOIN LATERAL (
       SELECT (m.next_day - 1 >= $3::date AND m.next_day - 1 < $4::date
         AND m.next_day <= $5::date) AS in_week
     ) closes
+    -- Compare the whole month's progress through the end of the reviewed week against the snapshot.
     CROSS JOIN LATERAL (
-      SELECT COALESCE(sum(r.units) FILTER (WHERE r.done), 0)::int AS units,
-        COALESCE(bool_or(r.run_date >= $3::date) FILTER (WHERE r.done), false) AS happened_in_week
+      SELECT ${RUN_TOTALS_SQL},
+        COALESCE(bool_or(r.run_date >= $3::date), false) AS happened_in_week
       FROM run_record r
-      WHERE r.todo_id = t.id AND r.use_yn = 'Y'
+      WHERE r.todo_id = t.id AND r.use_yn = 'Y' AND r.done
         AND r.run_date >= m.first_day AND r.run_date < LEAST(m.next_day, $4::date)
-    ) runs
+    ) r
     -- Month-end misses belong only to the week containing this plan's last Seoul date.
-    WHERE runs.happened_in_week OR (closes.in_week AND runs.units < t.target_count)
+    WHERE r.happened_in_week OR (closes.in_week AND r.done_units < t.target_count)
     ORDER BY c.sort_order, t.character_id, t.id
   `, [week.ends_at, week.starts_at, firstDay, nextDay, todaySeoul(now)]) as MonthlyTodoRecord[];
-  return rows.map((row) => ({
-    ...row, periodKind: "monthly", targetCount: row.unitsTarget,
-    status: row.done ? "untimed" : "undone",
-    expectedMinutes: null, actualMinutes: null, diffMinutes: null,
+  return rows.map((row) => presentTodo({
+    ...row, periodKind: "monthly", targetCount: row.unitsTarget, completed: row.done,
     registeredMinutes: null, actualMinutesPerUnit: null, exactMs: null, registrationDiffMinutes: null,
     runReasons: [], canUpdateRegistration: false, late: false,
   }));
@@ -169,7 +170,7 @@ export async function getWeeklyRetro(sql: SqlClient, planId: string, now: Date):
         (${BOSS_SQL}) AS "isBoss", t.title, p.period_kind AS "periodKind",
         r.done_units::int AS "unitsDone", t.target_count AS "unitsTarget", t.target_count AS "targetCount",
         t.expected_minutes AS "expectedMinutes", r.actual AS "actualMinutes",
-        CASE WHEN ${COMPARABLE_SQL} THEN r.actual - t.expected_minutes END AS "diffMinutes",
+        ${COMPARABLE_DIFF_SQL} AS "diffMinutes",
         r.done_units >= t.target_count AS completed,
         ${REGISTERED_PER_UNIT_SQL} AS "registeredMinutes",
         ${ACTUAL_PER_UNIT_SQL} AS "actualMinutesPerUnit",
@@ -179,7 +180,7 @@ export async function getWeeklyRetro(sql: SqlClient, planId: string, now: Date):
         (e.id IS NOT NULL AND active_owner.id IS NOT NULL AND COALESCE(${HAS_DIFF_SQL}, false))
           AS "canUpdateRegistration",
         t.is_done AS done, COALESCE(${COMPARABLE_SQL} AND r.actual > t.expected_minutes, false) AS late,
-        (NOT t.is_done AND t.blocked) AS blocked, t.actual_minutes AS "totalActualMinutes"
+        (NOT t.is_done AND t.blocked) AS blocked
       FROM plan p JOIN todo_state t ON t.plan_id = p.root_id
       LEFT JOIN game_character c ON c.id = t.character_id
       LEFT JOIN entry e ON ${CURRENT_BOSS_MATCH_SQL} AND ${BOSS_SQL}
@@ -192,12 +193,13 @@ export async function getWeeklyRetro(sql: SqlClient, planId: string, now: Date):
   ]);
 
   const weekly = records.map(presentTodo);
+  const allRows = [...weekly, ...monthly];
   const rows = weekly.flatMap((row): WeekRetroRow[] =>
     row.isBoss && row.entryId !== null && row.characterId !== null
       ? [{ ...row, entryId: row.entryId, characterId: row.characterId, suggestedMinutes: row.actualMinutesPerUnit }]
       : []);
   return {
-    ...retro, rows, allRows: [...weekly, ...monthly], chips: countChips(records, monthly),
+    ...retro, rows, allRows, chips: countChips(allRows),
     decision: header.retro_decision as WeekRetroDecision | null,
   };
 }

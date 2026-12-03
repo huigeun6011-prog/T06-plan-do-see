@@ -37,10 +37,9 @@ export const decisionRows = <T extends WeekRetroCandidate>(rows: readonly T[]): 
   rows.filter((r) => r.canUpdateRegistration && r.registrationDiffMinutes !== null
     && Math.abs(r.registrationDiffMinutes) >= 1 && r.actualMinutesPerUnit !== null);
 
-// Monthly rows count in the plan chip but contribute no time to the weekly retro.
 export function matchesRetroDrill(row: WeekRetroTodo, drill: DrillValue): boolean {
   if (drill === "all") return true;
-  if (drill === "time") return row.periodKind === "weekly";
+  if (drill === "time") return row.status === "undone" || (row.diffMinutes !== null && row.diffMinutes !== 0);
   return row[drill];
 }
 

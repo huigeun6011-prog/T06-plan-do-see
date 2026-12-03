@@ -51,18 +51,31 @@ describe("the question after a week", () => {
   });
 });
 
-it("filters chip evidence and excludes monthly rows from the time chip", () => {
+it("keeps the other chip filters independent of timing status", () => {
   const delayedClear = row();
   expect(matchesRetroDrill(delayedClear, "all")).toBe(true);
-  expect(matchesRetroDrill(delayedClear, "time")).toBe(true);
   const monthly = row({ periodKind: "monthly", late: false });
   expect(matchesRetroDrill(monthly, "all")).toBe(true);
   expect(matchesRetroDrill(monthly, "done")).toBe(true);
-  expect(matchesRetroDrill(monthly, "time")).toBe(false);
+  expect(matchesRetroDrill(monthly, "late")).toBe(false);
   expect(matchesRetroDrill(delayedClear, "done")).toBe(true);
   expect(matchesRetroDrill(delayedClear, "blocked")).toBe(false);
   expect(matchesRetroDrill(delayedClear, "late")).toBe(true);
   expect(matchesRetroDrill(row({ done: false, late: false, blocked: true }), "blocked")).toBe(true);
+});
+
+it.each(["weekly", "monthly"] as const)("shows %s timing differences and incomplete rows in the time drill", (periodKind) => {
+  const evidence = [
+    row({ todoId: "late", periodKind }),
+    row({ todoId: "early", periodKind, status: "early", diffMinutes: -2, late: false }),
+    row({ todoId: "on-time", periodKind, status: "on-time", diffMinutes: 0, late: false }),
+    row({ todoId: "untimed", periodKind, status: "untimed", actualMinutes: null, diffMinutes: null, late: false }),
+    row({ todoId: "partial", periodKind, unitsTarget: 2, status: "undone", diffMinutes: null, late: false, done: false }),
+    row({ todoId: "missed", periodKind, unitsDone: 0, status: "undone", actualMinutes: null, diffMinutes: null, late: false, done: false, blocked: true }),
+  ];
+  const groups = [{ characterId: "c", characterName: "A", characterColor: null, jobKey: null, rows: evidence }];
+  expect(filterGroups(groups, "time").flatMap((group) => group.rows.map((item) => item.todoId)))
+    .toEqual(["late", "early", "partial", "missed"]);
 });
 
 describe("overlay text and filters", () => {
@@ -81,6 +94,7 @@ describe("overlay text and filters", () => {
     expect(rowLine({ ...row({ status: "on-time" }), unitsDone: 7, unitsTarget: 7 })).toEqual({ text: "7/7", tone: "" });
   });
   it("monthly rows say 막힘 only at a month-end miss", () => {
+    expect(rowLine(row({ periodKind: "monthly", late: false }))).toEqual({ text: "+2분", tone: "late" });
     expect(rowLine(row({ periodKind: "monthly", status: "undone", done: false, blocked: true }))).toEqual({ text: "막힘", tone: "blocked" });
     expect(rowLine(row({ periodKind: "monthly", status: "undone", done: false, blocked: false }))).toEqual({ text: "", tone: "" });
     expect(rowLine(row({ periodKind: "monthly", status: "untimed", done: true }))).toEqual({ text: "완료", tone: "" });
@@ -96,7 +110,8 @@ describe("overlay text and filters", () => {
   });
   it("chips: the time chip is signed", () => {
     const chips = { all: 9, done: 6, late: 2, blocked: 1, time: 12 };
-    expect([chipText(chips, "all"), chipText(chips, "time"), chipText({ ...chips, time: -3 }, "time")]).toEqual(["9", "+12", "−3"]);
+    expect([chipText(chips, "all"), chipText(chips, "time"), chipText({ ...chips, time: -3 }, "time"), chipText({ ...chips, time: 0 }, "time")])
+      .toEqual(["9", "+12", "−3", "0"]);
   });
   it("a chip hides rows and then empty groups", () => {
     const g = (id: string, rows: WeekRetroRow[]) => ({ characterId: id, characterName: id, characterColor: null, jobKey: null, rows });
