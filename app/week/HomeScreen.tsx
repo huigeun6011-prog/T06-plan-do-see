@@ -5,7 +5,7 @@ import type { CatalogRow } from "../../lib/catalog";
 import { applyChanges } from "../../lib/ui/apply-client";
 import { afterApply, changeCount, dropStaleTodos, emptyDraft, normalizeDraft, toChanges, type Draft, type Keyed } from "../../lib/ui/draft";
 import { createRequestTokens } from "../../lib/ui/request-token";
-import { canApply, leaveAfter, nextFocusIndex, shouldAskLeave, type LeaveChoice } from "../../lib/ui/leave";
+import { canApply, discardScope, leaveAfter, leaveCount, nextFocusIndex, shouldAskLeave, type LeaveChoice } from "../../lib/ui/leave";
 import { describeFailure, type Failure } from "../../lib/ui/apply-result";
 import { koMessage } from "../../lib/ui/messages";
 import { applyDraftToWeek, baselineOf } from "../../lib/ui/week-draft";
@@ -44,13 +44,13 @@ export function HomeScreen({ week, reg, catalog, icons, jobs, edit: editProp, da
   const bellFetched = useRef(false);
   const bellRequests = useRef(createRequestTokens());
   useEffect(() => {
-    if (edit || bellFetched.current) return;
+    if (bellFetched.current) return;
     bellFetched.current = true;
     const token = bellRequests.current.begin();
     void loadRetroBellAction().then((r) => {
       if (r.ok && bellRequests.current.isCurrent(token)) setBell(r.bell);
     }).catch(() => {});
-  }, [edit]);
+  }, []);
   const openRetro = () => { retroOpener.current = document.activeElement as HTMLElement | null; setRetroOpen(true); };
   const closeRetro = () => { setRetroOpen(false); retroOpener.current?.focus(); };
   // The day panel's own data (doping table, today's stored plan) is fetched AFTER the home has rendered, once: the home gets no blocking extra round trip.
@@ -204,14 +204,19 @@ export function HomeScreen({ week, reg, catalog, icons, jobs, edit: editProp, da
     return bad === 0;
   }
 
-  // Leaving edit mode through the header switch with unapplied changes: ask first.
-  const [asking, setAsking] = useState(false);
+  // Leaving a mode with unapplied changes OF THAT MODE: ask first (Home checks and edit changes are asked separately).
+  const [asking, setAsking] = useState<Mode | null>(null); // the mode to go to once the human has chosen
+  const leaving = leaveCount(mode, toChanges(draft, base).map((k) => k.key));
+  const go = (next: Mode) => {
+    if (next === mode) return;
+    if (shouldAskLeave(leaving)) { opener.current = document.activeElement as HTMLElement | null; setAsking(next); } else goMode(next);
+  };
   const modal = useRef<HTMLDivElement>(null);
   const opener = useRef<HTMLElement | null>(null);
   useEffect(() => { // the dialog: Escape = keep editing, Tab stays inside, focus goes back to the link that opened it
-    if (!asking) return;
+    if (asking === null) return;
     const key = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); setAsking(false); }
+      if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); setAsking(null); }
       else if (ev.key === "Tab") {
         const btns = [...(modal.current?.querySelectorAll<HTMLButtonElement>("button:not(:disabled)") ?? [])];
         ev.preventDefault();
@@ -220,22 +225,14 @@ export function HomeScreen({ week, reg, catalog, icons, jobs, edit: editProp, da
     };
     document.addEventListener("keydown", key, true);
     return () => { document.removeEventListener("keydown", key, true); opener.current?.focus(); };
-  }, [asking]);
-  useEffect(() => {
-    if (!edit || !shouldAskLeave(count)) return;
-    const click = (ev: MouseEvent) => {
-      const a = (ev.target as Element).closest?.<HTMLElement>('.pd-modesw a[href="/"]');
-      if (a) { ev.preventDefault(); ev.stopPropagation(); opener.current = a; setAsking(true); }
-    };
-    document.addEventListener("click", click, true);
-    return () => document.removeEventListener("click", click, true);
-  }, [edit, count]);
+  }, [asking !== null]); // eslint-disable-line react-hooks/exhaustive-deps
   async function choose(c: LeaveChoice) {
-    if (c === "apply" && !canApply(locked, count, problem)) return; // the reason is shown in the dialog
-    setAsking(false);
+    const target = asking;
+    if (!target || (c === "apply" && !canApply(locked, leaving, problem))) return; // the reason is shown in the dialog
+    setAsking(null);
     const ok = c === "apply" ? await apply() : undefined;
-    if (c === "discard") revert();
-    if (leaveAfter(c, ok) === "leave") goMode("view");
+    if (c === "discard") { tokens.cancel(); setDraft((d) => discardScope(d, mode)); setFailed({}); setToast(null); }
+    if (leaveAfter(c, ok) === "leave") goMode(target);
   }
 
   const barOn = count > 0 || busy;
@@ -252,7 +249,7 @@ export function HomeScreen({ week, reg, catalog, icons, jobs, edit: editProp, da
 
   return (
     <JobsContext.Provider value={jobs}>
-    <Shell wide notice={NOTICE} mode={mode} onMode={goMode} retro={{ dot: !!bell?.undecided, onOpen: openRetro }}>
+    <Shell wide notice={NOTICE} mode={mode} onMode={go} retro={{ dot: !!bell?.undecided, onOpen: openRetro }}>
       {staleNote > 0 && (
         <p className="pd-banner" role="status">지난 날짜의 체크 {staleNote}개는 버렸습니다. <button type="button" className="pd-link2" onClick={() => setStaleNote(0)}>확인</button></p>
       )}
@@ -261,12 +258,12 @@ export function HomeScreen({ week, reg, catalog, icons, jobs, edit: editProp, da
           <EditView reg={reg} base={base} draft={draft} setDraft={setD} catalog={catalog} icons={icons} failed={failed} reader={reader} />
         ) : (
           <WeekView
-            data={view} edits={{ base, setDraft: setD, failed, finishTiming }} colors={colors} rank={rank} onEdit={() => goMode("edit")} pick={planner.pickMode(dayOpen)}
+            data={view} edits={{ base, setDraft: setD, failed, finishTiming }} colors={colors} rank={rank} onEdit={() => go("edit")} pick={planner.pickMode(dayOpen)}
             panel={(ctx) => <DayPanel icons={icons} planner={planner} data={dayData} loading={dayLoading} failed={dayFailed} onRetry={loadDay} open={dayOpen} onToggle={() => setDayOpen((o) => !o)} colors={colors} ctx={ctx} timers={timers} />}
           />
         )}
       </div>
-      {!edit && retroOpen && (
+      {retroOpen && (
         <RetroOverlayView icons={icons} colors={colors} locked={busy || reading} onClose={closeRetro} onLatest={(latest) => {
           bellRequests.current.cancel();
           setBell(latest);
@@ -276,14 +273,14 @@ export function HomeScreen({ week, reg, catalog, icons, jobs, edit: editProp, da
           router.refresh(); // the registered minutes may have changed
         }} />
       )}
-      {asking && (
-        <div className="pd-modalbg" onClick={() => setAsking(false)}>
+      {asking !== null && (
+        <div className="pd-modalbg" onClick={() => setAsking(null)}>
           <div className="pd-modal" ref={modal} role="dialog" aria-modal="true" aria-label="반영 안 된 변경" onClick={(e) => e.stopPropagation()}>
-            <p>반영 안 된 변경 {count}개</p>
-            <button type="button" className="pd-primary" autoFocus disabled={!canApply(locked, count, problem)} onClick={() => choose("apply")}>반영하고 나가기</button>
+            <p>반영 안 된 변경 {leaving}개</p>
+            <button type="button" className="pd-primary" autoFocus disabled={!canApply(locked, leaving, problem)} onClick={() => choose("apply")}>반영하고 나가기</button>
             {problem && <p className="pd-err" role="status">{problem}</p>}
             <button type="button" disabled={locked} onClick={() => choose("discard")}>버리고 나가기</button>
-            <button type="button" onClick={() => choose("stay")}>계속 수정</button>
+            <button type="button" onClick={() => setAsking(null)}>계속 수정</button>
           </div>
         </div>
       )}
