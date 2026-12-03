@@ -85,7 +85,7 @@
 .pd-ract { padding-top: 12px; margin-top: 12px; border-top: 1px solid var(--line); }
 .pd .pd-rbtn { min-height: 44px; min-width: 88px; padding: 0 18px; border-radius: var(--r-sm); border: 1px solid var(--line); background: transparent; color: var(--fg); font: inherit; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; }
 .pd .pd-rbtn.pd-primary { background: var(--fg); color: var(--bg); border-color: var(--fg); }
-.pd-rt2[data-faded="1"] { opacity: .45; }
+.pd-rt2[data-faded="1"] { opacity: .28; }
 
 /* the minutes popover: the app's name/color popover look, under the minutes button */
 .pd-editor.pd-upop { width: max-content; grid-template-columns: auto auto; align-items: center; gap: 8px; padding: 8px; }

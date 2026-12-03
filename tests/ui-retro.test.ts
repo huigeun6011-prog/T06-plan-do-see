@@ -75,9 +75,15 @@ describe("overlay text and filters", () => {
     expect(rowLine(row({ status: "on-time" }))).toEqual({ text: "완료", tone: "" });
     expect(rowLine(row({ status: "undone", blocked: false }))).toEqual({ text: "막힘", tone: "blocked" });
   });
-  it("a counter has no text under its pie", () => {
-    expect(rowLine({ ...row({ status: "undone" }), unitsDone: 3, unitsTarget: 7 })).toEqual({ text: "", tone: "blocked" });
-    expect(rowLine({ ...row({ status: "on-time" }), unitsDone: 7, unitsTarget: 7 })).toEqual({ text: "", tone: "" });
+  it("a counter shows done/target under its pie; blocked only when the row is blocked", () => {
+    expect(rowLine({ ...row({ status: "undone", blocked: false }), unitsDone: 3, unitsTarget: 7 })).toEqual({ text: "3/7", tone: "" });
+    expect(rowLine({ ...row({ status: "undone", blocked: true }), unitsDone: 3, unitsTarget: 7 })).toEqual({ text: "3/7", tone: "blocked" });
+    expect(rowLine({ ...row({ status: "on-time" }), unitsDone: 7, unitsTarget: 7 })).toEqual({ text: "7/7", tone: "" });
+  });
+  it("monthly rows say 막힘 only at a month-end miss", () => {
+    expect(rowLine(row({ periodKind: "monthly", status: "undone", done: false, blocked: true }))).toEqual({ text: "막힘", tone: "blocked" });
+    expect(rowLine(row({ periodKind: "monthly", status: "undone", done: false, blocked: false }))).toEqual({ text: "", tone: "" });
+    expect(rowLine(row({ periodKind: "monthly", status: "untimed", done: true }))).toEqual({ text: "완료", tone: "" });
   });
   it("only finished, on-plan rows fade", () => {
     expect(isFaded(row({ status: "on-time", done: true }))).toBe(true);

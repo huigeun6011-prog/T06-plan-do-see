@@ -57,14 +57,20 @@ export const minutesTone = (diff: number | null): Tone => (!diff ? "" : diff > 0
 // The time chip is a signed number of minutes; the others are counts.
 export const chipText = (chips: WeekRetroChips, key: DrillValue): string => (key === "time" ? signed(chips.time) : String(chips[key]));
 
-// What sits under a tile: `완료`, `막힘` (not finished), `+4분` (late, red), `−3분` (fast, blue). A counter shows no text: its pie says it.
-export function rowLine(row: Pick<WeekRetroTodo, "status" | "diffMinutes" | "unitsDone" | "unitsTarget">): { text: string; tone: Tone } {
+// What sits under a tile: `완료`, `막힘` (not finished), `+4분` (late, red), `−3분` (fast, blue); a counter shows `3/7`.
+// `막힘` is for weekly not-done rows and for monthly rows that missed the month end (`blocked`); partial month progress is not a block.
+type LineRow = Pick<WeekRetroTodo, "status" | "diffMinutes" | "unitsDone" | "unitsTarget" | "periodKind" | "blocked">;
+export function rowLine(row: LineRow): { text: string; tone: Tone } {
   const diff = row.diffMinutes === null ? "" : `${signed(row.diffMinutes)}${RETRO_OVERLAY_TEXT.minutes}`;
-  if (row.unitsTarget > 1) return { text: "", tone: row.unitsDone >= row.unitsTarget ? "" : "blocked" };
+  const blocked = row.periodKind === "monthly" ? row.blocked : true; // for a not-done row
+  if (row.unitsTarget > 1) {
+    const done = Math.min(row.unitsDone, row.unitsTarget);
+    return { text: `${done}/${row.unitsTarget}`, tone: done < row.unitsTarget && row.blocked ? "blocked" : "" };
+  }
   switch (row.status) {
     case "late": return { text: diff, tone: "late" };
     case "early": return { text: diff, tone: "fast" };
-    case "undone": return { text: RETRO_OVERLAY_TEXT.blocked, tone: "blocked" };
+    case "undone": return blocked ? { text: RETRO_OVERLAY_TEXT.blocked, tone: "blocked" } : { text: "", tone: "" };
     default: return { text: RETRO_OVERLAY_TEXT.done, tone: "" };
   }
 }
