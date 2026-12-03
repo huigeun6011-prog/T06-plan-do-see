@@ -31,6 +31,7 @@ export type WeekRetroTodo = {
   status: WeekRetroStatus;
   registeredMinutes: number | null;
   actualMinutesPerUnit: number | null;
+  exactMs: number | null;
   registrationDiffMinutes: number | null;
   missReason: string | null;
   runReasons: string[];
@@ -60,6 +61,9 @@ const BOSS_SQL = `t.entry_id IS NOT NULL AND t.character_id IS NOT NULL AND
 const RUN_SUMMARY_SQL = `JOIN LATERAL (
   SELECT sum(r.actual_minutes) AS actual, COALESCE(sum(r.units), 0) AS done_units,
     COALESCE(sum(r.units) FILTER (WHERE r.actual_minutes IS NOT NULL), 0) AS timed_units,
+    CASE WHEN count(*) = 1 AND sum(r.units) = 1
+      THEN trunc(EXTRACT(EPOCH FROM max(r.ended_at - r.started_at)) * 1000)::bigint
+    END AS exact_ms,
     COALESCE(array_agg(DISTINCT r.miss_reason ORDER BY r.miss_reason)
       FILTER (WHERE r.miss_reason IS NOT NULL), ARRAY[]::text[]) AS reasons
   FROM run_record r
@@ -78,7 +82,8 @@ const HAS_DIFF_SQL = `(${TIMED_CLEAR_SQL} AND abs(${REGISTRATION_DIFF_SQL}) >= 1
 const CURRENT_BOSS_MATCH_SQL = `e.root_id = t.entry_id AND e.title = t.title AND e.character_id = t.character_id
   AND ${CURRENT_WEEKLY_BOSS_SQL}`;
 
-type RetroTodoRecord = Omit<WeekRetroTodo, "actualMinutes" | "diffMinutes" | "status"> & {
+type RetroTodoRecord = Omit<WeekRetroTodo, "actualMinutes" | "diffMinutes" | "exactMs" | "status"> & {
+  exactMs: string | null;
   actualMinutes: string | null;
   diffMinutes: string | null;
   completed: boolean;
@@ -86,10 +91,11 @@ type RetroTodoRecord = Omit<WeekRetroTodo, "actualMinutes" | "diffMinutes" | "st
 };
 
 function presentTodo(record: RetroTodoRecord): WeekRetroTodo {
-  const { completed, totalActualMinutes: _total, actualMinutes, diffMinutes, ...row } = record;
+  const { completed, totalActualMinutes: _total, actualMinutes, diffMinutes, exactMs, ...row } = record;
   const diff = diffMinutes === null ? null : Number(diffMinutes);
   return {
     ...row, actualMinutes: actualMinutes === null ? null : Number(actualMinutes), diffMinutes: diff,
+    exactMs: exactMs === null ? null : Number(exactMs),
     status: !completed ? "undone" : diff === null ? "untimed" : diff > 0 ? "late" : diff < 0 ? "early" : "on-time",
   };
 }
@@ -147,7 +153,7 @@ async function getMonthlyRetroRows(sql: SqlClient, week: Retro["plan"], now: Dat
     ...row, periodKind: "monthly", targetCount: row.unitsTarget,
     status: row.done ? "untimed" : "undone",
     expectedMinutes: null, actualMinutes: null, diffMinutes: null,
-    registeredMinutes: null, actualMinutesPerUnit: null, registrationDiffMinutes: null,
+    registeredMinutes: null, actualMinutesPerUnit: null, exactMs: null, registrationDiffMinutes: null,
     runReasons: [], canUpdateRegistration: false, late: false,
   }));
 }
@@ -169,6 +175,7 @@ export async function getWeeklyRetro(sql: SqlClient, planId: string, now: Date):
         r.done_units >= t.target_count AS completed,
         ${REGISTERED_PER_UNIT_SQL} AS "registeredMinutes",
         ${ACTUAL_PER_UNIT_SQL} AS "actualMinutesPerUnit",
+        CASE WHEN t.target_count = 1 THEN r.exact_ms END AS "exactMs",
         CASE WHEN ${TIMED_CLEAR_SQL} THEN ${REGISTRATION_DIFF_SQL} END AS "registrationDiffMinutes",
         t.miss_reason AS "missReason", r.reasons AS "runReasons",
         (e.id IS NOT NULL AND active_owner.id IS NOT NULL AND COALESCE(${HAS_DIFF_SQL}, false))
