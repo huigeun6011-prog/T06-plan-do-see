@@ -76,14 +76,11 @@ export type DrinkStep = { minute: number; item: DopingItem };
 
 type CharacterRuns = { characterId: string; runs: UnitRun[] };
 type Packing = { blocks: UnitRun[][]; freeRuns: UnitRun[] };
-type Choice = Packing & { minutes: number; meso: number; blockScore: number; indices: number[] };
-type Selection = { minutes: number; meso: number; blockScore: number; choices: Choice[] };
 
 const {
   BLOCK_MINUTES, MIN_BLOCK_FILL, UNKNOWN_ITEM_MINUTES, SWITCH_MINUTES,
   MAX_RECOMMEND_RUNS, MAX_BUDGET_MINUTES, MAX_BLOCK_PERMUTATION_RUNS,
 } = DAY_PLAN;
-const FULL_BLOCK_WEIGHT = MAX_BUDGET_MINUTES + 1;
 
 const byTodo = (a: Run, b: Run) => a.todoId < b.todoId ? -1 : a.todoId > b.todoId ? 1 : 0;
 const sumMinutes = (runs: readonly UnitRun[]) => runs.reduce((sum, run) => sum + run.unitMinutes, 0);
@@ -92,10 +89,6 @@ const isHigh = (run: UnitRun) => run.level > 1;
 const topLevel = (runs: readonly UnitRun[]) => runs.reduce<Level>((top, run) => run.level > top ? run.level : top, 1);
 const blockCapacity = (longest: number) => Math.max(1, Math.ceil(longest / BLOCK_MINUTES)) * BLOCK_MINUTES;
 const largestHigh = (runs: readonly UnitRun[]) => runs.reduce((longest, run) => isHigh(run) ? Math.max(longest, run.unitMinutes) : longest, 0);
-const density = (meso: number, minutes: number) => minutes ? meso / minutes : Infinity;
-const byDensity = (a: UnitRun, b: UnitRun) =>
-  density(b.mesoPerUnit, b.unitMinutes) - density(a.mesoPerUnit, a.unitMinutes) || byTodo(a, b);
-
 // Each block and the free-run list are separate sequences. Missions interrupt a boss sequence.
 export function transitionMinutesFor(runs: readonly Pick<Run, "kind">[]): number {
   let gaps = 0;
@@ -132,219 +125,142 @@ function groupRuns(runs: readonly Run[]): CharacterRuns[] {
   return Array.from(byCharacter, ([characterId, units]) => ({ characterId, runs: units.sort(byTodo) }));
 }
 
-function selectedIndices(mask: number): number[] {
-  const indices: number[] = [];
-  while (mask) {
-    const bit = mask & -mask;
-    indices.push(31 - Math.clz32(bit));
-    mask ^= bit;
+type PickedRuns = { runs: UnitRun[]; minutes: number; meso: number };
+type BlockPick = {
+  opener: UnitRun;
+  same: PickedRuns;
+  lower: PickedRuns;
+  filled: boolean;
+};
+type RunOrder = ReadonlyMap<UnitRun, number>;
+
+const emptyPick: PickedRuns = { runs: [], minutes: 0, meso: 0 };
+const byOpener = (a: UnitRun, b: UnitRun) => b.level - a.level || b.unitMinutes - a.unitMinutes;
+
+function compareRunOrder(a: readonly UnitRun[], b: readonly UnitRun[], order: RunOrder): number {
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    if (a[i] !== b[i]) return (order.get(a[i]) ?? Infinity) - (order.get(b[i]) ?? Infinity);
   }
-  return indices;
+  return 0;
 }
 
-// For a stable tie, prefer the plan containing the first run on which the two picks differ.
+function comparePicks(a: PickedRuns, b: PickedRuns, order: RunOrder): number {
+  // With equal run minutes, comparing meso also compares meso per minute.
+  return b.minutes - a.minutes || b.meso - a.meso || compareRunOrder(a.runs, b.runs, order);
+}
+
 function earlierMask(mask: number, other: number): boolean {
   const different = mask ^ other;
   return (mask & (different & -different)) !== 0;
 }
 
-function exactChoices(runs: readonly UnitRun[], budget: number): Choice[] {
+function subsetChoices(
+  runs: readonly UnitRun[], budget: number, exact: boolean, order: RunOrder, useMeso = true,
+): PickedRuns[] {
+  if (!runs.length) return [emptyPick];
+  if (!exact) {
+    const sorted = runs.slice().sort((a, b) => b.unitMinutes - a.unitMinutes ||
+      (useMeso ? b.mesoPerUnit - a.mesoPerUnit : 0) || order.get(a)! - order.get(b)!);
+    const choices = new Map<number, PickedRuns>([[0, emptyPick]]);
+    for (let limit = 0; limit <= budget; limit++) {
+      let minutes = 0;
+      let meso = 0;
+      const selected = new Set<UnitRun>();
+      for (const run of sorted) {
+        if (minutes + run.unitMinutes > limit) continue;
+        minutes += run.unitMinutes;
+        meso += useMeso ? run.mesoPerUnit : 0;
+        selected.add(run);
+      }
+      const pick = { minutes, meso, runs: runs.filter((run) => selected.has(run)) };
+      const previous = choices.get(minutes);
+      if (!previous || comparePicks(pick, previous, order) < 0) choices.set(minutes, pick);
+    }
+    return [...choices.values()];
+  }
+
   const size = 1 << runs.length;
   const minutes = new Float64Array(size);
   const meso = new Float64Array(size);
-  const level = new Uint8Array(size);
-  const longest = new Float64Array(size);
-  const longCount = new Uint8Array(size);
-  const highCount = new Uint8Array(size);
-  const blockScores = new Int32Array(size);
-  const partitionScores = new Float64Array(size).fill(Infinity);
-  const firstBlock = new Int32Array(size);
-  const bestMaskAt = new Int32Array(budget + 1).fill(-1);
-  partitionScores[0] = 0;
-  bestMaskAt[0] = 0;
-
+  const bestMaskAt = new Map<number, number>([[0, 0]]);
   for (let mask = 1; mask < size; mask++) {
-    const firstBit = mask & -mask;
-    const rest = mask ^ firstBit;
-    const run = runs[31 - Math.clz32(firstBit)];
+    const bit = mask & -mask;
+    const rest = mask ^ bit;
+    const run = runs[31 - Math.clz32(bit)];
     minutes[mask] = minutes[rest] + run.unitMinutes;
     if (minutes[mask] > budget) continue;
-    meso[mask] = meso[rest] + run.mesoPerUnit;
-    level[mask] = Math.max(level[rest], run.level);
-    longest[mask] = isHigh(run) ? Math.max(longest[rest], run.unitMinutes) : longest[rest];
-    longCount[mask] = longCount[rest] + Number(isHigh(run) && run.unitMinutes > BLOCK_MINUTES);
-    highCount[mask] = highCount[rest] + Number(isHigh(run));
-    const capacity = blockCapacity(longest[mask]);
-    if (
-      level[mask] > 1 && (longCount[mask] === 0 || highCount[mask] === 1)
-      && minutes[mask] >= capacity * MIN_BLOCK_FILL && minutes[mask] <= capacity
-    ) {
-      const blocks = capacity / BLOCK_MINUTES;
-      blockScores[mask] = blocks * (level[mask] === 3 ? FULL_BLOCK_WEIGHT + 1 : 1);
-    }
-
-    if (level[mask] === 1) {
-      partitionScores[mask] = 0;
-    } else if (blockScores[mask]) {
-      // One block (or one indivisible long-run chain) already achieves the minimum score.
-      partitionScores[mask] = blockScores[mask];
-      firstBlock[mask] = mask;
-    } else {
-      if (!isHigh(run)) partitionScores[mask] = partitionScores[rest];
-      for (let restInBlock = rest; ; restInBlock = (restInBlock - 1) & rest) {
-        const block = restInBlock | firstBit;
-        if (blockScores[block]) {
-          const score = blockScores[block] + partitionScores[mask ^ block];
-          if (score < partitionScores[mask] ||
-              (score === partitionScores[mask] && Number.isFinite(score) && earlierMask(block, firstBlock[mask]))) {
-            partitionScores[mask] = score;
-            firstBlock[mask] = block;
-          }
-        }
-        if (restInBlock === 0) break;
-      }
-    }
-
-    if (!Number.isFinite(partitionScores[mask])) continue;
-    const other = bestMaskAt[minutes[mask]];
-    if (other < 0 || meso[mask] > meso[other] ||
-        (meso[mask] === meso[other] && (partitionScores[mask] < partitionScores[other] ||
-          (partitionScores[mask] === partitionScores[other] && earlierMask(mask, other))))) {
-      bestMaskAt[minutes[mask]] = mask;
+    meso[mask] = meso[rest] + (useMeso ? run.mesoPerUnit : 0);
+    const other = bestMaskAt.get(minutes[mask]);
+    if (other === undefined || meso[mask] > meso[other] ||
+        (meso[mask] === meso[other] && earlierMask(mask, other))) {
+      bestMaskAt.set(minutes[mask], mask);
     }
   }
+  return [...bestMaskAt.values()].map((mask) => ({
+    minutes: minutes[mask], meso: meso[mask], runs: runs.filter((_, index) => mask & (1 << index)),
+  }));
+}
 
-  const choices: Choice[] = [];
-  for (const mask of bestMaskAt) {
-    if (mask <= 0) continue;
-    const blocks: UnitRun[][] = [];
-    const freeRuns: UnitRun[] = [];
-    for (let remaining = mask; remaining;) {
-      const block = firstBlock[remaining];
-      if (block) {
-        blocks.push(selectedIndices(block).map((index) => runs[index]));
-        remaining ^= block;
-      } else {
-        const bit = remaining & -remaining;
-        freeRuns.push(runs[31 - Math.clz32(bit)]);
-        remaining ^= bit;
+function compareBlocks(a: BlockPick, b: BlockPick, order: RunOrder): number {
+  return Number(b.filled) - Number(a.filled) || byOpener(a.opener, b.opener) ||
+    order.get(a.opener)! - order.get(b.opener)! ||
+    b.same.minutes - a.same.minutes || comparePicks(a.lower, b.lower, order) ||
+    compareRunOrder(a.same.runs, b.same.runs, order);
+}
+
+function chooseBlock(
+  opener: UnitRun, runs: readonly UnitRun[], budget: number, exact: boolean, order: RunOrder,
+): BlockPick {
+  const capacity = blockCapacity(opener.unitMinutes);
+  const slack = Math.min(capacity, budget) - opener.unitMinutes;
+  const candidates = runs.filter((run) => run !== opener && run.level <= opener.level && canJoin([opener], run));
+  const same = subsetChoices(candidates.filter((run) => run.level === opener.level), slack, exact, order, false);
+  const lower = subsetChoices(candidates.filter((run) => run.level < opener.level), slack, exact, order);
+  let best: BlockPick = { opener, same: emptyPick, lower: emptyPick, filled: opener.unitMinutes >= capacity * MIN_BLOCK_FILL };
+  for (const samePick of same) {
+    for (const lowerPick of lower) {
+      const fill = samePick.minutes + lowerPick.minutes;
+      if (fill > slack) continue;
+      const pick = { opener, same: samePick, lower: lowerPick, filled: opener.unitMinutes + fill >= capacity * MIN_BLOCK_FILL };
+      if (compareBlocks(pick, best, order) < 0) best = pick;
+    }
+  }
+  return best;
+}
+
+function chooseFree(
+  characters: CharacterRuns[], budget: number, entered: ReadonlySet<string>,
+  exact: ReadonlySet<string>, order: RunOrder,
+): PickedRuns {
+  // Index the frontier by budget cost, including switches, and score it by boss minutes.
+  let byCost = new Map<number, PickedRuns>();
+  for (const { characterId, runs } of characters) {
+    const choices = subsetChoices(runs.filter((run) => !isHigh(run)), budget, exact.has(characterId), order);
+    const next = new Map(byCost);
+    for (const [cost, previous] of [[0, emptyPick] as const, ...byCost]) {
+      const switchCost = !entered.has(characterId) && (entered.size || previous.runs.length) ? SWITCH_MINUTES : 0;
+      for (const choice of choices) {
+        if (!choice.runs.length) continue;
+        const totalCost = cost + choice.minutes + switchCost;
+        if (totalCost > budget) continue;
+        const pick = {
+          runs: [...previous.runs, ...choice.runs], minutes: previous.minutes + choice.minutes, meso: previous.meso + choice.meso,
+        };
+        const other = next.get(totalCost);
+        if (!other || comparePicks(pick, other, order) < 0) next.set(totalCost, pick);
       }
     }
-    choices.push({ blocks, freeRuns, minutes: minutes[mask], meso: meso[mask], blockScore: partitionScores[mask], indices: selectedIndices(mask) });
+    byCost = next;
   }
-  return choices;
+  let best = emptyPick;
+  for (const pick of byCost.values()) if (comparePicks(pick, best, order) < 0) best = pick;
+  return best;
 }
 
 function canJoin(block: readonly UnitRun[], run: UnitRun): boolean {
   const longest = largestHigh(block);
   if (isHigh(run) && (longest > BLOCK_MINUTES || run.unitMinutes > BLOCK_MINUTES)) return false;
   return sumMinutes(block) + run.unitMinutes <= blockCapacity(longest);
-}
-
-function greedyChoices(runs: readonly UnitRun[], budget: number): Choice[] {
-  const remaining = new Set(runs.slice().sort(byDensity));
-  const groups: UnitRun[][] = [];
-  for (const run of remaining) {
-    if (!isHigh(run)) continue;
-    const block = [run];
-    const minimum = blockCapacity(run.unitMinutes) * MIN_BLOCK_FILL;
-    for (const candidate of remaining) {
-      if (sumMinutes(block) >= minimum) break;
-      if (candidate !== run && canJoin(block, candidate) && sumMinutes(block) + candidate.unitMinutes <= budget) {
-        block.push(candidate);
-      }
-    }
-    if (sumMinutes(block) < minimum || sumMinutes(block) > budget) continue;
-    groups.push(block);
-    for (const picked of block) remaining.delete(picked);
-  }
-  for (const run of remaining) if (!isHigh(run)) groups.push([run]);
-  const byRun = new Map(runs.map((run, index) => [run, index]));
-  const options = groups.map((group) => {
-    const level = topLevel(group);
-    const minutes = sumMinutes(group);
-    const meso = sumMeso(group);
-    const count = level === 1 ? 0 : blockCapacity(largestHigh(group)) / BLOCK_MINUTES;
-    return { group, level, minutes, meso, blockScore: count * (level === 3 ? FULL_BLOCK_WEIGHT + 1 : 1) };
-  }).sort((a, b) => density(b.meso, b.minutes) - density(a.meso, a.minutes) ||
-    a.minutes - b.minutes || a.blockScore - b.blockScore);
-
-  const choices = new Map<number, Choice>();
-  for (let limit = 0; limit <= budget; limit++) {
-    const choice: Choice = { minutes: 0, meso: 0, blockScore: 0, blocks: [], freeRuns: [], indices: [] };
-    for (const option of options) {
-      if (choice.minutes + option.minutes > limit) continue;
-      choice.minutes += option.minutes;
-      choice.meso += option.meso;
-      choice.blockScore += option.blockScore;
-      if (option.level === 1) choice.freeRuns.push(...option.group);
-      else choice.blocks.push(option.group);
-      choice.indices.push(...option.group.map((run) => byRun.get(run)!));
-    }
-    if (!choice.indices.length) continue;
-    choice.indices.sort((a, b) => a - b);
-    const other = choices.get(choice.minutes);
-    if (!other || choice.meso > other.meso ||
-        (choice.meso === other.meso && (choice.blockScore < other.blockScore ||
-          (choice.blockScore === other.blockScore && earlierChoice(choice, other))))) {
-      choices.set(choice.minutes, choice);
-    }
-  }
-  return [...choices.values()];
-}
-
-const EMPTY_CHOICE: Choice = { minutes: 0, meso: 0, blockScore: 0, blocks: [], freeRuns: [], indices: [] };
-const EMPTY_SELECTION: Selection = { minutes: 0, meso: 0, blockScore: 0, choices: [] };
-
-function earlierChoice(a: Choice, b: Choice): boolean | undefined {
-  for (let i = 0; i < Math.max(a.indices.length, b.indices.length); i++) {
-    const left = a.indices[i] ?? Infinity;
-    const right = b.indices[i] ?? Infinity;
-    if (left !== right) return left < right;
-  }
-}
-
-function select(characters: CharacterRuns[], budget: number, entered: ReadonlySet<string>): Choice[] {
-  let byMinute: (Selection | undefined)[] = new Array(budget + 1);
-  for (const [index, { characterId, runs }] of characters.entries()) {
-    const choices = [
-      EMPTY_CHOICE,
-      ...(runs.length <= MAX_RECOMMEND_RUNS ? exactChoices(runs, budget) : greedyChoices(runs, budget)),
-    ];
-    const next: (Selection | undefined)[] = new Array(budget + 1);
-    // Keep the empty plan outside the frontier so a zero-minute pick still incurs a later switch.
-    for (const previous of [EMPTY_SELECTION, ...byMinute]) {
-      if (!previous) continue;
-      for (const choice of choices) {
-        if (previous === EMPTY_SELECTION && choice === EMPTY_CHOICE) continue;
-        const switchNeeded = choice !== EMPTY_CHOICE && !entered.has(characterId) &&
-          (entered.size > 0 || previous !== EMPTY_SELECTION);
-        const minutes = previous.minutes + choice.minutes + (switchNeeded ? SWITCH_MINUTES : 0);
-        if (minutes > budget) continue;
-        const meso = previous.meso + choice.meso;
-        const blockScore = previous.blockScore + choice.blockScore;
-        const other = next[minutes];
-        if (other && meso < other.meso) continue;
-        if (other && meso === other.meso) {
-          if (blockScore > other.blockScore) continue;
-          if (blockScore === other.blockScore) {
-            let earlier: boolean | undefined;
-            for (let i = 0; i <= index && earlier === undefined; i++) {
-              const pick = i === index ? choice : previous.choices[i] ?? EMPTY_CHOICE;
-              earlier = earlierChoice(pick, other.choices[i]);
-            }
-            if (!earlier) continue;
-          }
-        }
-        const prefix = previous === EMPTY_SELECTION ? new Array<Choice>(index).fill(EMPTY_CHOICE) : previous.choices;
-        next[minutes] = { minutes, meso, blockScore, choices: [...prefix, choice] };
-      }
-    }
-    byMinute = next;
-  }
-  let best = EMPTY_SELECTION;
-  for (const option of byMinute) if (option && option.meso > best.meso) best = option;
-  return best.choices;
 }
 
 function packOwn(runs: readonly UnitRun[]): Packing {
@@ -547,91 +463,110 @@ export function arrange(runs: readonly Run[], items: readonly DopingItem[]): Pla
   return finish(characters, characters.map(({ runs }) => [packOwn(runs)]), items);
 }
 
-function addFillers(characters: CharacterRuns[], packings: Packing[], budget: number, entered: ReadonlySet<string>) {
-  let used = 0;
-  const started = new Set(entered);
-  for (const [index, { blocks, freeRuns }] of packings.entries()) {
-    if (!blocks.length && !freeRuns.length) continue;
-    const { characterId } = characters[index];
-    used += sumMinutes(blocks.flat()) + sumMinutes(freeRuns) +
-      (started.size && !started.has(characterId) ? SWITCH_MINUTES : 0);
-    started.add(characterId);
-  }
-
-  function spend(characterId: string, minutes: number): boolean {
-    const cost = minutes + (started.size && !started.has(characterId) ? SWITCH_MINUTES : 0);
-    if (cost > budget - used) return false;
-    used += cost;
-    started.add(characterId);
-    return true;
-  }
-
-  const missions: { run: UnitRun; characterId: string; packing: Packing; remaining: number }[] = [];
-  for (const [index, { characterId, runs }] of characters.entries()) {
-    const packing = packings[index];
-    const remaining = new Map<string, number>();
-    for (const run of runs) if (run.kind === "mission") remaining.set(run.todoId, (remaining.get(run.todoId) ?? 0) + 1);
-    const unpacked: UnitRun[] = [];
-    for (const run of runs) {
-      if (run.kind === "mission") {
-        missions.push({ run, characterId, packing, remaining: remaining.get(run.todoId)! });
-      } else if (run.mesoPerUnit === 0) {
-        const block = packing.blocks.find((block) => run.level <= topLevel(block) && canJoin(block, run));
-        if (!block) unpacked.push(run);
-        else if (spend(characterId, run.unitMinutes)) block.push(run);
-      }
-    }
-    const filler = packOwn(unpacked);
-    for (const block of filler.blocks) {
-      const minutes = sumMinutes(block);
-      if (minutes >= blockCapacity(largestHigh(block)) * MIN_BLOCK_FILL && spend(characterId, minutes)) {
-        packing.blocks.push(block);
-      } else {
-        filler.freeRuns.push(...block.filter((run) => !isHigh(run)));
-      }
-    }
-    for (const run of filler.freeRuns.sort(byTodo)) if (spend(characterId, run.unitMinutes)) packing.freeRuns.push(run);
-  }
-  missions.sort((a, b) => a.remaining - b.remaining);
-  for (const { run, characterId, packing } of missions) if (spend(characterId, run.unitMinutes)) packing.freeRuns.push(run);
-}
+type Recommendation = {
+  packings: Packing[];
+  blocks: BlockPick[];
+  free: PickedRuns;
+  missions: UnitRun[];
+};
 
 const fitBudget = (minutes: number) => Math.min(MAX_BUDGET_MINUTES, Math.max(0, Math.floor(minutes)));
+const runOrder = (characters: CharacterRuns[]) => new Map(
+  characters.flatMap(({ runs }) => runs).map((run, index) => [run, index]),
+);
 
-function recommendPackings(characters: CharacterRuns[], budget: number, entered: ReadonlySet<string>): Packing[] {
-  const paid = characters.map(({ characterId, runs }) => ({
-    characterId, runs: runs.filter((run) => run.kind !== "mission" && run.mesoPerUnit > 0 && run.unitMinutes <= budget),
-  }));
-  const choices = select(paid, budget, entered);
-  // Copy the containers before assigning leftover runs. Individual units are immutable.
-  const packings = characters.map((_, index): Packing => ({
-    blocks: choices[index]?.blocks.map((block) => [...block]) ?? [],
-    freeRuns: [...(choices[index]?.freeRuns ?? [])],
-  }));
-  addFillers(characters, packings, budget, entered);
-  return packings.map((packing) => {
-    const selected = [...packing.blocks.flat(), ...packing.freeRuns];
-    const bosses = new Map<string, UnitRun>();
-    const unique = selected.filter((run) => {
-      if (run.kind !== "boss") return true;
-      const first = bosses.get(run.todoId);
-      if (first) {
-        first.batchUnits = (first.batchUnits ?? 1) + 1;
-        first.unitMinutes += run.unitMinutes;
-        first.mesoPerUnit += run.mesoPerUnit;
-        return false;
+function recommendPackings(
+  characters: CharacterRuns[], budget: number, entered: ReadonlySet<string>, order = runOrder(characters),
+): Recommendation {
+  const packings = characters.map((): Packing => ({ blocks: [], freeRuns: [] }));
+  const started = new Set(entered);
+  const switchCost = (id: string) => started.size && !started.has(id) ? SWITCH_MINUTES : 0;
+  const remaining = new Map(characters.map(({ characterId, runs }, index) => [characterId, {
+    runs: new Set(runs.filter((run) => run.kind !== "mission" && run.unitMinutes <= budget)),
+    packing: packings[index],
+  }]));
+  const exact = new Set([...remaining].filter(([, { runs }]) => runs.size <= MAX_RECOMMEND_RUNS).map(([id]) => id));
+  const openers = [...remaining.values()].flatMap(({ runs }) => [...runs].filter(isHigh)).sort(byOpener);
+  const blocks: BlockPick[] = [];
+  while (true) {
+    let block: BlockPick | undefined;
+    for (const opener of openers) {
+      const { characterId } = opener;
+      const { runs } = remaining.get(characterId)!;
+      const available = budget - switchCost(characterId);
+      if (!runs.has(opener) || opener.unitMinutes > available) continue;
+      const candidate = chooseBlock(opener, [...runs], available, exact.has(characterId), order);
+      if (candidate.filled) {
+        block = candidate;
+        break;
       }
-      bosses.set(run.todoId, { ...run });
-      return true;
-    });
-    if (unique.length === selected.length) return packing;
-    return packOwn(unique.map((run) => bosses.get(run.todoId) ?? run).sort(byTodo));
+      block ??= candidate;
+    }
+    if (!block) break;
+    blocks.push(block);
+    const { opener, same, lower } = block;
+    const { characterId } = opener;
+    const { runs, packing } = remaining.get(characterId)!;
+    const picked = [opener, ...same.runs, ...lower.runs];
+    packing.blocks.push(picked);
+    for (const run of picked) runs.delete(run);
+    budget -= opener.unitMinutes + same.minutes + lower.minutes + switchCost(characterId);
+    started.add(characterId);
+  }
+
+  const free = chooseFree(characters.map(({ characterId }) => ({
+    characterId, runs: [...remaining.get(characterId)!.runs],
+  })), budget, started, exact, order);
+  for (const run of free.runs) {
+    const { characterId } = run;
+    remaining.get(characterId)!.packing.freeRuns.push(run);
+    budget -= run.unitMinutes + switchCost(characterId);
+    started.add(characterId);
+  }
+
+  const counters = characters.flatMap(({ runs }) => {
+    const counts = new Map<string, number>();
+    const missions = runs.filter((run) => run.kind === "mission");
+    for (const run of missions) counts.set(run.todoId, (counts.get(run.todoId) ?? 0) + 1);
+    return missions.map((run) => ({ run, count: counts.get(run.todoId)! }));
+  }).sort((a, b) => a.count - b.count);
+  const missions: UnitRun[] = [];
+  for (const { run } of counters) {
+    const { characterId } = run;
+    const cost = run.unitMinutes + switchCost(characterId);
+    if (cost > budget) continue;
+    remaining.get(characterId)!.packing.freeRuns.push(run);
+    missions.push(run);
+    budget -= cost;
+    started.add(characterId);
+  }
+
+  return { packings: packings.map(batchSelectedBosses), blocks, free, missions };
+}
+
+function batchSelectedBosses(packing: Packing): Packing {
+  const selected = packingRuns(packing);
+  const bosses = new Map<string, UnitRun>();
+  const unique = selected.filter((run) => {
+    if (run.kind !== "boss") return true;
+    const first = bosses.get(run.todoId);
+    if (first) {
+      first.batchUnits = (first.batchUnits ?? 1) + 1;
+      first.unitMinutes += run.unitMinutes;
+      first.mesoPerUnit += run.mesoPerUnit;
+      return false;
+    }
+    bosses.set(run.todoId, { ...run });
+    return true;
   });
+  if (unique.length === selected.length) return packing;
+  return packOwn(unique.map((run) => bosses.get(run.todoId) ?? run).sort(byTodo));
 }
 
 export function recommend(runs: readonly Run[], items: readonly DopingItem[], minutes: number): Plan {
   const characters = groupRuns(runs);
-  return finish(characters, recommendPackings(characters, fitBudget(minutes), new Set()).map((packing) => [packing]), items);
+  const { packings } = recommendPackings(characters, fitBudget(minutes), new Set());
+  return finish(characters, packings.map((packing) => [packing]), items);
 }
 
 export const mustDoCandidates = (runs: readonly Run[], characterId: string): Run[] =>
@@ -681,6 +616,15 @@ function packingRuns(packing: Packing): UnitRun[] {
   return [...packing.blocks.flat(), ...packing.freeRuns];
 }
 
+function compareRecommendations(a: Recommendation, b: Recommendation, order: RunOrder): number {
+  for (let i = 0; i < Math.min(a.blocks.length, b.blocks.length); i++) {
+    const difference = compareBlocks(a.blocks[i], b.blocks[i], order);
+    if (difference) return difference;
+  }
+  return b.blocks.length - a.blocks.length || comparePicks(a.free, b.free, order) ||
+    b.missions.length - a.missions.length || compareRunOrder(a.missions, b.missions, order);
+}
+
 function recommendOptional(
   runs: readonly Run[], ranges: ReadonlyMap<string, PinRange>, budget: number,
 ): Map<string, Packing> {
@@ -696,26 +640,21 @@ function recommendOptional(
     return true;
   });
   const entered = new Set(ranges.keys());
-  let best = new Map<string, Packing>();
-  let bestMeso = -Infinity;
-  let bestUnits = -1;
+  const order = runOrder(characters);
+  let best: { candidates: CharacterRuns[]; recommendation: Recommendation } | undefined;
   for (const firstId of first.length ? first : [undefined]) {
     for (const lastId of last.length ? last : [undefined]) {
       const candidates = characters.filter(({ characterId }) =>
         (ranges.get(characterId)?.last !== FIRST || characterId === firstId) &&
         (ranges.get(characterId)?.first !== LAST || characterId === lastId));
-      const packings = recommendPackings(candidates, budget, entered);
-      const picked = packings.flatMap(packingRuns);
-      const meso = sumMeso(picked);
-      const units = picked.reduce((sum, run) => sum + (run.batchUnits ?? 1), 0);
-      if (meso > bestMeso || (meso === bestMeso && units > bestUnits)) {
-        best = new Map(candidates.map(({ characterId }, i) => [characterId, packings[i]]));
-        bestMeso = meso;
-        bestUnits = units;
+      const recommendation = recommendPackings(candidates, budget, entered, order);
+      if (!best || compareRecommendations(recommendation, best.recommendation, order) < 0) {
+        best = { candidates, recommendation };
       }
     }
   }
-  return best;
+  return new Map(best?.candidates.map(({ characterId }, index) =>
+    [characterId, best.recommendation.packings[index]]));
 }
 
 export function recommendWithMustDos(
