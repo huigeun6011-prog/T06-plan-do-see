@@ -94,13 +94,33 @@ export function groupCandidates(rows: readonly WeekRetroCandidate[]): { characte
   return [...out.values()];
 }
 
-export type OverlayChoice = { on: boolean; minutes: number };
-// Every row starts checked, at last week's actual minutes per unit.
+// One decision unit: applied or not, the minutes it would change to, the registered minutes it is compared with, and the recommendation.
+export type OverlayChoice = { on: boolean; minutes: number; base: number; recommended: number };
+// Every unit starts applied, at last week's actual minutes per unit (the recommendation).
 export const overlayChoices = (rows: readonly WeekRetroCandidate[]): Record<string, OverlayChoice> =>
-  Object.fromEntries(rows.map((r) => [r.entryId, { on: true, minutes: clampMinutes(r.actualMinutesPerUnit ?? 1) }]));
-// `적용` sends the checked rows only; an empty list (nothing checked, or `넘기기`) just marks the week decided.
+  Object.fromEntries(rows.map((r) => {
+    const recommended = clampMinutes(r.actualMinutesPerUnit ?? 1);
+    return [r.entryId, { on: true, minutes: recommended, base: r.registeredMinutes ?? 0, recommended }];
+  }));
+// A unit counts (and is sent) only when it is applied and its minutes differ from the registered ones.
+const changed = (c: OverlayChoice): boolean => c.on && clampMinutes(c.minutes) !== c.base;
+export const appliedCount = (choices: Record<string, OverlayChoice>, entryIds: readonly string[]): number =>
+  entryIds.filter((id) => choices[id] && changed(choices[id])).length;
+// `적용` sends the changed units only; an empty list (nothing changed, or `넘기기`) just marks the week decided.
 export const overlayChanges = (choices: Record<string, OverlayChoice>): { entryId: string; minutes: number }[] =>
-  Object.entries(choices).flatMap(([entryId, c]) => (c.on ? [{ entryId, minutes: clampMinutes(c.minutes) }] : []));
+  Object.entries(choices).flatMap(([entryId, c]) => (changed(c) ? [{ entryId, minutes: clampMinutes(c.minutes) }] : []));
+// `추천으로 되돌리기` is only useful when the value differs from the recommendation.
+export const canRestore = (c: OverlayChoice): boolean => c.minutes !== c.recommended;
+
+// The measured time as `mm:ss.s` (minutes may pass 59), cut to a tenth of a second.
+export function exactText(ms: number): string {
+  const tenths = Math.floor(Math.max(0, ms) / 100);
+  const m = Math.floor(tenths / 600);
+  const s = Math.floor((tenths % 600) / 10);
+  return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${tenths % 10}`;
+}
+// Red when the measured time is longer than the registered minutes, green when it is not.
+export const pillTone = (ms: number, registeredMinutes: number | null): "late" | "ok" => (registeredMinutes !== null && ms > registeredMinutes * 60000 ? "late" : "ok");
 
 export const FACE_PATH = "/maple/job-faces";
 export const faceSrc = (jobKey: string | null): string | null => (jobKey ? `${FACE_PATH}/${encodeURIComponent(jobKey)}.webp` : null);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WeekRetroRow } from "../db/weekly-retro";
-import { chipText, clampMinutes, decisionRows, faceLetters, faceSrc, filterGroups, groupCandidates, matchesRetroDrill, minutesTone, overlayChanges, overlayChoices, rowLine, isFaded, weekNeighbors } from "../lib/ui/retro";
+import { chipText, clampMinutes, decisionRows, faceLetters, faceSrc, filterGroups, groupCandidates, matchesRetroDrill, minutesTone, overlayChanges, overlayChoices, appliedCount, canRestore, exactText, pillTone, rowLine, isFaded, weekNeighbors } from "../lib/ui/retro";
 
 const row = (o: Partial<WeekRetroRow> = {}): WeekRetroRow => ({
   todoId: "t", entryId: "e1", characterId: "c", characterName: "A", title: "하드 스우", expectedMinutes: 15, actualMinutes: 17, diffMinutes: 2, status: "late",
@@ -20,14 +20,30 @@ describe("the question after a week", () => {
   it("only bosses with a difference and an updatable registration are asked about", () => {
     expect(decisionRows(rows).map((r) => r.entryId)).toEqual(["a", "f"]);
   });
-  it("every row starts checked at last week's actual minutes; only checked rows are sent", () => {
+  it("every unit starts applied at the recommendation; only changed, applied units are sent", () => {
     const choices = overlayChoices(decisionRows(rows));
-    expect(choices).toEqual({ a: { on: true, minutes: 17 }, f: { on: true, minutes: 12 } });
+    expect(choices).toEqual({ a: { on: true, minutes: 17, base: 15, recommended: 17 }, f: { on: true, minutes: 12, base: 15, recommended: 12 } });
     expect(overlayChanges(choices)).toEqual([{ entryId: "a", minutes: 17 }, { entryId: "f", minutes: 12 }]);
-    choices.a = { on: false, minutes: 17 };
-    choices.f = { on: true, minutes: 11 };
+    expect(appliedCount(choices, ["a", "f"])).toBe(2);
+    choices.a = { ...choices.a, on: false };
+    choices.f = { ...choices.f, minutes: 11 };
     expect(overlayChanges(choices)).toEqual([{ entryId: "f", minutes: 11 }]);
-    expect(overlayChanges({ a: { on: false, minutes: 3 } })).toEqual([]); // nothing checked = same as skipping
+    choices.f = { ...choices.f, minutes: 15 }; // back to the registered value: unchanged, not sent
+    expect(overlayChanges(choices)).toEqual([]);
+    expect(appliedCount(choices, ["a", "f"])).toBe(0);
+  });
+  it("restoring is only offered when the value differs from the recommendation", () => {
+    expect(canRestore({ on: true, minutes: 17, base: 15, recommended: 17 })).toBe(false);
+    expect(canRestore({ on: true, minutes: 18, base: 15, recommended: 17 })).toBe(true);
+  });
+  it("exact time text and pill tone", () => {
+    expect(exactText(1038700)).toBe("17:18.7");
+    expect(exactText(583600)).toBe("09:43.6");
+    expect(exactText(3725500)).toBe("62:05.5");
+    expect(exactText(0)).toBe("00:00.0");
+    expect(pillTone(1038700, 16)).toBe("late"); // 17:18.7 > 16:00
+    expect(pillTone(763700, 15)).toBe("ok");
+    expect(pillTone(1000, null)).toBe("ok");
   });
   it("the stepper stays between 1 and 10000", () => {
     expect([clampMinutes(0), clampMinutes(-5), clampMinutes(12.4), clampMinutes(99999), clampMinutes(NaN)]).toEqual([1, 1, 12, 10000, 1]);

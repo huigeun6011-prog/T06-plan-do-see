@@ -6,7 +6,7 @@ import { applyChanges } from "../../lib/ui/apply-client";
 import { nextFocusIndex } from "../../lib/ui/leave";
 import { koMessage } from "../../lib/ui/messages";
 import {
-  DRILL_VALUES, chipText, faceLetters, filterGroups, groupCandidates, minutesTone, overlayChanges, overlayChoices, rowLine, isFaded, clampMinutes,
+  DRILL_VALUES, chipText, faceLetters, filterGroups, groupCandidates, minutesTone, overlayChanges, overlayChoices, appliedCount, canRestore, exactText, pillTone, rowLine, isFaded, clampMinutes,
   type DrillValue, type OverlayChoice, type Tone, type RetroOverlay,
 } from "../../lib/ui/retro";
 import { RETRO_OVERLAY_TEXT as T } from "../../lib/ui/retro-text";
@@ -29,21 +29,67 @@ function Tile({ title, isBoss, icons, period }: { title: string; isBoss: boolean
 }
 
 // The timer icon of the home cell with minutes beside it (blank when there is no number, so tiles keep their height).
-function Clock({ minutes, tone }: { minutes: number | null; tone?: Tone }) {
+function Clock({ minutes, tone, label }: { minutes: number | null; tone?: Tone; label?: string }) {
   return (
     <span className="pd-tm" data-tone={tone || undefined} aria-hidden="true">
-      {minutes === null ? null : <><svg viewBox="0 0 12 12"><circle cx="6" cy="7" r="4" /><path d="M6 7V4.8M4.5 1.2h3" /></svg>{minutes}{T.minutes}</>}
+      {minutes === null ? null : <><svg viewBox="0 0 12 12"><circle cx="6" cy="7" r="4" /><path d="M6 7V4.8M4.5 1.2h3" /></svg>{label ? `${label} ` : ""}{minutes}{T.minutes}</>}
     </span>
   );
 }
 
-type CardProps = { name: string | null; color: string | null; jobKey: string | null; children: React.ReactNode };
-function Card({ name, color, jobKey, children }: CardProps) { // same grammar as the home character card
+type CardProps = { name: string | null; color: string | null; jobKey: string | null; right: string; children: React.ReactNode };
+// One card per character: a band tinted with its color (small face, name, a count at the right), the boss units below.
+function Card({ name, color, jobKey, right, children }: CardProps) {
   return (
     <section className="pd-rgrp" style={color ? ({ "--cc": color } as CSSProperties) : undefined} aria-label={name ?? undefined}>
-      <div className="pd-rpor"><CharacterFace name={name ?? ""} jobKey={jobKey} />{name && <span className="pd-rjob" title={name}>{name}</span>}</div>
-      <div className="pd-rbl">{children}</div>
+      <header className="pd-rband"><CharacterFace name={name ?? ""} jobKey={jobKey} /><b title={name ?? undefined}>{name}</b><span>{right}</span></header>
+      {children}
     </section>
+  );
+}
+
+// exactMs arrives with the row from the server (the measured time of the week); null when there was no measurement.
+const exactOf = (r: object): number | null => (r as { exactMs?: number | null }).exactMs ?? null;
+
+function Unit({ row, choice, icons, editing, onToggle, onEdit, onChange }: {
+  row: RetroOverlay["decisionRows"][number]; choice: OverlayChoice; icons: ReadonlyMap<string, string>; editing: boolean;
+  onToggle: () => void; onEdit: (open: boolean) => void; onChange: (minutes: number) => void;
+}) {
+  const edit = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null);
+  const exact = exactOf(row);
+  const tone = minutesTone(clampMinutes(choice.minutes) - choice.base);
+  useEffect(() => { // the editor: focus the number, close on a click outside, give the focus back to the button
+    if (!editing) return;
+    box.current?.querySelector("input")?.focus();
+    const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node) && !edit.current?.contains(e.target as Node)) onEdit(false); };
+    document.addEventListener("mousedown", away);
+    return () => document.removeEventListener("mousedown", away);
+  }, [editing]); // eslint-disable-line react-hooks/exhaustive-deps
+  const close = () => { onEdit(false); edit.current?.focus(); };
+  return (
+    <div className="pd-unit" data-off={choice.on ? undefined : "1"}>
+      <button type="button" className="pd-unitbtn" aria-pressed={choice.on} aria-label={`${row.title}, ${T.before} ${choice.base}${T.minutes}, ${T.changed} ${choice.minutes}${T.minutes}`} onClick={onToggle} />
+      {choice.on && <span className="pd-chk" aria-hidden="true">✓</span>}
+      <span className="pd-ucol"><Clock minutes={choice.base} label={T.before} /><Tile title={row.title} isBoss icons={icons} /></span>
+      <span className="pd-umid" aria-hidden="true"><svg className="pd-rarrow" viewBox="0 0 20 20"><path d="M3 10h13M11 5l5 5-5 5" /></svg></span>
+      <span className="pd-ucol">
+        <button type="button" ref={edit} className="pd-unitedit pd-tm" data-tone={tone || undefined} aria-expanded={editing} aria-label={`${row.title} ${T.edit}`} onClick={() => onEdit(!editing)} onKeyDown={(e) => { if (e.key === "Escape" && editing) { e.preventDefault(); e.stopPropagation(); close(); } }}>
+          <svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="7" r="4" /><path d="M6 7V4.8M4.5 1.2h3" /></svg>{T.changed} {choice.minutes}{T.minutes}
+        </button>
+        <Tile title={row.title} isBoss icons={icons} />
+        <span className="pd-pill2" data-tone={exact === null ? undefined : pillTone(exact, row.registeredMinutes)} aria-hidden={exact === null || undefined}>{exact === null ? "" : exactText(exact)}</span>
+      </span>
+      {editing && (
+        <div className="pd-uedit" ref={box} onKeyDown={(e) => {
+          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+          else if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") { e.preventDefault(); close(); }
+        }}>
+          <Stepper label={row.title} value={choice.minutes} min={1} max={10000} onChange={(n) => onChange(clampMinutes(n))} />
+          <button type="button" className="pd-rbtn pd-restore" disabled={!canRestore(choice)} onClick={() => onChange(choice.recommended)}>{T.restore}</button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -53,6 +99,7 @@ function Decision({ retro, icons, colors, locked, onBusy, onDecided }: { retro: 
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const [error, setError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null); // the unit whose minutes are being edited
   const set = (id: string, patch: Partial<OverlayChoice>) => setChoices((c) => ({ ...c, [id]: { ...c[id], ...patch } }));
 
   // Double-click guard: the ref blocks a second call before the busy state has rendered.
@@ -79,20 +126,14 @@ function Decision({ retro, icons, colors, locked, onBusy, onDecided }: { retro: 
     <div className="pd-rdec" aria-busy={busy || undefined}>
       <h2 className="pd-rh">{T.decide}</h2>
       {groupCandidates(retro.decisionRows).map((g) => (
-        <Card key={g.characterId} name={g.characterName} color={colors.get(g.characterId) ?? g.characterColor} jobKey={jobs.get(g.characterId) ?? null}>
-          {g.rows.map((r) => {
-            const c = choices[r.entryId];
-            const tone = minutesTone(r.registrationDiffMinutes);
-            return (
-              <div key={r.entryId} className="pd-rrow2" data-off={c.on ? undefined : "1"}>
-                <span className="pd-rcol"><Clock minutes={r.registeredMinutes} /><Tile title={r.title} isBoss icons={icons} /></span>
-                <span className="pd-rmd" aria-hidden="true"><svg className="pd-rarrow" viewBox="0 0 20 20"><path d="M3 10h13M11 5l5 5-5 5" /></svg></span>
-                <span className="pd-rcol"><Clock minutes={r.actualMinutesPerUnit} tone={tone} /><Tile title={r.title} isBoss icons={icons} /></span>
-                <span className="pd-rmd pd-rstep"><Stepper label={r.title} value={c.minutes} min={1} max={10000} disabled={!c.on} onChange={(n) => set(r.entryId, { minutes: clampMinutes(n) })} /></span>
-                <span className="pd-rmd pd-rcheck"><button type="button" role="checkbox" aria-checked={c.on} aria-label={`${r.title} ${T.apply}`} className="pd-rck" onClick={() => set(r.entryId, { on: !c.on })} /></span>
-              </div>
-            );
-          })}
+        <Card key={g.characterId} name={g.characterName} color={colors.get(g.characterId) ?? g.characterColor} jobKey={jobs.get(g.characterId) ?? null}
+          right={`${appliedCount(choices, g.rows.map((r) => r.entryId))}${T.changedCount}`}>
+          <div className="pd-rbody pd-ugrid">
+            {g.rows.map((r) => (
+              <Unit key={r.entryId} row={r} choice={choices[r.entryId]} icons={icons} editing={editing === r.entryId}
+                onToggle={() => set(r.entryId, { on: !choices[r.entryId].on })} onEdit={(open) => setEditing(open ? r.entryId : null)} onChange={(n) => set(r.entryId, { minutes: n })} />
+            ))}
+          </div>
         </Card>
       ))}
       {error && <p className="pd-err" role="alert">{error}</p>}
@@ -146,7 +187,8 @@ export function RetroOverlayView({ startId, icons, colors, locked, onClose, onDe
   useEffect(() => {
     sheet.current?.focus();
     const key = (ev: KeyboardEvent) => {
-      if (ev.key === "Escape") { ev.preventDefault(); ev.stopPropagation(); close(); }
+      // an open minutes editor takes the Esc first
+      if (ev.key === "Escape") { if ((ev.target as Element).closest?.('.pd-uedit, .pd-unitedit[aria-expanded="true"]')) return; ev.preventDefault(); ev.stopPropagation(); close(); }
       else if (ev.key === "Tab") {
         const els = [...(sheet.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
         ev.preventDefault();
@@ -186,8 +228,8 @@ export function RetroOverlayView({ startId, icons, colors, locked, onClose, onDe
               ))}
             </ul>
             {groups.length === 0 ? <p className="pd-dim pd-rmid">{T.empty}</p> : groups.map((g) => (
-              <Card key={g.characterId ?? "-"} name={g.characterName} color={(g.characterId && colors.get(g.characterId)) || g.characterColor} jobKey={g.jobKey}>
-                <div className="pd-rflow">
+              <Card key={g.characterId ?? "-"} name={g.characterName} color={(g.characterId && colors.get(g.characterId)) || g.characterColor} jobKey={g.jobKey} right={`${g.rows.length}${T.bossCount}`}>
+                <div className="pd-rflow pd-rbody">
                   {g.rows.map((r) => {
                     const line = rowLine(r);
                     const monthly = r.periodKind === "monthly";
