@@ -10,7 +10,7 @@ import { cycleCount, unitsToSend } from "../../lib/ui/pizza";
 import { formatMinutes, hasAnyTodos, orderBySaved } from "../../lib/ui/week-ui";
 import { isLockedDone } from "../../lib/ui/week-draft";
 import { BossCell } from "../components/BossCell";
-import { IconTile } from "../components/IconTile";
+import { CharacterFace } from "../components/CharacterFace";
 import { Section } from "../components/Shell";
 import { SummaryPanel } from "../components/SummaryPanel";
 import type { WeekData, WeekGroup, WeekTodo } from "./types";
@@ -161,7 +161,7 @@ function CharacterCardView({ card, color, ctx }: { card: Card; color?: string; c
   return (
     <article className="pd-char" aria-label={card.name} style={color ? ({ "--cc": color } as CSSProperties) : undefined}>
       <div className="pd-portrait">
-        <IconTile label={card.name} size={72} />
+        <CharacterFace name={card.name} />
         <span className="pd-job" title={card.name}>{card.name}</span>
       </div>
       <div className="pd-right">

@@ -1,47 +1,44 @@
 "use client";
 import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { bossImageUrl } from "../../lib/boss-icons";
+import { difficultyKey } from "../../lib/ui/boss-cell";
 import { applyChanges } from "../../lib/ui/apply-client";
 import { nextFocusIndex } from "../../lib/ui/leave";
 import { koMessage } from "../../lib/ui/messages";
 import {
-  DRILL_VALUES, chipText, faceLetters, faceSrc, filterGroups, groupCandidates, minutesTone, overlayChanges, overlayChoices, previousText, rowLine, clampMinutes,
+  DRILL_VALUES, chipText, faceLetters, filterGroups, groupCandidates, minutesTone, overlayChanges, overlayChoices, previousText, rowLine, clampMinutes,
   type DrillValue, type OverlayChoice, type RetroOverlay,
 } from "../../lib/ui/retro";
 import { RETRO_OVERLAY_TEXT as T } from "../../lib/ui/retro-text";
+import { CharacterFace } from "../components/CharacterFace";
 import { Spinner } from "../components/Spinner";
 import { Stepper } from "./EditView";
 import { loadRetroOverlayAction } from "./retro-actions";
 
 const FOCUSABLE = "button:not(:disabled), input:not(:disabled)";
 
-// Square portrait with the character color as outline; the first two letters stand in until the job face exists (or fails to load).
-function Face({ jobKey, name }: { jobKey: string | null; name: string | null }) {
-  const src = faceSrc(jobKey);
-  const [failed, setFailed] = useState(false);
+// The mission/boss tile of the home cell: difficulty-colored frame, boss icon or the first two letters. The name lives in title/aria-label only.
+function Tile({ title, isBoss, icons }: { title: string; isBoss: boolean; icons: ReadonlyMap<string, string> }) {
+  const url = isBoss ? bossImageUrl(icons, title) : null;
+  const letters = faceLetters(title);
   return (
-    <span className="pd-rface" aria-hidden="true">
-      {src && !failed ? <img src={src} alt="" width={56} height={56} onError={() => setFailed(true)} /> : faceLetters(name)}
+    <span className="pd-ico" role="img" aria-label={title} title={title} data-n={letters.length > 1 ? 2 : 1} data-d={isBoss ? difficultyKey(title) ?? undefined : undefined}>
+      {url ? <img src={url} alt="" width={50} height={50} /> : <span aria-hidden="true">{letters}</span>}
     </span>
   );
 }
 
-function BossIcon({ title, icons }: { title: string; icons: ReadonlyMap<string, string> }) {
-  const url = bossImageUrl(icons, title);
-  return <span className="pd-roico" aria-hidden="true">{url ? <img src={url} alt="" width={30} height={30} /> : faceLetters(title)}</span>;
-}
-
 type CardProps = { name: string | null; color: string | null; jobKey: string | null; children: React.ReactNode };
-function Card({ name, color, jobKey, children }: CardProps) {
+function Card({ name, color, jobKey, children }: CardProps) { // same grammar as the home character card
   return (
     <section className="pd-rgrp" style={color ? ({ "--cc": color } as CSSProperties) : undefined} aria-label={name ?? undefined}>
-      <div className="pd-rpor"><Face jobKey={jobKey} name={name} />{name && <span className="pd-rjob" title={name}>{name}</span>}</div>
+      <div className="pd-rpor"><CharacterFace name={name ?? ""} jobKey={jobKey} />{name && <span className="pd-rjob" title={name}>{name}</span>}</div>
       <div className="pd-rbl">{children}</div>
     </section>
   );
 }
 
-function Decision({ retro, icons, locked, onBusy, onDecided }: { retro: RetroOverlay; icons: ReadonlyMap<string, string>; locked: boolean; onBusy: (busy: boolean) => void; onDecided: (planId: string) => void }) {
+function Decision({ retro, icons, colors, locked, onBusy, onDecided }: { retro: RetroOverlay; icons: ReadonlyMap<string, string>; colors: ReadonlyMap<string, string>; locked: boolean; onBusy: (busy: boolean) => void; onDecided: (planId: string) => void }) {
   const jobs = useMemo(() => new Map(retro.groups.map((g) => [g.characterId, g.jobKey])), [retro]);
   const [choices, setChoices] = useState<Record<string, OverlayChoice>>(() => overlayChoices(retro.decisionRows));
   const [busy, setBusy] = useState(false);
@@ -73,14 +70,13 @@ function Decision({ retro, icons, locked, onBusy, onDecided }: { retro: RetroOve
     <div className="pd-rdec" aria-busy={busy || undefined}>
       <h2 className="pd-rh">{T.decide}</h2>
       {groupCandidates(retro.decisionRows).map((g) => (
-        <Card key={g.characterId} name={g.characterName} color={g.characterColor} jobKey={jobs.get(g.characterId) ?? null}>
+        <Card key={g.characterId} name={g.characterName} color={colors.get(g.characterId) ?? g.characterColor} jobKey={jobs.get(g.characterId) ?? null}>
           {g.rows.map((r) => {
             const c = choices[r.entryId];
             const tone = minutesTone(r.registrationDiffMinutes);
             return (
               <div key={r.entryId} className="pd-rrow2" data-off={c.on ? undefined : "1"}>
-                <BossIcon title={r.title} icons={icons} />
-                <span className="pd-ron">{r.title}</span>
+                <Tile title={r.title} isBoss icons={icons} />
                 <span className="pd-rtx" data-tone={tone || undefined}>{`${T.before} ${r.registeredMinutes}${T.minutes} → ${T.lastWeek} ${r.actualMinutesPerUnit}${T.minutes}`}</span>
                 <span className="pd-rctl">
                   <Stepper label={r.title} value={c.minutes} min={1} max={10000} disabled={!c.on} onChange={(n) => set(r.entryId, { minutes: clampMinutes(n) })} />
@@ -102,7 +98,7 @@ function Decision({ retro, icons, locked, onBusy, onDecided }: { retro: RetroOve
 }
 
 // The weekly retro as a sheet over the home. One payload per week: the chips only filter it on the client.
-export function RetroOverlayView({ startId, icons, locked, onClose, onDecided }: { startId: string | undefined; icons: Record<string, string>; locked: boolean; onClose: () => void; onDecided: (planId: string) => void }) {
+export function RetroOverlayView({ startId, icons, colors, locked, onClose, onDecided }: { startId: string | undefined; icons: Record<string, string>; colors: ReadonlyMap<string, string>; locked: boolean; onClose: () => void; onDecided: (planId: string) => void }) {
   const iconMap = useMemo(() => new Map(Object.entries(icons)), [icons]);
   const [retro, setRetro] = useState<RetroOverlay | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
@@ -173,7 +169,7 @@ export function RetroOverlayView({ startId, icons, locked, onClose, onDecided }:
         {state === "ready" && !retro && <p className="pd-dim pd-rmid">{T.empty}</p>}
         {state === "ready" && retro && (
           <div key={retro.plan.root_id}>
-            {decide && <Decision retro={retro} icons={iconMap} locked={locked} onBusy={setDeciding} onDecided={onDecided} />}
+            {decide && <Decision retro={retro} icons={iconMap} colors={colors} locked={locked} onBusy={setDeciding} onDecided={onDecided} />}
             <ul className="pd-rchips">
               {DRILL_VALUES.map((k) => (
                 <li key={k}>
@@ -186,17 +182,19 @@ export function RetroOverlayView({ startId, icons, locked, onClose, onDecided }:
               ))}
             </ul>
             {groups.length === 0 ? <p className="pd-dim pd-rmid">{T.empty}</p> : groups.map((g) => (
-              <Card key={g.characterId ?? "-"} name={g.characterName} color={g.characterColor} jobKey={g.jobKey}>
-                {g.rows.map((r) => {
-                  const line = rowLine(r);
-                  return (
-                    <div key={r.todoId} className="pd-rrow2">
-                      <BossIcon title={r.title} icons={iconMap} />
-                      <span className="pd-ron">{r.title}</span>
-                      <span className="pd-rtx" data-tone={line.tone || undefined}>{line.text}<span className="pd-dim">{` · ${previousText(r.previous)}`}</span></span>
-                    </div>
-                  );
-                })}
+              <Card key={g.characterId ?? "-"} name={g.characterName} color={(g.characterId && colors.get(g.characterId)) || g.characterColor} jobKey={g.jobKey}>
+                <div className="pd-rflow">
+                  {g.rows.map((r) => {
+                    const line = rowLine(r);
+                    return (
+                      <div key={r.todoId} className="pd-rtile">
+                        <Tile title={r.title} isBoss={r.isBoss} icons={iconMap} />
+                        <span className="pd-rtx" data-tone={line.tone || undefined}>{line.text}</span>
+                        <span className="pd-rtx pd-dim">{previousText(r.previous)}</span>
+                      </div>
+                    );
+                  })}
+                </div>
               </Card>
             ))}
           </div>

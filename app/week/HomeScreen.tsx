@@ -11,6 +11,8 @@ import { koMessage } from "../../lib/ui/messages";
 import { applyDraftToWeek, baselineOf } from "../../lib/ui/week-draft";
 import { modeOnPop, shouldRefreshOnSwitch, switchTo, type Mode } from "../../lib/ui/mode";
 import { Shell } from "../components/Shell";
+import { JobsContext } from "../components/CharacterFace";
+import type { JobRow } from "../../lib/ui/jobs";
 import { NOTICE } from "../../lib/ui/week-ui";
 import type { RegistrationData } from "../register/types";
 import { allCharacterColors } from "../../lib/ui/summary-chart";
@@ -30,7 +32,7 @@ import type { WeekData } from "./types";
 const TOAST_MS = 3000;
 
 // One screen, two modes. Nothing is sent until `반영`; every change waits in the draft.
-export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: dayProp = false }: { week: WeekData; reg: RegistrationData; catalog: CatalogRow[]; icons: Record<string, string>; edit: boolean; day?: boolean }) {
+export function HomeScreen({ week, reg, catalog, icons, jobs, edit: editProp, day: dayProp = false }: { week: WeekData; reg: RegistrationData; catalog: CatalogRow[]; icons: Record<string, string>; jobs: JobRow[]; edit: boolean; day?: boolean }) {
   const router = useRouter();
   // The mode is client state: the URL only gives its first value (and follows back/forward).
   const [mode, setMode] = useState<Mode>(editProp ? "edit" : "view");
@@ -237,6 +239,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: day
   }, [restored]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
+    <JobsContext.Provider value={jobs}>
     <Shell wide notice={NOTICE} mode={mode} onMode={goMode} retro={{ dot: !!bell?.undecided, onOpen: openRetro }}>
       {staleNote > 0 && (
         <p className="pd-banner" role="status">지난 날짜의 체크 {staleNote}개는 버렸습니다. <button type="button" className="pd-link2" onClick={() => setStaleNote(0)}>확인</button></p>
@@ -252,7 +255,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: day
         )}
       </div>
       {!edit && retroOpen && (
-        <RetroOverlayView startId={bell?.planId} icons={icons} locked={busy || reading} onClose={closeRetro} onDecided={(planId) => {
+        <RetroOverlayView startId={bell?.planId} icons={icons} colors={colors} locked={busy || reading} onClose={closeRetro} onDecided={(planId) => {
           setBell((b) => (b && b.planId === planId ? { ...b, undecided: false } : b));
           closeRetro();
           router.refresh(); // the registered minutes may have changed
@@ -288,5 +291,6 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: day
           </button>
         </div>
     </Shell>
+    </JobsContext.Provider>
   );
 }
