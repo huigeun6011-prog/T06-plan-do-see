@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { bossImageUrl } from "../../lib/boss-icons";
 import { difficultyKey } from "../../lib/ui/boss-cell";
 import { applyChanges } from "../../lib/ui/apply-client";
@@ -62,30 +62,45 @@ function Unit({ row, choice, icons, editing, onToggle, onEdit, onChange }: {
     if (!editing) return;
     box.current?.querySelector("input")?.focus();
     const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node) && !edit.current?.contains(e.target as Node)) onEdit(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); close(); } }; // wherever the focus is; the sheet's own Esc steps aside while an editor is open
     document.addEventListener("mousedown", away);
-    return () => document.removeEventListener("mousedown", away);
+    document.addEventListener("keydown", esc);
+    return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
   }, [editing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useLayoutEffect(() => { // keep the popover inside the sheet (8px margin): shift it sideways after layout
+    const el = box.current;
+    const sheet = el?.closest(".pd-rsheet");
+    if (!editing || !el || !sheet) return;
+    el.style.left = "0px";
+    const r = el.getBoundingClientRect();
+    const s = sheet.getBoundingClientRect();
+    const m = 8;
+    const shift = r.right > s.right - m ? s.right - m - r.right : 0;
+    el.style.left = `${Math.max(shift, s.left + m - r.left)}px`;
+  }, [editing]);
   const close = () => { onEdit(false); edit.current?.focus(); };
   return (
-    <div className="pd-unit" data-off={choice.on ? undefined : "1"}>
+    <div className="pd-ucard" data-off={choice.on ? undefined : "1"}>
       <button type="button" className="pd-unitbtn" aria-pressed={choice.on} aria-label={`${row.title}, ${T.ariaBefore} ${choice.base}${T.minutes}, ${T.ariaAfter} ${choice.minutes}${T.minutes}`} onClick={onToggle} />
       {choice.on && <span className="pd-chk" aria-hidden="true">✓</span>}
       <span className="pd-ucol"><Clock minutes={choice.base} /><Tile title={row.title} isBoss icons={icons} /></span>
       <span className="pd-umid" aria-hidden="true"><svg className="pd-rarrow" viewBox="0 0 20 20"><path d="M3 10h13M11 5l5 5-5 5" /></svg></span>
       <span className="pd-ucol">
-        <button type="button" ref={edit} className="pd-unitedit pd-tm" data-tone={tone || undefined} aria-expanded={editing} aria-label={`${row.title} ${T.edit}`} onClick={() => onEdit(!editing)} onKeyDown={(e) => { if (e.key === "Escape" && editing) { e.preventDefault(); e.stopPropagation(); close(); } }}>
+        <button type="button" ref={edit} className="pd-unitedit pd-tm" data-tone={tone || undefined} aria-expanded={editing} aria-label={`${row.title} ${T.edit}`} onClick={() => onEdit(!editing)}>
           <svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="7" r="4" /><path d="M6 7V4.8M4.5 1.2h3" /></svg>{choice.minutes}{T.minutes}
         </button>
         <Tile title={row.title} isBoss icons={icons} />
         <span className="pd-pill2" data-tone={exact === null ? undefined : pillTone(exact, row.registeredMinutes)} aria-hidden={exact === null || undefined}>{exact === null ? "" : exactText(exact)}</span>
       </span>
       {editing && (
-        <div className="pd-uedit" ref={box} onKeyDown={(e) => {
-          if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
-          else if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") { e.preventDefault(); close(); }
+        <div className="pd-npop pd-upop" ref={box} role="group" aria-label={`${row.title} ${T.edit}`} onKeyDown={(e) => {
+          if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") { e.preventDefault(); close(); }
         }}>
-          <Stepper label={row.title} value={choice.minutes} min={1} max={10000} onChange={(n) => onChange(clampMinutes(n))} />
-          <button type="button" className="pd-rbtn pd-restore" disabled={!canRestore(choice)} onClick={() => onChange(choice.recommended)}>{T.restore}</button>
+          <span className="pd-tstep">
+            <Stepper label="분" value={choice.minutes} min={1} max={10000} onChange={(n) => onChange(clampMinutes(n))} />
+            <span className="pd-unit">{T.minutes}</span>
+          </span>
+          <button type="button" className="pd-rbtn pd-restore" disabled={!canRestore(choice)} onClick={() => { onChange(choice.recommended); box.current?.querySelector("input")?.focus(); }}>{T.restore}</button>
         </div>
       )}
     </div>
@@ -187,7 +202,7 @@ export function RetroOverlayView({ startId, icons, colors, locked, onClose, onDe
     sheet.current?.focus();
     const key = (ev: KeyboardEvent) => {
       // an open minutes editor takes the Esc first
-      if (ev.key === "Escape") { if ((ev.target as Element).closest?.('.pd-uedit, .pd-unitedit[aria-expanded="true"]')) return; ev.preventDefault(); ev.stopPropagation(); close(); }
+      if (ev.key === "Escape") { if (document.querySelector(".pd-upop")) return; ev.preventDefault(); ev.stopPropagation(); close(); }
       else if (ev.key === "Tab") {
         const els = [...(sheet.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [])];
         ev.preventDefault();
