@@ -159,11 +159,11 @@ function CharacterCardView({ card, color, ctx }: { card: Card; color?: string; c
   const remaining = groups.reduce((n, g) => n + g.totals.remaining_minutes, 0);
   const rows = [pair(card, (g) => g.bosses, ctx.rank), pair(card, (g) => g.missions, ctx.rank), pair(card, (g) => g.others, ctx.rank)];
   return (
-    <article className="pd-char" aria-label={card.name} style={color ? ({ "--cc": color } as CSSProperties) : undefined}>
-      <div className="pd-portrait">
+    <article className="pd-char pd-charcard" aria-label={card.name} style={color ? ({ "--cc": color } as CSSProperties) : undefined}>
+      <header className="pd-charband">
         <CharacterFace name={card.name} />
-        <span className="pd-job" title={card.name}>{card.name}</span>
-      </div>
+        <b title={card.name}>{card.name}</b>
+      </header>
       <div className="pd-right">
         <p className="pd-sr">{`완료 ${done}/${total}, 남은 ${formatMinutes(remaining)}`}</p>
         {rows.map((items, i) => <TileRow key={i} items={items} owner={card.name} ctx={ctx} />)}

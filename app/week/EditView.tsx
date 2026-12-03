@@ -473,12 +473,12 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader 
     const problem = ownerProblem(entries, catalog);
     const openEntry = entries.find((e) => e.id === open);
     return (
-      <article className="pd-char" data-hidden={o.hidden ? "1" : undefined} data-new={o.isNew ? "1" : undefined} data-failed={failed[o.id] ? "1" : undefined} data-over={dragOver === o.id ? "1" : undefined} aria-busy={busyOwner === o.id || undefined}
+      <article className="pd-char pd-charcard" data-hidden={o.hidden ? "1" : undefined} data-new={o.isNew ? "1" : undefined} data-failed={failed[o.id] ? "1" : undefined} data-over={dragOver === o.id ? "1" : undefined} aria-busy={busyOwner === o.id || undefined}
         onDragOver={o.hidden ? undefined : (ev) => { if (ev.dataTransfer.types.includes("Files")) { ev.preventDefault(); setDragOver(o.id); } }}
         onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) setDragOver(null); }}
         onDrop={o.hidden ? undefined : (ev) => { ev.preventDefault(); setDragOver(null); void importImage(o, ev.dataTransfer.files[0]); }}
         key={o.id} aria-label={o.name} style={colors.get(o.id) ? ({ "--cc": colors.get(o.id) } as CSSProperties) : undefined}>
-        <div className="pd-portrait">
+        <header className="pd-charband">
           <CharacterFace name={o.name} />
           <span className="pd-nameline">
             <button type="button" className="pd-job pd-jobbtn" title="이름과 색 바꾸기" aria-expanded={pop === o.id} onClick={() => setPop(pop === o.id ? null : o.id)}>{o.name || "이름 없음"}</button>
@@ -493,7 +493,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader 
               <Ib icon="trash" label="캐릭터 삭제" danger onClick={() => hideChar(o, true)} />
             </div>
           )}
-        </div>
+        </header>
         <div className="pd-right">
           {!o.hidden && (
             <>

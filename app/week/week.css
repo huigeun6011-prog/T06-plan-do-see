@@ -44,6 +44,15 @@
   .pd-char { display: grid; grid-template-columns: 88px 1fr; gap: 16px 20px; align-items: start; }
 }
 
+/* Character bands on the real Home and Edit cards. */
+.pd-char.pd-charcard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; }
+.pd-charcard > .pd-right:not(:empty) { margin: 16px; }
+.pd-charband { --pd-icon: 28px; position: relative; display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: color-mix(in srgb, var(--cc, var(--line)) 16%, var(--card)); border-radius: calc(var(--r-card) - 2px) calc(var(--r-card) - 2px) 0 0; font-size: .9rem; }
+.pd-charband > .pd-icon { outline: 2px solid var(--cc, var(--line)); outline-offset: 1px; margin: 2px; }
+.pd-charband > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-charband > .pd-del { flex: none; white-space: nowrap; }
+.pd-charcard[data-hidden="1"] > .pd-charband { border-radius: calc(var(--r-card) - 2px); }
+
 /* ===== top summary panel ===== */
 .pd-sum2 { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); padding: 20px; display: flex; flex-wrap: wrap; gap: 20px 32px; }
 .pd-rings { display: flex; gap: 10px; flex: none; flex-wrap: nowrap; }
@@ -156,19 +165,20 @@
 
 /* ===== edit mode ===== */
 .pd-char[data-hidden="1"] { opacity: .5; border-style: dashed; }
-.pd-nameline { position: relative; display: flex; justify-content: center; max-width: 100%; }
-.pd-jobbtn { border: 0; cursor: pointer; }
+.pd-nameline { flex: 1; min-width: 0; }
+.pd-charband .pd-jobbtn { display: block; max-width: 100%; }
 .pd-jobbtn:hover { filter: brightness(.96); } .pd-jobbtn:active { filter: brightness(.92); }
 .pd { --swatch: 32px; --swatch-gap: 8px; --swatch-cols: 6; --npop-w: calc(var(--swatch-cols) * var(--swatch) + (var(--swatch-cols) - 1) * var(--swatch-gap) + 26px); }
-.pd-npop { position: absolute; z-index: 15; top: 36px; left: 0; width: var(--npop-w); max-width: calc(100vw - 24px); box-sizing: border-box; display: grid; gap: 10px; padding: 12px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.18); }
+.pd-npop { position: absolute; z-index: 15; top: 100%; left: 0; width: var(--npop-w); max-width: calc(100vw - 24px); box-sizing: border-box; display: grid; gap: 10px; padding: 12px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.18); }
 .pd-swatches { display: grid; grid-template-columns: repeat(var(--swatch-cols), var(--swatch)); gap: var(--swatch-gap); justify-content: center; }
 .pd-swatches button { width: var(--swatch); height: var(--swatch); border-radius: 6px; border: 2px solid transparent; cursor: pointer; }
 .pd-swatches button:hover { filter: brightness(.97); }
 .pd-swatches button:active { transform: scale(.92); }
 .pd-swatches button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .pd-swatches button[aria-pressed="true"] { border-color: var(--fg); }
-.pd-cact { display: grid; grid-template-columns: repeat(2, 40px); gap: 4px; }
-.pd-cact .pd-ib:last-child { grid-column: 1 / -1; width: 84px; }
+/* A hidden card's opacity creates its own stacking context. */
+.pd-charcard[data-hidden="1"]:has(.pd-npop) { position: relative; z-index: 15; }
+.pd-cact { display: flex; flex: none; gap: 4px; }
 .pd .pd-ib { width: 40px; height: 40px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--tile); display: grid; place-items: center; color: var(--fg); }
 .pd-ib svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .pd-ib:hover { background: var(--line); } .pd-ib:active { filter: brightness(.92); }
