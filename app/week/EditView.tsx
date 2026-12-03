@@ -75,7 +75,7 @@ function Ib({ icon, label, onClick, disabled, danger }: { icon: keyof typeof PAT
   );
 }
 
-function Stepper({ label, value, min, max, onChange, disabled }: { label: string; value: number; min: number; max: number; onChange: (n: number) => void; disabled?: boolean }) {
+export function Stepper({ label, value, min, max, onChange, disabled }: { label: string; value: number; min: number; max: number; onChange: (n: number) => void; disabled?: boolean }) {
   return (
     <span className="pd-stepper" role="group" aria-label={label}>
       <button type="button" aria-label={`${label} 줄이기`} disabled={disabled || value <= min} onClick={() => onChange(value - 1)}>−</button>

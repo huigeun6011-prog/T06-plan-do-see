@@ -118,8 +118,8 @@
 
 
 /* ===== shared form bits (were in register.css) ===== */
-.pd { --err: #b3261e; --danger: #d9483b; }
-.pd[data-theme="dark"] { --err: #ff8a80; --danger: #ff7a6e; }
+.pd { --err: #b3261e; --danger: #d9483b; --fast: #2f6fb5; --blocked: #7a5ca3; }
+.pd[data-theme="dark"] { --err: #ff8a80; --danger: #ff7a6e; --fast: #8ab8ee; --blocked: #bba2dc; }
 .pd input { font: inherit; color: inherit; background: var(--tile); border: 1px solid var(--line); border-radius: var(--r-sm); min-height: 44px; padding: 0 12px; box-sizing: border-box; min-width: 0; width: 100%; }
 .pd input:focus-visible { outline: none; border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
 .pd [aria-invalid="true"] { border-color: var(--err); outline: 1px solid var(--err); }
@@ -304,14 +304,14 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 
 /* doping level: icons inside the image box, bottom-left (2px inset), ignoring the pointer */
 /* doping plate (variant A): a small card straddling the bottom-left edge of the image, 8px of it below the edge */
-.pd-dope { position: absolute; left: 4px; top: 76px; transform: translateY(calc(-100% + 8px)); display: flex; gap: 1px; padding: 2px 3px; box-sizing: border-box; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 1px 3px rgba(20,24,32,.25); pointer-events: none; }
+.pd-dope { position: absolute; left: 4px; top: 76px; transform: translateY(calc(-100% + 4px)); display: flex; gap: 1px; padding: 2px 3px; box-sizing: border-box; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 1px 3px rgba(20,24,32,.25); pointer-events: none; }
 .pd-dope img { display: block; width: 18px; height: 18px; }
 /* two icons overlap by 8px: the champion icon (coin management) in front, the MVP icon peeking out behind it; plate ~36px wide */
 .pd-dope[data-two="1"] { gap: 0; }
 .pd-dope[data-two="1"] img:first-child { position: relative; z-index: 1; filter: drop-shadow(0 0 1px var(--card)) drop-shadow(0 0 1px var(--card)); }
 .pd-dope[data-two="1"] img + img { margin-left: -8px; }
-/* the plate hangs ~8px into the reward line: every boss cell keeps that room so the texts stay aligned */
-.pd-cell[data-kind="boss"] .pd-info { margin-top: 10px; }
+/* the plate hangs 4px below the icon, into the same 4px gap the time line has above it: top and bottom match */
+.pd-cell[data-kind="boss"] .pd-info { margin-top: 0; }
 .pd-cell[data-done="true"] .pd-dope { opacity: .45; }
 /* neutral selected chip (the period colors belong to the cycle chips) */
 .pd .pd-seg3.pd-neutral button[aria-pressed="true"] { background: var(--line); border-color: var(--dim); color: var(--fg); }
