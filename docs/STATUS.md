@@ -60,7 +60,7 @@ ALEPH task 6: a Plan-Do-See diary for the owner's weekly MapleStory (KR) boss ro
 
 ## In flight
 
-Retro overlay, step 1 (2026-12-03): Implementer `798fff15` (codex) on `feat/retro-data` (worktree `retro-data`): previous-week data, 1-minute decision list without average, undecided flag for the bell, `data/job-aliases.csv`, face webp script. Step 2 (UI worker: overlay, bell, chips on the client, home boss cell bottom gap) starts after it returns.
+Retro overlay (2026-12-03): step 1 Implementer `798fff15` returned PARTIAL on `feat/retro-data` (`86d84fc`, `eea2617`: previous-week data, 1-minute decision list without average, bell flag, `data/job-aliases.csv` + `jobKeyForName`; tests 644 passed/2 skipped and build passed per its report, not yet re-run by me). NOT done: the face webp script, because `sharp` is not in package.json (waiting for the human). Step 2 UI worker `e78ea2fe` (claude, auto) on `feat/retro-overlay-ui` (base `feat/retro-data`, worktree `retro-overlay-ui`, dev server port 3017): overlay, bell, chips on the client, home boss cell gap; faces fall back to two letters until the files exist.
 
 The UI refinement is complete on `feat/today-plan-replanning` (`6a94b1a`), with the local dev preview on port 3017. The UI worker returned from `feat/today-pin-history-ui`. On the integrated branch 359 UI and planner tests passed and `npm run build` passed. Browser QA on the test branch verified tap-to-pin and unpin, the pin background and removal of the colored selection outline, first/last placement after recommendation, both directions of switching history versions with portraits and no timers or rewards, and 72 px timers with no overhang at a 360 px viewport. The isolated test fixtures were removed. No production release has been approved.
 
