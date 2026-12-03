@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { activePins, candidateCharacters, narrowByCharacter, pinAria, samePins, setPin, tapListPin } from "../lib/ui/day-narrow";
+import { activePins, candidateCharacters, narrowByCharacter, runsForRecommendation, pinAria, samePins, setPin, tapListPin } from "../lib/ui/day-narrow";
 
 describe("day-narrow", () => {
   it("a list tap pins a boss and picks it; a second tap removes both", () => {
@@ -27,5 +27,16 @@ describe("day-narrow", () => {
   it("labels pins in Korean", () => {
     expect(pinAria("스우", "first")).toBe("스우, 먼저 하기");
     expect(pinAria("스우", undefined)).toBe("스우, 고정 안 함");
+  });
+});
+
+describe("runsForRecommendation", () => {
+  const rs = [{ characterId: "c1", todoId: "a" }, { characterId: "c1", todoId: "b" }, { characterId: "c2", todoId: "x" }, { characterId: "c2", todoId: "y" }];
+  it("keeps everything without a selected character", () => {
+    expect(runsForRecommendation(rs, null, { x: "any" })).toHaveLength(4);
+  });
+  it("plans only the selected character, plus pins of other characters", () => {
+    expect(runsForRecommendation(rs, "c1", {}).map((r) => r.todoId)).toEqual(["a", "b"]);
+    expect(runsForRecommendation(rs, "c1", { y: "last" }).map((r) => r.todoId)).toEqual(["a", "b", "y"]);
   });
 });
