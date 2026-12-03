@@ -8,7 +8,7 @@ import type { DayPlan, DayPlanPick } from "../db/day-plan";
 import type { WeekData, WeekTodo } from "../db/week";
 import { arrange, arrangeWithMustDos, mustDoCandidates, recommend, recommendWithMustDos } from "../lib/day-planner";
 import type { DopingItem } from "../lib/doping-items";
-import { keepRecommendation, buildDayRuns, confirmPayload, cyclePick, pickSource, picksFromPlan, planOrder, runsFromPicks, segmentsFromPicks, segmentView, toConfirmInput } from "../lib/ui/day";
+import { keepRecommendation, planAvailability, buildDayRuns, confirmPayload, cyclePick, pickSource, picksFromPlan, planOrder, runsFromPicks, segmentsFromPicks, segmentView, toConfirmInput } from "../lib/ui/day";
 
 vi.mock("../app/week/day-actions", () => ({ confirmDayPlanAction: vi.fn() }));
 
@@ -439,5 +439,20 @@ describe("keepRecommendation", () => {
     expect(keepRecommendation(rec, { a: 2 }, { a: "any" })).toBeNull();
     expect(keepRecommendation(rec, { a: 1 }, { a: "first" })).toBeNull();
     expect(keepRecommendation(null, {}, {})).toBeNull();
+  });
+});
+
+describe("planAvailability", () => {
+  const withSeg = { minutes: 80, segments: [{}] } as unknown as Plan;
+  const empty = { minutes: 0, segments: [] } as unknown as Plan;
+  it("shows an over-budget plan but blocks confirm", () => {
+    expect(planAvailability({ a: 1 }, withSeg, 80)).toEqual({ show: true, canConfirm: false });
+  });
+  it("allows confirm within budget", () => {
+    expect(planAvailability({ a: 1 }, withSeg, null)).toEqual({ show: true, canConfirm: true });
+  });
+  it("shows nothing without picks or without a plan", () => {
+    expect(planAvailability({}, empty, null)).toEqual({ show: false, canConfirm: false });
+    expect(planAvailability({ a: 1 }, empty, 120)).toEqual({ show: false, canConfirm: false });
   });
 });

@@ -7,7 +7,7 @@ import { activePins, candidateCharacters, narrowByCharacter, runsForRecommendati
 import { bossImageUrl } from "../../lib/boss-icons";
 import { CharacterFace } from "../components/CharacterFace";
 import { PLAN_TEXT } from "../../lib/ui/plan-text";
-import { keepRecommendation, segmentTotalMinutes, buildDayRuns, chipText, remainingMustDos, pickDone, plannedMesoPerUnit, recommendRuns, confirmPayload, cyclePick, picksFromPlan, planOrder, runsFromPicks, segmentsFromPicks, segmentView, historyDefaultId, storedPickState, tapMeaning, type Picks, type RunGroup } from "../../lib/ui/day";
+import { keepRecommendation, planAvailability, segmentTotalMinutes, buildDayRuns, chipText, remainingMustDos, pickDone, plannedMesoPerUnit, recommendRuns, confirmPayload, cyclePick, picksFromPlan, planOrder, runsFromPicks, segmentsFromPicks, segmentView, historyDefaultId, storedPickState, tapMeaning, type Picks, type RunGroup } from "../../lib/ui/day";
 import { koMessage } from "../../lib/ui/messages";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { remainingUnits } from "../../lib/week-logic";
@@ -105,7 +105,7 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
     return { plan: arrange([], items), need: "requiredMinutes" in r ? r.requiredMinutes : 0, conflict: "pinConflict" in r };
   }, [rec, picks, active, pinned, runs, items, minutes, revising]);
   const order = useMemo(() => new Map(planOrder(plan).map((id, i) => [id, i + 1] as const)), [plan]);
-  const hasPicks = Object.keys(picks).length > 0 && need === null;
+  const { show: showPlan, canConfirm: hasPicks } = planAvailability(picks, plan, need);
   const source = keepRecommendation(rec, picks, active) ? "recommended" : "own";
 
   const setN = (n: number) => setMinutes(Math.min(MINUTES_MAX, Math.max(MINUTES_MIN, Math.round(n) || MINUTES_MIN)));
@@ -186,7 +186,7 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
     };
     return undefined;
   }
-  return { runs, monthly, todoById, names, items, stored, minutes, setN, rec, plan, need, conflict, hasPicks, confirming, error, hasDraft, recommendNow, confirm, pickMode, characters, only, setOnly, pins: active, revising, startRevise, cancelRevise, clear, hasAnything };
+  return { runs, monthly, todoById, names, items, stored, minutes, setN, rec, plan, need, conflict, showPlan, hasPicks, confirming, error, hasDraft, recommendNow, confirm, pickMode, characters, only, setOnly, pins: active, revising, startRevise, cancelRevise, clear, hasAnything };
 }
 export type DayPlanner = ReturnType<typeof useDayPlanner>;
 
@@ -224,7 +224,7 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
       if (r.ok) setHistory(r.history); else setHistoryError(true);
     } catch { if (currentId.current === asked) setHistoryError(true); } finally { if (currentId.current === asked) loadingHistory.current = false; }
   };
-  const summary = showStored ? chipText(stored, todoById) : pl.hasPicks ? `오늘 ${minutes}분` : "";
+  const summary = showStored ? chipText(stored, todoById) : pl.showPlan ? `오늘 ${minutes}분` : "";
   const revenue = formatMesoOk(total);
   const barLabel = summary
     ? `오늘 계획, ${summary.slice("오늘 ".length)}${showStored ? " 완료" : ""}, ${revenue}${showStored ? ", 확정됨" : ""}`
@@ -342,11 +342,11 @@ export function DayPanel({ planner: pl, data, loading, failed = false, onRetry =
           </button>
         </div>
         {data?.itemsProblem && <p className="pd-err" role="status">{data.itemsProblem}</p>}
-        {pl.hasPicks && segments.length > 0 && cards}
-        {!pl.hasPicks && rec && warn?.kind === "shortest-run" && <p className="pd-dim" role="status">{`가장 짧은 항목 ${warn.title} ${warn.minutes}분`}</p>}
+        {pl.showPlan && cards}
+        {!pl.showPlan && rec && warn?.kind === "shortest-run" && <p className="pd-dim" role="status">{`가장 짧은 항목 ${warn.title} ${warn.minutes}분`}</p>}
         {pl.conflict && pl.error !== PIN_CONFLICT && <p className="pd-err" role="status">{PIN_CONFLICT}</p>}
         {!!pl.need && <p className="pd-err" role="status">{`최소 ${pl.need}분`}</p>}
-        {rec && !pl.hasPicks && !warn && !pl.conflict && pl.error !== PIN_CONFLICT && <p className="pd-dim" role="status">{`${minutes}분 안에 넣을 항목이 없습니다`}</p>}
+        {rec && !pl.showPlan && !warn && !pl.conflict && pl.error !== PIN_CONFLICT && <p className="pd-dim" role="status">{`${minutes}분 안에 넣을 항목이 없습니다`}</p>}
         <div className="pd-dayact">
           {pl.revising && (
             <button type="button" className="pd-ab" aria-label="취소" title="취소" onClick={pl.cancelRevise}>

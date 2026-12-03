@@ -91,6 +91,12 @@ export const pickSource = (picks: Picks, recommended: Picks | null): DayPlanSour
 export const keepRecommendation = (rec: { plan: Plan; picks: Picks; pins: Pins } | null, picks: Picks, active: Pins): Plan | null =>
   rec && samePicks(picks, rec.picks) && samePins(active, rec.pins) ? rec.plan : null;
 
+// Show the plan whenever there are picks and something to draw; confirm only while it fits the budget (`need` is null).
+export const planAvailability = (picks: Picks, plan: Plan, need: number | null): { show: boolean; canConfirm: boolean } => {
+  const show = Object.keys(picks).length > 0 && plan.segments.length > 0;
+  return { show, canConfirm: show && need === null };
+};
+
 // ---- confirm ---------------------------------------------------------------------------------------
 
 // The server takes minutes, doping and title from the database: only ids, units, order and block go over.
