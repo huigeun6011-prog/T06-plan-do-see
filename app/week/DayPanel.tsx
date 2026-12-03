@@ -5,7 +5,6 @@ import { arrange, arrangeWithMustDos, recommend, recommendWithMustDos, type Plan
 import type { DopingItem } from "../../lib/doping-items";
 import { activePins, candidateCharacters, narrowByCharacter, samePins, setPin as pinTo, tapListPin, type Pins } from "../../lib/ui/day-narrow";
 import { bossImageUrl } from "../../lib/boss-icons";
-import { IconTile } from "../components/IconTile";
 import { CharacterFace } from "../components/CharacterFace";
 import { PLAN_TEXT } from "../../lib/ui/plan-text";
 import { segmentTotalMinutes, buildDayRuns, chipText, remainingMustDos, pickDone, plannedMesoPerUnit, recommendRuns, confirmPayload, cyclePick, pickSource, picksFromPlan, planOrder, runsFromPicks, samePicks, segmentsFromPicks, segmentView, historyDefaultId, storedPickState, tapMeaning, type Picks, type RunGroup } from "../../lib/ui/day";
@@ -312,8 +311,9 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, c
           {pl.characters.length > 1 && (
             <span className="pd-charrow" role="group" aria-label="캐릭터">
               {pl.characters.map((id) => (
-                <button type="button" key={id} className="pd-charbtn" aria-pressed={pl.only === id} aria-label={names.get(id) ?? ""} title={names.get(id)} onClick={() => pl.setOnly(pl.only === id ? null : id)}>
-                  <IconTile label={names.get(id) ?? ""} size={28} />
+                <button type="button" key={id} className="pd-charbtn" style={{ "--cc": colors.get(id) } as CSSProperties}
+                  aria-pressed={pl.only === id} aria-label={names.get(id) ?? ""} title={names.get(id)} onClick={() => pl.setOnly(pl.only === id ? null : id)}>
+                  <CharacterFace name={names.get(id) ?? ""} />
                 </button>
               ))}
             </span>

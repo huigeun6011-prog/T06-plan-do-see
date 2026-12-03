@@ -419,5 +419,5 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-wtile:has(.pd-pinbox) .pd-memotip { top: 47px; }
 .pd .pd-hrun .pd-wtile:has(.pd-pinbox) .pd-memobtn { top: 34px; }
 .pd .pd-charbtn[disabled] { opacity: .45; }
-.pd-charbtn .pd-icon { width: 28px; height: 28px; }
+.pd-charbtn > .pd-icon { --pd-icon: 28px; outline: 2px solid var(--cc, var(--line)); outline-offset: 1px; }
 .pd-snaplabel { font-weight: 800; font-size: .8rem; }
