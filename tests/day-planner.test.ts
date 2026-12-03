@@ -85,6 +85,22 @@ it("keeps partial no-pin recommendations for counted bosses and batches just the
   expect(plan.segments[0].blocks[0].runs).toMatchObject([{ todoId: "recurring", batchUnits: 2, unitMinutes: 30 }]);
 });
 
+it("reports the final chain fill when it batches counted runs beside another block", () => {
+  const plan = recommend([
+    run("full", "a", 3, 24, 1),
+    run("recurring", "a", 2, 18, 1, { kind: "boss", units: 2 }),
+  ], [], 60);
+  expect(plan.minutes).toBe(60);
+  expect(plan.segments[0].blocks).toMatchObject([
+    { level: 3, minutes: 24, blockCount: 1, fill: 0.8, underfilled: false },
+    {
+      level: 2, minutes: 36, capacityMinutes: 60, blockCount: 2, fill: 0.6, underfilled: true,
+      runs: [{ todoId: "recurring", batchUnits: 2, unitMinutes: 36 }],
+    },
+  ]);
+  expect(plan.warnings).toEqual([{ kind: "underfilled-block", characterId: "a", fill: 0.6 }]);
+});
+
 function timeline(segment: Segment, items: readonly DopingItem[]) {
   const byMinute: Record<number, string[]> = {};
   for (const step of simulate(segment, items)) (byMinute[step.minute] ??= []).push(step.item.name);
@@ -210,6 +226,20 @@ it("uses the 80% threshold and an indivisible series of blocks for a long boss",
   expect(drinks.some((drink) => drink.item.level === "안함")).toBe(false);
 });
 
+it("keeps a long boss in its own chain and uses free bosses to fill its final block", () => {
+  const buff = item("full", "풀도핑", 30);
+  const plan = recommend([
+    run("long", "a", 3, 42, 1), run("other-full", "a", 3, 6, 1000),
+    run("free", "a", 1, 18, 1),
+  ], [buff], 60);
+  expect(picked(plan)).toEqual(["long", "free"]);
+  expect(plan).toMatchObject({ minutes: 60, warnings: [] });
+  expect(plan.segments[0].blocks).toMatchObject([
+    { level: 3, minutes: 60, capacityMinutes: 60, blockCount: 2, fill: 1, underfilled: false },
+  ]);
+  expect(simulate(plan.segments[0], [buff]).map((step) => step.minute)).toEqual([0, 30]);
+});
+
 it("lets a paid low boss fill a block but keeps counter units out of it and assigns the smallest remaining counter first", () => {
   const runs = [
     run("high", "a", 2, 20, 100),
@@ -225,6 +255,19 @@ it("lets a paid low boss fill a block but keeps counter units out of it and assi
   const underfilled = recommend(runs.filter((entry) => entry.todoId !== "low"), [], 24);
   expect(picked(underfilled)).toEqual(["high", "zero-boss"]);
   expect(underfilled.warnings).toEqual([{ kind: "underfilled-block", characterId: "a", fill: 22 / 30 }]);
+});
+
+it("uses the remaining budget for counters only after blocks and free bosses", () => {
+  const plan = recommend([
+    run("high", "a", 3, 24, 1), run("block-free", "a", 1, 6, 1),
+    run("free", "b", 1, 9, 1), run("too-long", "c", 1, 17, 1000),
+    run("a-large-counter", "a", 1, 4, 0, { units: 5, kind: "mission" }),
+    run("z-small-counter", "a", 1, 4, 0, { units: 2, kind: "mission" }),
+  ], [], 44);
+  expect(plan).toMatchObject({ minutes: 43, warnings: [] });
+  expect(plan.segments[0].blocks[0].runs.map((entry) => entry.todoId)).toEqual(["high", "block-free"]);
+  expect(plan.segments.flatMap((segment) => segment.freeRuns.map((entry) => entry.todoId)))
+    .toEqual(["z-small-counter", "free"]);
 });
 
 it("keeps own picks in first-fit blocks and warns when a block is underfilled", () => {
@@ -268,6 +311,33 @@ it("opens a qualifying block by level, then longest opener, then character order
   const plan = recommend([run("full", "a", 3, 23, 1000), run("collector", "b", 2, 24, 1)], [], 24);
   expect(picked(plan)).toEqual(["collector"]);
   expect(plan.warnings).toEqual([]);
+});
+
+it("keeps the collector block after grouping two full-doping bosses in a 48-minute budget", () => {
+  const plan = recommend([
+    run("full-1", "a", 3, 12, 10), run("full-2", "a", 3, 12, 10),
+    run("mid-1", "a", 2, 12, 10), run("mid-2", "a", 2, 12, 10),
+  ], [], 48);
+  expect(plan).toMatchObject({ minutes: 48, warnings: [] });
+  expect(plan.segments[0].blocks.map((block) => block.level)).toEqual([3, 2]);
+});
+
+it("opens successive underfilled blocks, warning for each and leaving unaffordable runs out", () => {
+  const budget = 55;
+  const plan = recommend([
+    run("full-19", "a", 3, 19, 3), run("full-17", "b", 3, 17, 2),
+    run("collector-15", "c", 2, 15, 1), run("collector-14", "d", 2, 14, 10),
+  ], [], budget);
+  expect(picked(plan)).toEqual(["full-19", "full-17", "collector-15"]);
+  expect(plan.minutes).toBe(51);
+  expect(plan.minutes).toBeLessThanOrEqual(budget);
+  expect(plan.segments.map((segment) => segment.blocks.map(({ level, minutes, underfilled }) =>
+    [level, minutes, underfilled]))).toEqual([[[3, 19, true]], [[3, 17, true]], [[2, 15, true]]]);
+  expect(plan.warnings).toEqual([
+    { kind: "underfilled-block", characterId: "a", fill: 19 / 30 },
+    { kind: "underfilled-block", characterId: "b", fill: 17 / 30 },
+    { kind: "underfilled-block", characterId: "c", fill: 15 / 30 },
+  ]);
 });
 
 it("fills a full-doping block with 15, 10 and 5 minutes before considering a lucrative free boss", () => {
@@ -337,6 +407,21 @@ it("accepts 30 registered minutes of pinned bosses and displays the extra transi
     run("a", "hero", 2, 10, 1, { kind: "boss" }), run("b", "hero", 2, 20, 1, { kind: "boss" }),
   ], [], 30, { a: "any", b: "any" });
   expect(result).toMatchObject({ ok: true, plan: { minutes: 30, transitionMinutes: 1 } });
+});
+
+it("reserves the pin before opening an underfilled optional block on the same character", () => {
+  const boss = { kind: "boss" } as const;
+  const result = recommendWithMustDos([
+    run("pin", "a", 1, 10, 1, boss), run("collector", "a", 2, 20, 1, boss),
+    run("free", "b", 1, 20, 1000, boss),
+  ], [], 30, { pin: "first" });
+  if (!result.ok) throw new Error("Expected a recommendation");
+  expect(picked(result.plan)).toEqual(["pin", "collector"]);
+  expect(result.plan).toMatchObject({
+    minutes: 30, mustDos: { pin: "first" },
+    warnings: [{ kind: "underfilled-block", characterId: "a", fill: 20 / 30 }],
+    segments: [{ blocks: [{ level: 2, minutes: 20, underfilled: true }] }],
+  });
 });
 
 it("finishes an exact 13-run character well under one second", () => {

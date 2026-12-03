@@ -232,13 +232,12 @@ function chooseFree(
   characters: CharacterRuns[], budget: number, entered: ReadonlySet<string>,
   exact: ReadonlySet<string>, order: RunOrder,
 ): PickedRuns {
-  const empty: PickedRuns = emptyPick;
   // Index the frontier by budget cost, including switches, and score it by boss minutes.
   let byCost = new Map<number, PickedRuns>();
   for (const { characterId, runs } of characters) {
     const choices = subsetChoices(runs.filter((run) => !isHigh(run)), budget, exact.has(characterId), order);
     const next = new Map(byCost);
-    for (const [cost, previous] of [[0, empty] as const, ...byCost]) {
+    for (const [cost, previous] of [[0, emptyPick] as const, ...byCost]) {
       const switchCost = !entered.has(characterId) && (entered.size || previous.runs.length) ? SWITCH_MINUTES : 0;
       for (const choice of choices) {
         if (!choice.runs.length) continue;
