@@ -49,6 +49,12 @@ export function Shell({ children, wide, notice, mode = "view", onMode, retro }: 
       <script>{THEME_SCRIPT}</script>
       {notice && <p className="pd-notice">{notice}</p>}
       <header className="pd-bar">
+        {retro && (
+          <button type="button" className="pd-ib pd-retrobtn" aria-haspopup="dialog" aria-label={retro.dot ? RETRO_OVERLAY_TEXT.buttonUndecided : RETRO_OVERLAY_TEXT.button} title={RETRO_OVERLAY_TEXT.button} onClick={retro.onOpen}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="3" width="12" height="14" rx="2" /><path d="M7 13v-2m3 2V7m3 6V9" /></svg>
+            {retro.dot && <span className="pd-retrodot" aria-hidden="true" />}
+          </button>
+        )}
         <div className="pd-modesw" role="group" aria-label="모드">
           <Link href="/" onClick={pick("view")} className="pd-mi" aria-current={mode === "view" ? "true" : undefined} aria-label="보기" title="보기">
             <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.5" y="3.5" width="13" height="13" rx="3" /><path d="M7 10l2.2 2.2L13.5 8" /></svg>
@@ -57,12 +63,7 @@ export function Shell({ children, wide, notice, mode = "view", onMode, retro }: 
             <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M13.5 3.5l3 3L7 16H4v-3z" /><path d="M12 5l3 3" /></svg>
           </Link>
         </div>
-        {retro && mode === "view" && (
-          <button type="button" className="pd-ib pd-retrobtn" aria-haspopup="dialog" aria-label={retro.dot ? RETRO_OVERLAY_TEXT.buttonUndecided : RETRO_OVERLAY_TEXT.button} title={RETRO_OVERLAY_TEXT.button} onClick={retro.onOpen}>
-            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="3" width="12" height="14" rx="2" /><path d="M7 13v-2m3 2V7m3 6V9" /></svg>
-            {retro.dot && <span className="pd-retrodot" aria-hidden="true" />}
-          </button>
-        )}
+
         <button type="button" className="pd-pill" aria-pressed={theme === "dark"} aria-label="다크 모드" onClick={toggleTheme}>
           <span className="pd-moon" aria-hidden="true">☾</span>
           <span className="pd-sun" aria-hidden="true">☀</span>

@@ -24,3 +24,23 @@ it("one apply rule for both buttons", () => {
   expect(canApply(false, 0, null)).toBe(false);
   expect(canApply(false, 2, "이름을 입력하세요")).toBe(false);
 });
+
+import { discardScope, leaveCount } from "../lib/ui/leave";
+import { emptyDraft } from "../lib/ui/draft";
+const HOME = ["todo.done:a", "run.times:a", "pick.miss:b"];
+const EDIT = ["entry.edit:x", "char.rename:y", "entries.order:z"];
+it("leaving counts only the changes of the mode being left", () => {
+  for (const [keys, home, edit] of [[[], 0, 0], [HOME, 3, 0], [EDIT, 0, 3], [[...HOME, ...EDIT], 3, 3]] as const) {
+    expect(leaveCount("view", [...keys])).toBe(home);
+    expect(leaveCount("edit", [...keys])).toBe(edit);
+  }
+  expect(shouldAskLeave(leaveCount("edit", HOME))).toBe(false); // Home checks never trigger the edit dialog
+  expect(shouldAskLeave(leaveCount("view", EDIT))).toBe(false);
+});
+it("discarding one mode keeps the other mode's changes", () => {
+  const d = { ...emptyDraft(), todos: { a: { done: true } }, todoDate: { a: "2026-12-03" }, entries: { ...emptyDraft().entries, deleted: ["x"] } };
+  const home = discardScope(d, "view");
+  expect(home.todos).toEqual({}); expect(home.entries.deleted).toEqual(["x"]);
+  const edit = discardScope(d, "edit");
+  expect(edit.todos).toEqual({ a: { done: true } }); expect(edit.todoDate).toEqual({ a: "2026-12-03" }); expect(edit.entries.deleted).toEqual([]);
+});

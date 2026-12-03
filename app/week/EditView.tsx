@@ -148,14 +148,10 @@ function Editor({ e, max, price, imageUrl, move, onChange, onToggleDelete, onSwa
           <svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="11" r="6.5" /><path d="M10 11V7.5M7.5 2.5h5" /></svg>
         </button>
       </span>
-      {isBoss && (
-        <>
-          <span className="pd-lbl">도핑</span>
-          <span className="pd-seg3 pd-neutral" role="group" aria-label="도핑">
-            {DOPING_LEVELS.map((l) => <button type="button" key={l} aria-pressed={dopingLevel(f.doping) === l} onClick={() => onChange({ doping: dopingStored(l) })}>{l}</button>)}
-          </span>
-        </>
-      )}
+      <span className="pd-lbl">도핑</span>
+      <span className="pd-seg3 pd-neutral" role="group" aria-label="도핑">
+        {DOPING_LEVELS.map((l) => <button type="button" key={l} aria-pressed={dopingLevel(f.doping) === l} onClick={() => onChange({ doping: dopingStored(l) })}>{l}</button>)}
+      </span>
       {!isBoss && (
         <>
           <span className="pd-lbl">주기</span>
