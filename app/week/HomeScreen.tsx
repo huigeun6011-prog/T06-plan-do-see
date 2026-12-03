@@ -42,10 +42,14 @@ export function HomeScreen({ week, reg, catalog, icons, jobs, edit: editProp, da
   const [retroOpen, setRetroOpen] = useState(false);
   const retroOpener = useRef<HTMLElement | null>(null);
   const bellFetched = useRef(false);
+  const bellRequests = useRef(createRequestTokens());
   useEffect(() => {
     if (edit || bellFetched.current) return;
     bellFetched.current = true;
-    void loadRetroBellAction().then((r) => { if (r.ok) setBell(r.bell); }).catch(() => {});
+    const token = bellRequests.current.begin();
+    void loadRetroBellAction().then((r) => {
+      if (r.ok && bellRequests.current.isCurrent(token)) setBell(r.bell);
+    }).catch(() => {});
   }, [edit]);
   const openRetro = () => { retroOpener.current = document.activeElement as HTMLElement | null; setRetroOpen(true); };
   const closeRetro = () => { setRetroOpen(false); retroOpener.current?.focus(); };
@@ -255,7 +259,10 @@ export function HomeScreen({ week, reg, catalog, icons, jobs, edit: editProp, da
         )}
       </div>
       {!edit && retroOpen && (
-        <RetroOverlayView startId={bell?.planId} icons={icons} colors={colors} locked={busy || reading} onClose={closeRetro} onDecided={(planId) => {
+        <RetroOverlayView icons={icons} colors={colors} locked={busy || reading} onClose={closeRetro} onLatest={(latest) => {
+          bellRequests.current.cancel();
+          setBell(latest);
+        }} onDecided={(planId) => {
           setBell((b) => (b && b.planId === planId ? { ...b, undecided: false } : b));
           closeRetro();
           router.refresh(); // the registered minutes may have changed

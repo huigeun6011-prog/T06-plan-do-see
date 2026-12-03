@@ -9,13 +9,14 @@ import { RETRO_TEXT } from "../lib/ui/retro-text";
 type DecisionChange = Extract<Change, { op: "retro.decide" }>["changes"][number];
 export type WeekRetroDecision = {
   decidedAt: string;
-  changes: (DecisionChange & { previousMinutes: number | null; title: string })[];
+  changes: (Omit<DecisionChange, "entryVersionId"> & { previousMinutes: number | null; title: string })[];
 };
 
 export type WeekRetroStatus = "late" | "early" | "on-time" | "untimed" | "undone";
 export type WeekRetroTodo = {
   todoId: string;
   entryId: string | null;
+  entryVersionId: string | null;
   characterId: string | null;
   characterName: string | null;
   characterColor: string | null;
@@ -152,6 +153,7 @@ async function getMonthlyRetroRows(sql: SqlClient, week: Retro["plan"], now: Dat
   `, [week.ends_at, week.starts_at, firstDay, nextDay, todaySeoul(now)]) as MonthlyTodoRecord[];
   return rows.map((row) => presentTodo({
     ...row, periodKind: "monthly", targetCount: row.unitsTarget, completed: row.done,
+    entryVersionId: null,
     registeredMinutes: null, actualMinutesPerUnit: null, exactMs: null, registrationDiffMinutes: null,
     runReasons: [], canUpdateRegistration: false, late: false,
   }));
@@ -165,7 +167,7 @@ export async function getWeeklyRetro(sql: SqlClient, planId: string, now: Date):
     // The overlay marks delayed clears as late and unfinished rows with a reason as blocked.
     // Keep the generic retro counters for the existing standalone page.
     sql.query(`
-      SELECT t.id AS "todoId", t.entry_id AS "entryId",
+      SELECT t.id AS "todoId", t.entry_id AS "entryId", e.id::text AS "entryVersionId",
         t.character_id AS "characterId", c.name AS "characterName", c.color AS "characterColor",
         (${BOSS_SQL}) AS "isBoss", t.title, p.period_kind AS "periodKind",
         r.done_units::int AS "unitsDone", t.target_count AS "unitsTarget", t.target_count AS "targetCount",
@@ -259,7 +261,8 @@ export async function decideWeekRetro(sql: SqlClient, planId: string, changes: D
     const entryId = validateId(change?.entryId, "entry_id", RETRO_TEXT.invalidEntry);
     if (seen.has(entryId)) throw new ValidationError("entry_id", RETRO_TEXT.duplicateEntry);
     seen.add(entryId);
-    return { entryId, minutes: validateClearMinutes(change?.minutes) };
+    const entryVersionId = validateId(change?.entryVersionId, "entry_version_id", RETRO_TEXT.staleEntry);
+    return { entryId, entryVersionId, minutes: validateClearMinutes(change?.minutes) };
   });
 
   // Lock the original plan row first. The next statement observes the winning decision after a concurrent click.
@@ -270,16 +273,21 @@ export async function decideWeekRetro(sql: SqlClient, planId: string, changes: D
         SELECT p.*, original.retro_decision AS saved_decision
         FROM plan p JOIN plan original ON original.id = p.root_id
         WHERE p.root_id = ${root} AND p.use_yn = 'Y' AND p.period_kind = 'weekly' AND p.ends_at <= ${instant}
+      ), locked AS MATERIALIZED (
+        SELECT e.id, e.root_id, e.clear_minutes, e.title, e.character_id, e.use_yn, e.period_kind, e.tags,
+          wanted.minutes, e.id = wanted."entryVersionId" AS version_matches
+        FROM jsonb_to_recordset(${JSON.stringify(requested)}::jsonb)
+          AS wanted("entryId" bigint, "entryVersionId" bigint, minutes int)
+        JOIN entry e ON e.root_id = wanted."entryId" AND e.use_yn = 'Y'
+        WHERE EXISTS (SELECT 1 FROM source WHERE saved_decision IS NULL)
+        ORDER BY e.id FOR UPDATE OF e
       ), selected AS MATERIALIZED (
-        SELECT e.id, e.root_id, e.clear_minutes, t.title, wanted.minutes
+        SELECT e.id, e.root_id, e.clear_minutes, t.title, e.minutes
         FROM source p JOIN todo t ON t.plan_id = p.root_id AND t.use_yn = 'Y'
-        JOIN jsonb_to_recordset(${JSON.stringify(requested)}::jsonb) AS wanted("entryId" bigint, minutes int)
-          ON wanted."entryId" = t.entry_id
-        JOIN entry e ON ${tx.unsafe(CURRENT_BOSS_MATCH_SQL)}
+        JOIN locked e ON ${tx.unsafe(CURRENT_BOSS_MATCH_SQL)} AND e.version_matches
         JOIN game_character c ON c.id = e.character_id AND c.use_yn = 'Y'
         ${tx.unsafe(RUN_SUMMARY_SQL)}
         WHERE p.saved_decision IS NULL AND ${tx.unsafe(BOSS_SQL)} AND ${tx.unsafe(HAS_DIFF_SQL)}
-        ORDER BY e.id FOR UPDATE OF e
       ), marked AS (
         UPDATE plan p SET retro_decision = jsonb_build_object(
           'decidedAt', ${instant.toISOString()}::text,
@@ -288,6 +296,7 @@ export async function decideWeekRetro(sql: SqlClient, planId: string, changes: D
           ) ORDER BY root_id) FROM selected), '[]'::jsonb)
         )
         WHERE p.id = ${root} AND p.retro_decision IS NULL AND EXISTS (SELECT 1 FROM source)
+          AND (SELECT count(*) FROM locked WHERE version_matches) = ${requested.length}
           AND (SELECT count(*) FROM selected) = ${requested.length}
         RETURNING id
       ), retired AS (
@@ -297,6 +306,7 @@ export async function decideWeekRetro(sql: SqlClient, planId: string, changes: D
       )
       SELECT EXISTS (SELECT 1 FROM source) AS eligible,
         EXISTS (SELECT 1 FROM source WHERE saved_decision IS NOT NULL) AS decided,
+        (SELECT count(*) FROM locked WHERE version_matches) <> ${requested.length} AS stale,
         EXISTS (SELECT 1 FROM marked) AS changed,
         set_config('pds.retro_entries', COALESCE((SELECT jsonb_agg(retired)::text FROM retired), '[]'), true)
     `,
@@ -331,7 +341,7 @@ export async function decideWeekRetro(sql: SqlClient, planId: string, changes: D
 
   if (!result.eligible) throw new ValidationError("plan_id", RETRO_TEXT.closedPlan);
   if (!result.changed && !result.decided) {
-    throw new ValidationError("entry_id", RETRO_TEXT.ineligibleEntry);
+    throw new ValidationError("entry_id", result.stale ? RETRO_TEXT.staleEntry : RETRO_TEXT.ineligibleEntry);
   }
   return result.changed === true;
 }

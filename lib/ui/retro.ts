@@ -1,3 +1,4 @@
+import type { Change } from "../changes";
 import type { LatestClosedWeekRetro, WeekRetroCandidate, WeekRetroChips, WeekRetroRow, WeekRetroTodo, WeeklyRetro } from "../../db/weekly-retro";
 import { RETRO_OVERLAY_TEXT, RETRO_TEXT } from "./retro-text";
 
@@ -25,7 +26,8 @@ export type RetroOverlayGroup = {
 export type RetroOverlay = {
   plan: WeeklyRetro["plan"];
   decision: WeeklyRetro["decision"];
-  decisionRows: WeekRetroCandidate[];
+  canDecide: boolean;
+  decisionRows: (WeekRetroCandidate & { entryVersionId: string })[];
   chips: WeekRetroChips;
   neighbors: { prev: string | null; next: string | null }; // the older and the newer weekly plan
   groups: RetroOverlayGroup[];
@@ -33,8 +35,9 @@ export type RetroOverlay = {
 export type RetroBell = LatestClosedWeekRetro;
 
 // Only offer whole-minute changes to active registrations.
-export const decisionRows = <T extends WeekRetroCandidate>(rows: readonly T[]): T[] =>
-  rows.filter((r) => r.canUpdateRegistration && r.registrationDiffMinutes !== null
+export const decisionRows = <T extends WeekRetroCandidate>(rows: readonly T[]): (T & { entryVersionId: string })[] =>
+  rows.filter((r): r is T & { entryVersionId: string } => r.entryVersionId !== null
+    && r.canUpdateRegistration && r.registrationDiffMinutes !== null
     && Math.abs(r.registrationDiffMinutes) >= 1 && r.actualMinutesPerUnit !== null);
 
 export function matchesRetroDrill(row: WeekRetroTodo, drill: DrillValue): boolean {
@@ -61,15 +64,33 @@ export function chipText(chips: WeekRetroChips, key: DrillValue, unfinished: num
   return key === "time" ? `${signed(chips.time)}${minutes} / ${unfinished}${count}` : `${chips[key]}${count}`;
 }
 
+export function timeChipDetails(groups: readonly RetroOverlayGroup[]): string {
+  let expected = 0;
+  let actual = 0;
+  for (const group of groups) {
+    for (const row of group.rows) {
+      if (row.diffMinutes === null) continue;
+      expected += row.expectedMinutes ?? 0;
+      actual += row.actualMinutes ?? 0;
+    }
+  }
+  const { minutes, expected: expectedLabel, actual: actualLabel } = RETRO_OVERLAY_TEXT;
+  return `${expectedLabel} ${expected}${minutes} → ${actualLabel} ${actual}${minutes}`;
+}
+
 // What sits under a tile: `완료`, `막힘` (not finished), `+4분` (late, red), `−3분` (fast, blue); a counter shows `3/7`.
 // `막힘` is for weekly not-done rows and for monthly rows that missed the month end (`blocked`); partial month progress is not a block.
 type LineRow = Pick<WeekRetroTodo, "status" | "diffMinutes" | "unitsDone" | "unitsTarget" | "periodKind" | "blocked">;
-export function rowLine(row: LineRow): { text: string; tone: Tone } {
+export function rowLine(row: LineRow, drill: DrillValue = "all"): { text: string; tone: Tone } {
   const diff = row.diffMinutes === null ? "" : `${signed(row.diffMinutes)}${RETRO_OVERLAY_TEXT.minutes}`;
   const blocked = row.periodKind === "monthly" ? row.blocked : true; // for a not-done row
   if (row.unitsTarget > 1) {
     const done = Math.min(row.unitsDone, row.unitsTarget);
-    return { text: `${done}/${row.unitsTarget}`, tone: done < row.unitsTarget && row.blocked ? "blocked" : "" };
+    const count = `${done}/${row.unitsTarget}`;
+    if (drill === "time" && done === row.unitsTarget && row.diffMinutes) {
+      return { text: `${count} ${diff}`, tone: minutesTone(row.diffMinutes) };
+    }
+    return { text: count, tone: done < row.unitsTarget && row.blocked ? "blocked" : "" };
   }
   switch (row.status) {
     case "late": return { text: diff, tone: "late" };
@@ -90,8 +111,8 @@ export const filterGroups = (groups: readonly RetroOverlayGroup[], drill: DrillV
   groups.map((g) => ({ ...g, rows: g.rows.filter((r) => matchesRetroDrill(r, drill)) })).filter((g) => g.rows.length > 0);
 
 // Rows to ask about, grouped by character (first appearance order).
-export function groupCandidates(rows: readonly WeekRetroCandidate[]): { characterId: string; characterName: string | null; characterColor: string | null; rows: WeekRetroCandidate[] }[] {
-  const out = new Map<string, { characterId: string; characterName: string | null; characterColor: string | null; rows: WeekRetroCandidate[] }>();
+export function groupCandidates<T extends WeekRetroCandidate>(rows: readonly T[]): { characterId: string; characterName: string | null; characterColor: string | null; rows: T[] }[] {
+  const out = new Map<string, { characterId: string; characterName: string | null; characterColor: string | null; rows: T[] }>();
   for (const r of rows) {
     const g = out.get(r.characterId) ?? { characterId: r.characterId, characterName: r.characterName, characterColor: r.characterColor, rows: [] };
     g.rows.push(r);
@@ -113,8 +134,11 @@ const changed = (c: OverlayChoice): boolean => c.on && clampMinutes(c.minutes) !
 export const appliedCount = (choices: Record<string, OverlayChoice>, entryIds: readonly string[]): number =>
   entryIds.filter((id) => choices[id] && changed(choices[id])).length;
 // `적용` sends the changed units only; an empty list (nothing changed, or `넘기기`) just marks the week decided.
-export const overlayChanges = (choices: Record<string, OverlayChoice>): { entryId: string; minutes: number }[] =>
-  Object.entries(choices).flatMap(([entryId, c]) => (changed(c) ? [{ entryId, minutes: clampMinutes(c.minutes) }] : []));
+export const overlayChanges = (choices: Record<string, OverlayChoice>, rows: RetroOverlay["decisionRows"]): Extract<Change, { op: "retro.decide" }>["changes"] =>
+  rows.flatMap(({ entryId, entryVersionId }) => {
+    const choice = choices[entryId];
+    return changed(choice) ? [{ entryId, entryVersionId, minutes: clampMinutes(choice.minutes) }] : [];
+  });
 // `추천으로 되돌리기` is only useful when the value differs from the recommendation.
 export const canRestore = (c: OverlayChoice): boolean => c.minutes !== c.recommended;
 

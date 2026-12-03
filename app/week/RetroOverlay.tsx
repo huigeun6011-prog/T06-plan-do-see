@@ -6,8 +6,8 @@ import { applyChanges } from "../../lib/ui/apply-client";
 import { nextFocusIndex } from "../../lib/ui/leave";
 import { koMessage } from "../../lib/ui/messages";
 import {
-  DRILL_VALUES, chipText, countUnfinished, faceLetters, filterGroups, groupCandidates, minutesTone, overlayChanges, overlayChoices, appliedCount, canRestore, exactText, pillTone, rowLine, isFaded, clampMinutes,
-  type DrillValue, type OverlayChoice, type Tone, type RetroOverlay,
+  DRILL_VALUES, chipText, countUnfinished, faceLetters, filterGroups, groupCandidates, minutesTone, overlayChanges, overlayChoices, appliedCount, canRestore, exactText, pillTone, rowLine, isFaded, clampMinutes, timeChipDetails,
+  type DrillValue, type OverlayChoice, type Tone, type RetroBell, type RetroOverlay,
 } from "../../lib/ui/retro";
 import { RETRO_OVERLAY_TEXT as T } from "../../lib/ui/retro-text";
 import { Pizza } from "../components/BossCell";
@@ -140,7 +140,7 @@ function Decision({ retro, icons, colors, locked, onBusy, onDecided }: { retro: 
     setError(null);
     try {
       const planId = retro.plan.root_id;
-      const r = await applyChanges([{ op: "retro.decide", planId, changes: skip ? [] : overlayChanges(choices) }]);
+      const r = await applyChanges([{ op: "retro.decide", planId, changes: skip ? [] : overlayChanges(choices, retro.decisionRows) }]);
       const first = r.ok ? r.data.results[0] : undefined;
       if (r.ok && first?.ok) { onDecided(planId); return; }
       setError(r.ok ? koMessage(undefined, first && !first.ok ? first.message : "") : koMessage(undefined, r.message));
@@ -153,7 +153,7 @@ function Decision({ retro, icons, colors, locked, onBusy, onDecided }: { retro: 
 
   return (
     <div className="pd-rdec" aria-busy={busy || undefined}>
-      <h2 className="pd-rh">{T.decide}</h2>
+      {retro.decisionRows.length > 0 && <h2 className="pd-rh">{T.decide}</h2>}
       {groupCandidates(retro.decisionRows).map((g) => (
         <Card key={g.characterId} name={g.characterName} color={colors.get(g.characterId) ?? g.characterColor} jobKey={jobs.get(g.characterId) ?? null}
           right={`${appliedCount(choices, g.rows.map((r) => r.entryId))}${T.changedCount}`}>
@@ -168,14 +168,16 @@ function Decision({ retro, icons, colors, locked, onBusy, onDecided }: { retro: 
       {error && <p className="pd-err" role="alert">{error}</p>}
       <div className="pd-ract">
         <button type="button" className="pd-rbtn" disabled={busy} onClick={() => send(true)}>{T.skip}</button>
-        <button type="button" className="pd-primary pd-rbtn" disabled={busy} aria-label={busy ? T.applying : undefined} onClick={() => send(false)}>{busy ? <Spinner /> : T.apply}</button>
+        {retro.decisionRows.length > 0 && (
+          <button type="button" className="pd-primary pd-rbtn" disabled={busy} aria-label={busy ? T.applying : undefined} onClick={() => send(false)}>{busy ? <Spinner /> : T.apply}</button>
+        )}
       </div>
     </div>
   );
 }
 
 // The weekly retro as a sheet over the home. One payload per week: the chips only filter it on the client.
-export function RetroOverlayView({ startId, icons, colors, locked, onClose, onDecided }: { startId: string | undefined; icons: Record<string, string>; colors: ReadonlyMap<string, string>; locked: boolean; onClose: () => void; onDecided: (planId: string) => void }) {
+export function RetroOverlayView({ icons, colors, locked, onClose, onLatest, onDecided }: { icons: Record<string, string>; colors: ReadonlyMap<string, string>; locked: boolean; onClose: () => void; onLatest: (bell: RetroBell | null) => void; onDecided: (planId: string) => void }) {
   const iconMap = useMemo(() => new Map(Object.entries(icons)), [icons]);
   const [retro, setRetro] = useState<RetroOverlay | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "error">("loading");
@@ -184,7 +186,7 @@ export function RetroOverlayView({ startId, icons, colors, locked, onClose, onDe
   const token = useRef(0);
   const sheet = useRef<HTMLDivElement>(null);
 
-  async function show(id: string | undefined) {
+  async function show(id?: string) {
     const mine = ++token.current;
     const hit = id ? cache.current.get(id) : undefined;
     if (hit) { setRetro(hit); setState("ready"); setDrill("all"); return true; }
@@ -192,6 +194,9 @@ export function RetroOverlayView({ startId, icons, colors, locked, onClose, onDe
     try {
       const r = await loadRetroOverlayAction(id);
       if (mine !== token.current) return false;
+      if (r.ok && id === undefined) {
+        onLatest(r.retro ? { planId: r.retro.plan.root_id, undecided: !r.retro.decision } : null);
+      }
       if (!r.ok || !r.retro) { setState(r.ok ? "ready" : "error"); if (r.ok) setRetro(null); return false; }
       cache.current.set(r.retro.plan.root_id, r.retro);
       setRetro(r.retro);
@@ -203,7 +208,7 @@ export function RetroOverlayView({ startId, icons, colors, locked, onClose, onDe
       return false;
     }
   }
-  useEffect(() => { void show(startId); return () => { token.current++; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { void show(); return () => { token.current++; }; }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const prevId = retro?.neighbors.prev;
   const nextId = retro?.neighbors.next;
@@ -230,7 +235,7 @@ export function RetroOverlayView({ startId, icons, colors, locked, onClose, onDe
 
   const groups = useMemo(() => (retro ? filterGroups(retro.groups, drill) : []), [retro, drill]);
   const unfinished = retro ? countUnfinished(retro.groups) : 0;
-  const decide = retro && !retro.decision && retro.decisionRows.length > 0;
+  const timingDetails = useMemo(() => retro ? timeChipDetails(retro.groups) : "", [retro]);
 
   return (
     <div className="pd-rov" onMouseDown={(e) => { if (e.target === e.currentTarget) close(); }}>
@@ -246,22 +251,26 @@ export function RetroOverlayView({ startId, icons, colors, locked, onClose, onDe
         {state === "ready" && !retro && <p className="pd-dim pd-rmid">{T.empty}</p>}
         {state === "ready" && retro && (
           <div key={retro.plan.root_id}>
-            {decide && <Decision retro={retro} icons={iconMap} colors={colors} locked={locked} onBusy={setDeciding} onDecided={onDecided} />}
+            {retro.canDecide && <Decision retro={retro} icons={iconMap} colors={colors} locked={locked} onBusy={setDeciding} onDecided={onDecided} />}
             <ul className="pd-rchips">
-              {DRILL_VALUES.map((k) => (
-                <li key={k}>
-                  <button type="button" className="pd-rchip" aria-pressed={drill === k} onClick={() => setDrill(k)}>
-                    <b>{chipText(retro.chips, k, unfinished)}</b>
-                    <span>{T.chips[k]}</span>
-                  </button>
-                </li>
-              ))}
+              {DRILL_VALUES.map((k) => {
+                const value = chipText(retro.chips, k, unfinished);
+                const details = k === "time" ? timingDetails : undefined;
+                return (
+                  <li key={k}>
+                    <button type="button" className="pd-rchip" title={details} aria-label={details ? `${value} ${T.chips[k]}, ${details}` : undefined} aria-pressed={drill === k} onClick={() => setDrill(k)}>
+                      <b>{value}</b>
+                      <span>{T.chips[k]}</span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
             {groups.length === 0 ? <p className="pd-dim pd-rmid">{T.empty}</p> : groups.map((g) => (
               <Card key={g.characterId ?? "-"} name={g.characterName} color={(g.characterId && colors.get(g.characterId)) || g.characterColor} jobKey={g.jobKey} right={`${g.rows.length}${T.bossCount}`}>
                 <div className="pd-rflow pd-rbody">
                   {g.rows.map((r) => {
-                    const line = rowLine(r);
+                    const line = rowLine(r, drill);
                     const monthly = r.periodKind === "monthly";
                     return (
                       <div key={r.todoId} className="pd-rt2" data-faded={isFaded(r) ? "1" : undefined}>

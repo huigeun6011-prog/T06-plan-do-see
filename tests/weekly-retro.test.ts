@@ -1,6 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import { loadRetroBellAction, loadRetroOverlayAction } from "../app/week/retro-actions";
 import { applyChanges } from "../db/changes";
 import { createCharacter } from "../db/characters";
+import { connectDatabase } from "../db/client";
 import { createEntry, editEntry, getEntryHistory } from "../db/entries";
 import { buildExport } from "../db/export";
 import { listPlansNeedingRetro } from "../db/improvement";
@@ -12,6 +14,11 @@ import { todaySeoul } from "../lib/time";
 import { decisionRows, matchesRetroDrill } from "../lib/ui/retro";
 import type { Change } from "../lib/changes";
 import { useTestDatabase } from "./helpers/db";
+
+vi.mock("../db/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../db/client")>()),
+  connectDatabase: vi.fn(),
+}));
 
 const now = new Date("2026-12-02T13:30:00.000Z");
 const reset = new Date("2026-12-02T15:00:00.000Z");
@@ -129,11 +136,11 @@ describe("weekly retro", () => {
     const { week, caught, missed, caughtTodo } = await setup();
     await completeTodo(sql, caughtTodo.id, now, { actual_minutes: 12 });
     const next = await ensurePeriodPlan(sql, "weekly", reset);
-    const op: Change = { op: "retro.decide", planId: week.root_id, changes: [{ entryId: caught.id, minutes: 12 }] };
+    const op: Change = { op: "retro.decide", planId: week.root_id, changes: [{ entryId: caught.id, entryVersionId: caught.id, minutes: 12 }] };
     expect((await applyChanges(sql, [op], now)).results).toEqual([
       { index: 0, ok: false, message: "종료된 주간 계획을 확인하세요." },
     ]);
-    const invalid = { ...op, changes: [...op.changes, { entryId: missed.id, minutes: 7 }] };
+    const invalid = { ...op, changes: [...op.changes, { entryId: missed.id, entryVersionId: missed.id, minutes: 7 }] };
     expect((await applyChanges(sql, [invalid], reset)).results).toEqual([
       { index: 0, ok: false, message: "이번 회고에서 시간을 바꿀 수 있는 보스를 확인하세요." },
     ]);
@@ -199,7 +206,7 @@ describe("weekly retro", () => {
     expect(pending?.rows.find((row) => row.entryId === caught.id))
       .toMatchObject({ diffMinutes: 2, title: "Caught", canUpdateRegistration: false });
     const result = await applyChanges(sql, [
-      { op: "retro.decide", planId: week.root_id, changes: [{ entryId: caught.id, minutes: 12 }] },
+      { op: "retro.decide", planId: week.root_id, changes: [{ entryId: caught.id, entryVersionId: caught.id, minutes: 12 }] },
     ], reset);
     expect(result.results[0].ok).toBe(false);
     expect(await getEntryHistory(sql, caught.id)).toHaveLength(2);
@@ -218,6 +225,43 @@ describe("weekly retro", () => {
     });
     await expect(getPendingWeekRetro(sql, reset)).resolves.toBeNull();
     expect(await getEntryHistory(sql, caught.id)).toEqual([caught]);
+  });
+
+  it("looks up the latest week again after reset and allows both closed weeks to be skipped without suggestions", async () => {
+    const { week } = await setup();
+    const next = await ensurePeriodPlan(sql, "weekly", reset);
+    const nextReset = new Date(next.ends_at);
+    const skip = (planId: string) => applyChanges(sql, [{ op: "retro.decide", planId, changes: [] }], nextReset);
+    vi.mocked(connectDatabase).mockReturnValue(sql);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    try {
+      vi.setSystemTime(reset);
+      await expect(loadRetroBellAction()).resolves.toEqual({ ok: true, bell: { planId: week.root_id, undecided: true } });
+      await expect(loadRetroOverlayAction()).resolves.toMatchObject({
+        ok: true, retro: { plan: { root_id: week.root_id }, canDecide: true, decisionRows: [] },
+      });
+      await expect(loadRetroOverlayAction(next.root_id)).resolves.toMatchObject({
+        ok: true, retro: { canDecide: false, decisionRows: [] },
+      });
+
+      vi.setSystemTime(nextReset);
+      await expect(loadRetroOverlayAction()).resolves.toMatchObject({
+        ok: true, retro: { plan: { root_id: next.root_id }, canDecide: true, decisionRows: [], neighbors: { prev: week.root_id } },
+      });
+      await expect(loadRetroOverlayAction(week.root_id)).resolves.toMatchObject({
+        ok: true, retro: { plan: { root_id: week.root_id }, canDecide: true, decisionRows: [] },
+      });
+      await expect(skip(week.root_id)).resolves.toEqual(success);
+      await expect(loadRetroBellAction()).resolves.toEqual({ ok: true, bell: { planId: next.root_id, undecided: true } });
+      await expect(skip(next.root_id)).resolves.toEqual(success);
+      await expect(loadRetroOverlayAction()).resolves.toMatchObject({
+        ok: true, retro: { plan: { root_id: next.root_id }, canDecide: false, decision: { changes: [] } },
+      });
+      await expect(loadRetroBellAction()).resolves.toEqual({ ok: true, bell: { planId: next.root_id, undecided: false } });
+    } finally {
+      vi.useRealTimers();
+      vi.mocked(connectDatabase).mockReset();
+    }
   });
 
   it("compares completed weekly and monthly rows, including a monthly counter finished across weeks", async () => {
@@ -410,7 +454,7 @@ describe("weekly retro", () => {
       expect.objectContaining({ entryId: multi.id, registrationDiffMinutes: 0, actualMinutesPerUnit: 10, diffMinutes: -1, canUpdateRegistration: false }),
     ]));
     const decide = (entryId: string) => applyChanges(sql, [
-      { op: "retro.decide", planId: week.root_id, changes: [{ entryId, minutes: 9 }] },
+      { op: "retro.decide", planId: week.root_id, changes: [{ entryId, entryVersionId: entryId, minutes: 9 }] },
     ], reset);
     expect((await decide(multi.id)).results[0].ok).toBe(false);
     await expect(decide(caught.id)).resolves.toEqual(success);
@@ -419,7 +463,8 @@ describe("weekly retro", () => {
   it("uses the current registration for adjustment eligibility and preserves the historical result", async () => {
     const { week, caught, caughtTodo } = await setup();
     await completeTodo(sql, caughtTodo.id, now, { actual_minutes: 11 });
-    await editEntry(sql, caught.id, caught.id, { ...caught, clear_minutes: 11 }, reset);
+    const edited = await editEntry(sql, caught.id, caught.id, { ...caught, clear_minutes: 11 }, reset);
+    if (!("id" in edited)) throw new Error("Expected a new registration version.");
 
     const retro = await getWeeklyRetro(sql, week.root_id, reset);
     expect(retro?.rows.find((row) => row.entryId === caught.id)).toMatchObject({
@@ -428,9 +473,49 @@ describe("weekly retro", () => {
     });
     await expect(getPendingWeekRetro(sql, reset)).resolves.toBeNull();
     const result = await applyChanges(sql, [
-      { op: "retro.decide", planId: week.root_id, changes: [{ entryId: caught.id, minutes: 11 }] },
+      { op: "retro.decide", planId: week.root_id, changes: [{ entryId: caught.id, entryVersionId: edited.id, minutes: 11 }] },
     ], reset);
     expect(result.results[0].ok).toBe(false);
+  });
+
+  it("rejects the full decision after a registration changes and accepts a reopened decision only once", async () => {
+    const { week, caught, caughtTodo, noted, notedTodo } = await setup();
+    await completeTodo(sql, caughtTodo.id, now, { actual_minutes: 12 });
+    await completeTodo(sql, notedTodo.id, now, { actual_minutes: 14 });
+    const loadCandidates = async () => decisionRows((await getWeeklyRetro(sql, week.root_id, reset))!.rows);
+    const versionOf = (rows: Awaited<ReturnType<typeof loadCandidates>>, entryId: string) =>
+      rows.find((row) => row.entryId === entryId)!.entryVersionId;
+    const before = await loadCandidates();
+    expect(versionOf(before, caught.id)).toBe(caught.id);
+
+    const edited = await editEntry(sql, caught.id, caught.id, { ...caught, clear_minutes: 8 }, reset);
+    if (!("id" in edited)) throw new Error("Expected a new registration version.");
+    const stale: Change = { op: "retro.decide", planId: week.root_id, changes: [
+      { entryId: caught.id, entryVersionId: versionOf(before, caught.id), minutes: 12 },
+      { entryId: noted.id, entryVersionId: versionOf(before, noted.id), minutes: 14 },
+    ] };
+    expect((await applyChanges(sql, [stale], reset)).results).toEqual([
+      { index: 0, ok: false, message: "보스 등록이 바뀌었습니다. 회고를 닫았다가 다시 열어 주세요." },
+    ]);
+    expect(await getWeeklyRetro(sql, week.root_id, reset)).toMatchObject({ decision: null });
+    expect(await getEntryHistory(sql, caught.id)).toEqual([
+      expect.objectContaining({ id: caught.id, use_yn: "N" }),
+      expect.objectContaining({ id: edited.id, use_yn: "Y", clear_minutes: 8 }),
+    ]);
+    expect(await getEntryHistory(sql, noted.id)).toEqual([noted]);
+
+    const reopened = await loadCandidates();
+    expect(versionOf(reopened, caught.id)).toBe(edited.id);
+    const fresh: Change = { ...stale, changes: [
+      { entryId: caught.id, entryVersionId: versionOf(reopened, caught.id), minutes: 12 },
+      { entryId: noted.id, entryVersionId: versionOf(reopened, noted.id), minutes: 10 },
+    ] };
+    const invalidate = vi.fn();
+    await expect(applyChanges(sql, [fresh], reset, invalidate)).resolves.toEqual(success);
+    await expect(applyChanges(sql, [fresh], reset, invalidate)).resolves.toEqual(success);
+    expect(invalidate).toHaveBeenCalledTimes(1);
+    expect(await getEntryHistory(sql, caught.id)).toHaveLength(3);
+    expect(await getEntryHistory(sql, noted.id)).toEqual([noted]);
   });
 
   it("lets exactly one of two competing decisions create a version", async () => {
@@ -438,7 +523,7 @@ describe("weekly retro", () => {
     await completeTodo(sql, caughtTodo.id, now, { actual_minutes: 13 });
     const invalidate = vi.fn();
     const results = await Promise.all([12, 13].map((minutes) => applyChanges(sql, [
-      { op: "retro.decide", planId: week.root_id, changes: [{ entryId: caught.id, minutes }] },
+      { op: "retro.decide", planId: week.root_id, changes: [{ entryId: caught.id, entryVersionId: caught.id, minutes }] },
     ], reset, invalidate)));
     expect(results).toEqual([success, success]);
     expect(invalidate).toHaveBeenCalledTimes(1);
