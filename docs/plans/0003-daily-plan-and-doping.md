@@ -150,6 +150,8 @@ Short re-drink lengths (8 and 15) are not constants; they come from the table's 
 - Block time counts only run minutes (no idle).
 - One unit boss ⇒ units = 1. A boss with `target_count > 1` expands into separate runs of the same todo, up to 3 (assumption).
 
+> Superseded for the recommendation on 2026-12-03 (ADR 0010, amendment 'fills doping blocks first'): blocks are opened by doping level and filled with the most minutes first; meso is a late tie-break. The list below is the old objective.
+
 **Objective, in order:**
 1. Maximise total meso with Σ minutes ≤ N.
 2. Fewer minutes.

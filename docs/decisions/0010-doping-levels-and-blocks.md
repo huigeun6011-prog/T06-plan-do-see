@@ -31,3 +31,16 @@ The owner wants to know which bosses to do first when only N minutes are availab
 ## Amendment 2026-12-02 (transition time)
 
 Between bosses of one sequence a transition of `DAY_PLAN.TRANSITION_MINUTES` (1) is added: n bosses give n-1 transition minutes, none after the last. The fit into a 30-minute block uses the registered minutes only (10+20 and 13+17 still fit one block); the plan shows minutes plus transition (31). The transition minutes are slack the retro accepts for the whole sequence (four bosses planned in 30 minutes may take 33). A boss measured by start/stop excludes the transition, so a boss that differs from its registration by one whole minute or more is a retro item when slower and a registration-update suggestion when faster.
+
+## Amendment 2026-12-03 (the recommendation fills doping blocks first)
+
+Context: maximising meso sent good doping to short, cheap bosses because they have the best meso per minute. The human replaced the objective of the RECOMMENDATION (`recommend`, and the optional part of `recommendWithMustDos`); pins and `arrange()` are unchanged, and the registered-minutes budget accounting above is unchanged.
+
+New order:
+1. Keep the blocks that can reach `MIN_BLOCK_FILL` (80 percent) within the remaining budget. Open them by doping level (풀도핑 before 콜렉터), then by the longer top-level boss. Meso is not looked at here.
+2. Fill the rest of the block with bosses of the same level and the same character, taking the subset that fills the most minutes.
+3. Then fill with lower-level bosses of that character: the subset with the most minutes; equal minutes go to the higher meso per minute, then the stable order (character order, todo id). No special rule for 1-minute bosses: they only fit the leftover gap, so they come last by themselves.
+4. An underfilled block (below 80 percent) is opened only when no block can reach 80 percent in the remaining budget, with the `underfilled-block` warning. Several such blocks can follow each other while budget is left.
+5. Remaining budget goes to free (level 1) bosses: the subset with the most minutes, ties by meso per minute; counters and missions stay leftover fillers.
+
+Consequence: total meso can be lower than the old optimum; meso is only a late tie-break. Revisit if the human wants a meso floor or a cost per block (the champion coin cost of about 1,200 per 30-minute 가호 block is still not modelled).
