@@ -4,7 +4,7 @@
 
 - **Phase:** Active
 - **Last updated:** 2026-12-03 by Codex (Orchestrator)
-- **Branches:** `origin/main` is at `9f4a8a6`, including the daily plan through D5, execution cards, the weekly retro UI and the today-plan replanning/pins/history (ADR 0012). Local `main` also has recent docs, a mockup and an ignore rule. The experimental retro overlay and character header changes are on `feat/retro-integrate` (`cbc8934`). The latest deployment was not verified. Production has the 24-color CHECK and the `plan_pick` schema (the three revision columns were added before this release).
+- **Release:** Retro overlay, Today Plan portraits and Home/Edit character headers ship together from `feat/retro-integrate` (`42908f0`) on `main`. The existing production schema supports the release without migration. Daily planner replanning, pins and history remain covered by ADR 0012.
 
 ## Summary
 
@@ -14,7 +14,7 @@ ALEPH task 6: a Plan-Do-See diary for the owner's weekly MapleStory (KR) boss ro
 - `/` this-week screen on real data (view mode): no-login notice, summary panel (rings, by-character chart `수익 | 큐브 | 남은시간`), per-character cards (bosses and missions as cells, pie cell for counters), tap to complete or undo (earlier days locked at 00:00 KST; the check is light for today and solid for an earlier day), mode switch `보기 | 수정` on the client (no server render).
 - Edit mode (`/?edit=1`, `/register` redirects there): characters (24 pastel colors, drag and drop order, soft delete), boss picker in game order from `data/boss-catalog.csv`, missions, optional timer per item, scheduler screenshot import (QHD 2560x1440 only, panel found from the image, soft game-order check), one `반영` bar for everything, draft kept in the browser.
 - `/export` JSON snapshot, `/preview` mock UI shell, `robots.txt` plus `noindex` (crawlers asked to stay away).
-- Server side done and tested: schema, versioned registrations, plans with idempotent generation and a no-write fast path on views, todos, run records, retro numbers, grouped retro, history, overview, improvement todo, export (`db/*.ts`). The weekly retro UI is in `main`; its production deployment is unverified.
+- The Home `회고` button opens the latest closed week in an overlay; `/retro` redirects to Home. The chips filter weekly and monthly evidence, and eligible weekly completion times can update the next plan's registrations. The server keeps the versioned registrations, idempotent plan generation, run records and export (`db/*.ts`).
 
 **Not built yet:** daily retro (D6), search/filter/sort with the sort rule shown, plan view and edit with history, event plans screen (W5), month calendar of completions (agreed, waiting for the go), AI recap (ADR 0005, needs the API key), coin forecast, automatic clear-time measurement.
 
@@ -60,7 +60,7 @@ ALEPH task 6: a Plan-Do-See diary for the owner's weekly MapleStory (KR) boss ro
 
 ## In flight
 
-Retro release (2026-12-03): the owner approved release to `main`. Git reported a clean merge preview and no schema diff. Read-only checks confirmed the required production columns, delay function and 24-color constraint. The integrated build and full test suite passed (663 passed, 2 skipped). Reviewer-Codex returned four medium findings after retrying the rate-limited session. The Implementer is fixing stale registration approval, latest-week lookup, dismissal without suggestions, and counter timing evidence on `fix/retro-release-review` before the push.
+Retro release (2026-12-03): Git reported a clean merge preview and no schema diff. Read-only checks confirmed all required production columns, the delay function and 24-color constraint. Reviewer-Codex found four medium issues after a rate-limit retry. The Implementer fixed them in `42908f0` (stale registration approval, latest-week lookup, dismissal without suggestions, and counter timing evidence). Reviewer-Claude approved the fixes with no high or medium findings. The build and full test suite passed (668 passed, 2 skipped). A local 360 px browser opened, filtered and reopened the latest retro (`0분 / 1건`).
 
 Retro chip labels (2026-12-03): the Implementer returned `cbc8934`, now integrated on port 3010. Browser checks at 1280 and 360 px confirmed the new order, each unit, the `0분 / 1건` example, no clipping, and selection of the time filter. Build and all 17 UI retro tests passed.
 
