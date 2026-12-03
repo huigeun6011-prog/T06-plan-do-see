@@ -6,7 +6,7 @@ import { applyChanges } from "../../lib/ui/apply-client";
 import { nextFocusIndex } from "../../lib/ui/leave";
 import { koMessage } from "../../lib/ui/messages";
 import {
-  DRILL_VALUES, chipText, faceLetters, filterGroups, groupCandidates, minutesTone, overlayChanges, overlayChoices, appliedCount, canRestore, exactText, pillTone, rowLine, isFaded, clampMinutes,
+  DRILL_VALUES, chipText, countUnfinished, faceLetters, filterGroups, groupCandidates, minutesTone, overlayChanges, overlayChoices, appliedCount, canRestore, exactText, pillTone, rowLine, isFaded, clampMinutes,
   type DrillValue, type OverlayChoice, type Tone, type RetroOverlay,
 } from "../../lib/ui/retro";
 import { RETRO_OVERLAY_TEXT as T } from "../../lib/ui/retro-text";
@@ -229,6 +229,7 @@ export function RetroOverlayView({ startId, icons, colors, locked, onClose, onDe
   });
 
   const groups = useMemo(() => (retro ? filterGroups(retro.groups, drill) : []), [retro, drill]);
+  const unfinished = retro ? countUnfinished(retro.groups) : 0;
   const decide = retro && !retro.decision && retro.decisionRows.length > 0;
 
   return (
@@ -250,7 +251,7 @@ export function RetroOverlayView({ startId, icons, colors, locked, onClose, onDe
               {DRILL_VALUES.map((k) => (
                 <li key={k}>
                   <button type="button" className="pd-rchip" aria-pressed={drill === k} onClick={() => setDrill(k)}>
-                    <b>{chipText(retro.chips, k)}</b>
+                    <b>{chipText(retro.chips, k, unfinished)}</b>
                     <span>{T.chips[k]}</span>
                   </button>
                 </li>

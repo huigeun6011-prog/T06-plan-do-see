@@ -29,9 +29,10 @@ export const RETRO_OVERLAY_TEXT = {
   apply: "적용",
   applying: "적용 중",
   minutes: "분",
+  count: "건",
   done: "완료",
   blocked: "막힘",
   empty: "없음",
   loadFailed: "불러오지 못했습니다.",
-  chips: { all: "계획", done: "완료", late: "지연", blocked: "막힘", time: "예상→실제" },
+  chips: { all: "계획", done: "완료", blocked: "막힘", late: "지연", time: "예상→실제" },
 } as const;

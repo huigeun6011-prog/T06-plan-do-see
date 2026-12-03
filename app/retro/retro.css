@@ -10,9 +10,9 @@
 .pd-rmid { margin: 24px 0; text-align: center; }
 .pd .pd-rdec .pd-rh { margin: 22px 0 10px; font-size: .9rem; }
 
-.pd-rchips { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 14px 0; padding: 0; list-style: none; }
-.pd .pd-rchip { width: 100%; box-sizing: border-box; display: grid; justify-items: center; gap: 0; padding: 8px 2px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
-.pd-rchip b { font-size: 1.25rem; line-height: 1.3; }
+.pd-rchips { display: grid; grid-template-columns: repeat(4, minmax(min-content, 1fr)) minmax(min-content, 1.6fr); gap: 8px; margin: 14px 0; padding: 0; list-style: none; }
+.pd .pd-rchip { width: 100%; height: 100%; box-sizing: border-box; display: grid; justify-items: center; align-content: center; gap: 0; padding: 8px 2px; border-radius: 12px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.pd-rchip b { font-size: 1.25rem; line-height: 1.3; overflow-wrap: normal; word-break: keep-all; }
 .pd-rchip i, .pd-rchip span { font-style: normal; font-size: .7rem; color: var(--dim); }
 .pd .pd-rchip[aria-pressed="true"] { border-color: var(--fg); background: var(--tile); }
 

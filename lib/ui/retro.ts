@@ -1,7 +1,7 @@
 import type { LatestClosedWeekRetro, WeekRetroCandidate, WeekRetroChips, WeekRetroRow, WeekRetroTodo, WeeklyRetro } from "../../db/weekly-retro";
 import { RETRO_OVERLAY_TEXT, RETRO_TEXT } from "./retro-text";
 
-export const DRILL_VALUES = ["all", "done", "late", "blocked", "time"] as const;
+export const DRILL_VALUES = ["all", "done", "blocked", "late", "time"] as const;
 export type DrillValue = (typeof DRILL_VALUES)[number];
 
 // The weeks come newest first: "previous" is the older neighbour, "next" the newer one.
@@ -53,8 +53,13 @@ export type Tone = "late" | "fast" | "blocked" | "";
 // Slower than registered is red, faster is blue, equal has no color.
 export const minutesTone = (diff: number | null): Tone => (!diff ? "" : diff > 0 ? "late" : "fast");
 
-// The time chip is a signed number of minutes; the others are counts.
-export const chipText = (chips: WeekRetroChips, key: DrillValue): string => (key === "time" ? signed(chips.time) : String(chips[key]));
+export const countUnfinished = (groups: readonly RetroOverlayGroup[]): number =>
+  groups.reduce((count, group) => count + group.rows.filter((row) => row.status === "undone").length, 0);
+
+export function chipText(chips: WeekRetroChips, key: DrillValue, unfinished: number): string {
+  const { minutes, count } = RETRO_OVERLAY_TEXT;
+  return key === "time" ? `${signed(chips.time)}${minutes} / ${unfinished}${count}` : `${chips[key]}${count}`;
+}
 
 // What sits under a tile: `완료`, `막힘` (not finished), `+4분` (late, red), `−3분` (fast, blue); a counter shows `3/7`.
 // `막힘` is for weekly not-done rows and for monthly rows that missed the month end (`blocked`); partial month progress is not a block.

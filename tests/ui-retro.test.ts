@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { WeekRetroRow } from "../db/weekly-retro";
-import { chipText, clampMinutes, decisionRows, faceLetters, faceSrc, filterGroups, groupCandidates, matchesRetroDrill, minutesTone, overlayChanges, overlayChoices, appliedCount, canRestore, exactText, pillTone, rowLine, isFaded, weekNeighbors } from "../lib/ui/retro";
+import { DRILL_VALUES, chipText, clampMinutes, countUnfinished, decisionRows, faceLetters, faceSrc, filterGroups, groupCandidates, matchesRetroDrill, minutesTone, overlayChanges, overlayChoices, appliedCount, canRestore, exactText, pillTone, rowLine, isFaded, weekNeighbors } from "../lib/ui/retro";
+import { RETRO_OVERLAY_TEXT } from "../lib/ui/retro-text";
 
 const row = (o: Partial<WeekRetroRow> = {}): WeekRetroRow => ({
   todoId: "t", entryId: "e1", characterId: "c", characterName: "A", title: "하드 스우", expectedMinutes: 15, actualMinutes: 17, diffMinutes: 2, status: "late",
@@ -76,6 +77,7 @@ it.each(["weekly", "monthly"] as const)("shows %s timing differences and incompl
   const groups = [{ characterId: "c", characterName: "A", characterColor: null, jobKey: null, rows: evidence }];
   expect(filterGroups(groups, "time").flatMap((group) => group.rows.map((item) => item.todoId)))
     .toEqual(["late", "early", "partial", "missed"]);
+  expect(countUnfinished(groups)).toBe(2);
 });
 
 describe("overlay text and filters", () => {
@@ -108,10 +110,14 @@ describe("overlay text and filters", () => {
     expect(isFaded({ ...row({ status: "undone", done: false }), unitsDone: 3, unitsTarget: 7 })).toBe(false);
     expect(isFaded({ ...row({ status: "on-time", done: true }), unitsDone: 7, unitsTarget: 7 })).toBe(true);
   });
-  it("chips: the time chip is signed", () => {
-    const chips = { all: 9, done: 6, late: 2, blocked: 1, time: 12 };
-    expect([chipText(chips, "all"), chipText(chips, "time"), chipText({ ...chips, time: -3 }, "time"), chipText({ ...chips, time: 0 }, "time")])
-      .toEqual(["9", "+12", "−3", "0"]);
+  it("orders the chips and displays counts and the signed time difference", () => {
+    const chips = { all: 9, done: 7, late: 3, blocked: 1, time: 5 };
+    expect(DRILL_VALUES.map((key) => RETRO_OVERLAY_TEXT.chips[key]))
+      .toEqual(["계획", "완료", "막힘", "지연", "예상→실제"]);
+    expect(DRILL_VALUES.map((key) => chipText(chips, key, 2)))
+      .toEqual(["9건", "7건", "1건", "3건", "+5분 / 2건"]);
+    expect(chipText({ ...chips, time: 0 }, "time", 1)).toBe("0분 / 1건");
+    expect(chipText({ ...chips, time: -3 }, "time", 0)).toBe("−3분 / 0건");
   });
   it("a chip hides rows and then empty groups", () => {
     const g = (id: string, rows: WeekRetroRow[]) => ({ characterId: id, characterName: id, characterColor: null, jobKey: null, rows });
