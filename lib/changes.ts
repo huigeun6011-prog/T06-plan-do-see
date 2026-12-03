@@ -26,7 +26,7 @@ export type Change =
   | { op: "run.times"; todoId: string; runDate: string; startedAt: string | null; endedAt: string | null }
   | { op: "pick.miss"; planId: string; todoId: string; reason: string | null }
   | { op: "todo.miss"; todoId: string; reason: string | null }
-  | { op: "retro.decide"; planId: string; changes: { entryId: string; minutes: number }[] };
+  | { op: "retro.decide"; planId: string; changes: { entryId: string; entryVersionId: string; minutes: number }[] };
 
 export type ChangeResult = { index: number; ok: true; id?: string } | { index: number; ok: false; message: string };
 export type ApplyResult = { results: ChangeResult[] };

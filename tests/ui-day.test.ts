@@ -382,3 +382,16 @@ describe("historyDefaultId", () => {
     expect(historyDefaultId(["1", "2", "3"])).toBe("2");
   });
 });
+
+describe("segmentTotalMinutes", () => {
+  it("is the picks' minutes, rounded, without the doping slack", async () => {
+    const { segmentTotalMinutes } = await import("../lib/ui/day");
+    expect(segmentTotalMinutes({ minutes: 32 })).toBe(32);
+    expect(segmentTotalMinutes({ minutes: 29.6 })).toBe(30);
+  });
+  it("the visits add up to the plan total", () => {
+    const run = (id: string, c: string) => ({ todoId: id, characterId: c, title: id, unitMinutes: 10, units: 1, mesoPerUnit: 1, level: "base" as const, kind: "mission" as const });
+    const plan = arrange([run("a", "x"), run("b", "y")], []);
+    expect(plan.segments.reduce((n, s) => n + s.minutes, 0)).toBeLessThanOrEqual(plan.minutes);
+  });
+});

@@ -36,12 +36,22 @@
 .pd-tm { display: inline-flex; align-items: center; justify-content: center; gap: 3px; height: 16px; font-size: .72rem; color: var(--dim); white-space: nowrap; }
 .pd-tm svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
 .pd-cell[data-done="true"] .pd-tm { opacity: var(--done-dim); }
+.pd-char .pd-portrait > .pd-icon { outline: 3px solid var(--cc, var(--line)); outline-offset: 2px; } /* portrait outline in the character color, as in the retro overlay */
 .pd-char .pd-job { max-width: 88px; min-height: 28px; display: inline-flex; align-items: center; padding: 0 10px; border: 0; background: var(--cc, var(--tile)); color: #17181a; font-weight: 800; font-size: .95rem; }
 
 
 @media (min-width: 560px) {
   .pd-char { display: grid; grid-template-columns: 88px 1fr; gap: 16px 20px; align-items: start; }
 }
+
+/* Character bands on the real Home and Edit cards. */
+.pd-char.pd-charcard { display: grid; grid-template-columns: minmax(0, 1fr); gap: 0; padding: 0; }
+.pd-charcard > .pd-right:not(:empty) { margin: 16px; }
+.pd-charband { --pd-icon: 28px; position: relative; display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: color-mix(in srgb, var(--cc, var(--line)) 16%, var(--card)); border-radius: calc(var(--r-card) - 2px) calc(var(--r-card) - 2px) 0 0; font-size: .9rem; }
+.pd-charband > .pd-icon { outline: 2px solid var(--cc, var(--line)); outline-offset: 1px; margin: 2px; }
+.pd-charband > b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pd-charband > .pd-del { flex: none; white-space: nowrap; }
+.pd-charcard[data-hidden="1"] > .pd-charband { border-radius: calc(var(--r-card) - 2px); }
 
 /* ===== top summary panel ===== */
 .pd-sum2 { background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); padding: 20px; display: flex; flex-wrap: wrap; gap: 20px 32px; }
@@ -118,8 +128,8 @@
 
 
 /* ===== shared form bits (were in register.css) ===== */
-.pd { --err: #b3261e; --danger: #d9483b; }
-.pd[data-theme="dark"] { --err: #ff8a80; --danger: #ff7a6e; }
+.pd { --err: #b3261e; --danger: #d9483b; --fast: #2f6fb5; --blocked: #7a5ca3; }
+.pd[data-theme="dark"] { --err: #ff8a80; --danger: #ff7a6e; --fast: #8ab8ee; --blocked: #bba2dc; }
 .pd input { font: inherit; color: inherit; background: var(--tile); border: 1px solid var(--line); border-radius: var(--r-sm); min-height: 44px; padding: 0 12px; box-sizing: border-box; min-width: 0; width: 100%; }
 .pd input:focus-visible { outline: none; border-color: var(--fg); box-shadow: inset 0 0 0 1px var(--fg); }
 .pd [aria-invalid="true"] { border-color: var(--err); outline: 1px solid var(--err); }
@@ -155,19 +165,20 @@
 
 /* ===== edit mode ===== */
 .pd-char[data-hidden="1"] { opacity: .5; border-style: dashed; }
-.pd-nameline { position: relative; display: flex; justify-content: center; max-width: 100%; }
-.pd-jobbtn { border: 0; cursor: pointer; }
+.pd-nameline { flex: 1; min-width: 0; }
+.pd-charband .pd-jobbtn { display: block; max-width: 100%; }
 .pd-jobbtn:hover { filter: brightness(.96); } .pd-jobbtn:active { filter: brightness(.92); }
 .pd { --swatch: 32px; --swatch-gap: 8px; --swatch-cols: 6; --npop-w: calc(var(--swatch-cols) * var(--swatch) + (var(--swatch-cols) - 1) * var(--swatch-gap) + 26px); }
-.pd-npop { position: absolute; z-index: 15; top: 36px; left: 0; width: var(--npop-w); max-width: calc(100vw - 24px); box-sizing: border-box; display: grid; gap: 10px; padding: 12px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.18); }
+.pd-npop { position: absolute; z-index: 15; top: 100%; left: 0; width: var(--npop-w); max-width: calc(100vw - 24px); box-sizing: border-box; display: grid; gap: 10px; padding: 12px; border-radius: var(--r-card); background: var(--card); border: 1px solid var(--line); box-shadow: 0 8px 24px rgba(20,24,32,.18); }
 .pd-swatches { display: grid; grid-template-columns: repeat(var(--swatch-cols), var(--swatch)); gap: var(--swatch-gap); justify-content: center; }
 .pd-swatches button { width: var(--swatch); height: var(--swatch); border-radius: 6px; border: 2px solid transparent; cursor: pointer; }
 .pd-swatches button:hover { filter: brightness(.97); }
 .pd-swatches button:active { transform: scale(.92); }
 .pd-swatches button:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .pd-swatches button[aria-pressed="true"] { border-color: var(--fg); }
-.pd-cact { display: grid; grid-template-columns: repeat(2, 40px); gap: 4px; }
-.pd-cact .pd-ib:last-child { grid-column: 1 / -1; width: 84px; }
+/* A hidden card's opacity creates its own stacking context. */
+.pd-charcard[data-hidden="1"]:has(.pd-npop) { position: relative; z-index: 15; }
+.pd-cact { display: flex; flex: none; gap: 4px; }
 .pd .pd-ib { width: 40px; height: 40px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--tile); display: grid; place-items: center; color: var(--fg); }
 .pd-ib svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .pd-ib:hover { background: var(--line); } .pd-ib:active { filter: brightness(.92); }
@@ -304,14 +315,14 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 
 /* doping level: icons inside the image box, bottom-left (2px inset), ignoring the pointer */
 /* doping plate (variant A): a small card straddling the bottom-left edge of the image, 8px of it below the edge */
-.pd-dope { position: absolute; left: 4px; top: 76px; transform: translateY(calc(-100% + 8px)); display: flex; gap: 1px; padding: 2px 3px; box-sizing: border-box; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 1px 3px rgba(20,24,32,.25); pointer-events: none; }
+.pd-dope { position: absolute; left: 4px; top: 76px; transform: translateY(calc(-100% + 4px)); display: flex; gap: 1px; padding: 2px 3px; box-sizing: border-box; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: 0 1px 3px rgba(20,24,32,.25); pointer-events: none; }
 .pd-dope img { display: block; width: 18px; height: 18px; }
 /* two icons overlap by 8px: the champion icon (coin management) in front, the MVP icon peeking out behind it; plate ~36px wide */
 .pd-dope[data-two="1"] { gap: 0; }
 .pd-dope[data-two="1"] img:first-child { position: relative; z-index: 1; filter: drop-shadow(0 0 1px var(--card)) drop-shadow(0 0 1px var(--card)); }
 .pd-dope[data-two="1"] img + img { margin-left: -8px; }
-/* the plate hangs ~8px into the reward line: every boss cell keeps that room so the texts stay aligned */
-.pd-cell[data-kind="boss"] .pd-info { margin-top: 10px; }
+/* the plate hangs 4px below the icon, into the same 4px gap the time line has above it: top and bottom match */
+.pd-cell[data-kind="boss"] .pd-info { margin-top: 0; }
 .pd-cell[data-done="true"] .pd-dope { opacity: .45; }
 /* neutral selected chip (the period colors belong to the cycle chips) */
 .pd .pd-seg3.pd-neutral button[aria-pressed="true"] { background: var(--line); border-color: var(--dim); color: var(--fg); }
@@ -349,8 +360,9 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-hl:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .pd-hseg { flex: none; display: grid; gap: 8px; padding: 10px 12px; border-radius: var(--r-card); background: var(--card); border: 2px solid var(--cc, var(--line)); }
 .pd-hseg { width: max-content; }
-.pd-hseghead { display: flex; align-items: center; gap: 8px; }
-.pd-hseghead:empty { display: none; }
+.pd-hseghead { --pd-icon: 32px; display: flex; align-items: center; gap: 8px; }
+.pd-hseghead > .pd-icon { outline: 3px solid var(--cc, var(--line)); outline-offset: 1px; margin: 3px; }
+.pd-segmin { font-size: .8rem; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pd-segname { font-weight: 800; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9em; }
 .pd-hruns { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 10px; }
 .pd-hrun { flex: none; display: grid; justify-items: start; align-content: start; gap: 6px; }
@@ -417,5 +429,5 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-wtile:has(.pd-pinbox) .pd-memotip { top: 47px; }
 .pd .pd-hrun .pd-wtile:has(.pd-pinbox) .pd-memobtn { top: 34px; }
 .pd .pd-charbtn[disabled] { opacity: .45; }
-.pd-charbtn .pd-icon { width: 28px; height: 28px; }
+.pd-charbtn > .pd-icon { --pd-icon: 28px; outline: 2px solid var(--cc, var(--line)); outline-offset: 1px; }
 .pd-snaplabel { font-weight: 800; font-size: .8rem; }

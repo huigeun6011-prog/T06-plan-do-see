@@ -11,6 +11,8 @@ import { koMessage } from "../../lib/ui/messages";
 import { applyDraftToWeek, baselineOf } from "../../lib/ui/week-draft";
 import { modeOnPop, shouldRefreshOnSwitch, switchTo, type Mode } from "../../lib/ui/mode";
 import { Shell } from "../components/Shell";
+import { JobsContext } from "../components/CharacterFace";
+import type { JobRow } from "../../lib/ui/jobs";
 import { NOTICE } from "../../lib/ui/week-ui";
 import type { RegistrationData } from "../register/types";
 import { allCharacterColors } from "../../lib/ui/summary-chart";
@@ -19,9 +21,9 @@ import { finishStopwatch, toggleStopwatch, type Stopwatch } from "../../lib/ui/e
 import { Spinner } from "../components/Spinner";
 import { DayPanel, useDayPlanner, type DayLoad } from "./DayPanel";
 import { loadDayAction } from "./day-actions";
-import { loadPendingRetroAction } from "./retro-actions";
-import { RetroCard } from "./RetroCard";
-import type { PendingRetro } from "../../lib/ui/retro";
+import { loadRetroBellAction } from "./retro-actions";
+import { RetroOverlayView } from "./RetroOverlay";
+import type { RetroBell } from "../../lib/ui/retro";
 import { EditView } from "./EditView";
 import { useDraft } from "./useDraft";
 import { WeekView } from "./WeekView";
@@ -30,21 +32,27 @@ import type { WeekData } from "./types";
 const TOAST_MS = 3000;
 
 // One screen, two modes. Nothing is sent until `반영`; every change waits in the draft.
-export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: dayProp = false }: { week: WeekData; reg: RegistrationData; catalog: CatalogRow[]; icons: Record<string, string>; edit: boolean; day?: boolean }) {
+export function HomeScreen({ week, reg, catalog, icons, jobs, edit: editProp, day: dayProp = false }: { week: WeekData; reg: RegistrationData; catalog: CatalogRow[]; icons: Record<string, string>; jobs: JobRow[]; edit: boolean; day?: boolean }) {
   const router = useRouter();
   // The mode is client state: the URL only gives its first value (and follows back/forward).
   const [mode, setMode] = useState<Mode>(editProp ? "edit" : "view");
   const edit = mode === "edit";
-  const [pendingRetro, setPendingRetro] = useState<PendingRetro | null>(null);
-  const [retroBusy, setRetroBusy] = useState(false);
-  const retroFetched = useRef(false);
+  // The retro bell loads after the first paint: a dot while the last closed week is undecided.
+  const [bell, setBell] = useState<RetroBell | null>(null);
+  const [retroOpen, setRetroOpen] = useState(false);
+  const retroOpener = useRef<HTMLElement | null>(null);
+  const bellFetched = useRef(false);
+  const bellRequests = useRef(createRequestTokens());
   useEffect(() => {
-    if (edit || retroFetched.current) return;
-    retroFetched.current = true;
-    void loadPendingRetroAction().then((result) => {
-      if (result.ok) setPendingRetro(result.retro);
+    if (edit || bellFetched.current) return;
+    bellFetched.current = true;
+    const token = bellRequests.current.begin();
+    void loadRetroBellAction().then((r) => {
+      if (r.ok && bellRequests.current.isCurrent(token)) setBell(r.bell);
     }).catch(() => {});
   }, [edit]);
+  const openRetro = () => { retroOpener.current = document.activeElement as HTMLElement | null; setRetroOpen(true); };
+  const closeRetro = () => { setRetroOpen(false); retroOpener.current?.focus(); };
   // The day panel's own data (doping table, today's stored plan) is fetched AFTER the home has rendered, once: the home gets no blocking extra round trip.
   const [dayData, setDayData] = useState<DayLoad | null>(null);
   const [dayLoading, setDayLoading] = useState(false);
@@ -111,7 +119,7 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: day
   const [busy, setBusy] = useState(false);
   const [reading, setReading] = useState(false); // a screenshot is being read: locked like during `반영`
   const tokens = useRef(createRequestTokens()).current;
-  const locked = busy || reading || retroBusy;
+  const locked = busy || reading;
   const reader = useMemo(() => ({ begin: () => { setReading(true); return tokens.begin(); }, isCurrent: tokens.isCurrent, end: () => setReading(false) }), [tokens]);
   useEffect(() => () => tokens.cancel(), [tokens]); // unmounted: a late result is discarded
   useEffect(() => { tokens.cancel(); }, [edit, tokens]); // the mode changed: so is the draft's context
@@ -235,15 +243,10 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: day
   }, [restored]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <Shell wide notice={NOTICE} mode={mode} onMode={goMode} retroLocked={retroBusy}>
+    <JobsContext.Provider value={jobs}>
+    <Shell wide notice={NOTICE} mode={mode} onMode={goMode} retro={{ dot: !!bell?.undecided, onOpen: openRetro }}>
       {staleNote > 0 && (
         <p className="pd-banner" role="status">지난 날짜의 체크 {staleNote}개는 버렸습니다. <button type="button" className="pd-link2" onClick={() => setStaleNote(0)}>확인</button></p>
-      )}
-      {!edit && pendingRetro && (
-        <RetroCard key={pendingRetro.planId} retro={pendingRetro} locked={busy || reading} onBusy={setRetroBusy} onDone={() => {
-          setPendingRetro(null);
-          router.refresh();
-        }} />
       )}
       <div className="pd-busyw" inert={locked}>{/* nothing can be edited while a request is in flight */}
         {edit ? (
@@ -255,6 +258,16 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: day
           />
         )}
       </div>
+      {!edit && retroOpen && (
+        <RetroOverlayView icons={icons} colors={colors} locked={busy || reading} onClose={closeRetro} onLatest={(latest) => {
+          bellRequests.current.cancel();
+          setBell(latest);
+        }} onDecided={(planId) => {
+          setBell((b) => (b && b.planId === planId ? { ...b, undecided: false } : b));
+          closeRetro();
+          router.refresh(); // the registered minutes may have changed
+        }} />
+      )}
       {asking && (
         <div className="pd-modalbg" onClick={() => setAsking(false)}>
           <div className="pd-modal" ref={modal} role="dialog" aria-modal="true" aria-label="반영 안 된 변경" onClick={(e) => e.stopPropagation()}>
@@ -285,5 +298,6 @@ export function HomeScreen({ week, reg, catalog, icons, edit: editProp, day: day
           </button>
         </div>
     </Shell>
+    </JobsContext.Provider>
   );
 }

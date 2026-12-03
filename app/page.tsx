@@ -4,7 +4,9 @@ import { connectDatabase } from "../db/client";
 import { loadRegistration } from "../db/register";
 import { loadWeek } from "../db/week";
 import { parseBossIconIndex } from "../lib/boss-icons";
+import { parseJobAliases } from "../lib/job-aliases";
 import { parseCatalog, type CatalogRow } from "../lib/catalog";
+import type { JobRow } from "../lib/ui/jobs";
 import { NOTICE } from "../lib/ui/week-ui";
 import { Section, Shell } from "./components/Shell";
 import "./preview/preview.css";
@@ -21,6 +23,7 @@ const read = (p: string) => readFileSync(join(/*turbopackIgnore: true*/ process.
 
 // Parsed once per server instance; a failed read stays null and is retried on the next request.
 let catalogCache: CatalogRow[] | null = null;
+let jobsCache: JobRow[] | null = null;
 let iconsCache: Record<string, string> | null = null;
 function tryRead<T>(f: () => T): T | null {
   try { return f(); } catch { return null; }
@@ -39,9 +42,10 @@ export default async function Home({ searchParams }: { searchParams: Promise<{ e
   // Without these files the edit mode only loses the boss picker and the images.
   catalogCache ??= tryRead(() => parseCatalog(read("data/boss-catalog.csv")));
   iconsCache ??= tryRead(() => Object.fromEntries(parseBossIconIndex(read("public/maple/boss-icons/index.csv"))));
+  jobsCache ??= tryRead(() => parseJobAliases(read("data/job-aliases.csv")));
   const catalog = catalogCache ?? [];
   const icons = iconsCache ?? {};
-  if (week && reg) return <HomeScreen week={week} reg={reg} catalog={catalog} icons={icons} edit={edit} day={day} />;
+  if (week && reg) return <HomeScreen week={week} reg={reg} catalog={catalog} icons={icons} jobs={jobsCache ?? []} edit={edit} day={day} />;
   return (
     <Shell wide notice={NOTICE} mode={edit ? "edit" : "view"}>
       <Section no="01" title="오류">

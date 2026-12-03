@@ -20,7 +20,8 @@ import { noticeText, planSchedulerImport, type ImportNotice } from "../../lib/ui
 import { recognizeScheduler } from "../../lib/recognition/scheduler";
 import type { RegistrationData } from "../register/types";
 import { BossCell } from "../components/BossCell";
-import { IconTile } from "../components/IconTile";
+import { CharacterFace, useJobs } from "../components/CharacterFace";
+import { jobInputValue, jobLabel, suggestJobs } from "../../lib/ui/jobs";
 import { Spinner } from "../components/Spinner";
 
 
@@ -75,7 +76,7 @@ function Ib({ icon, label, onClick, disabled, danger }: { icon: keyof typeof PAT
   );
 }
 
-function Stepper({ label, value, min, max, onChange, disabled }: { label: string; value: number; min: number; max: number; onChange: (n: number) => void; disabled?: boolean }) {
+export function Stepper({ label, value, min, max, onChange, disabled }: { label: string; value: number; min: number; max: number; onChange: (n: number) => void; disabled?: boolean }) {
   return (
     <span className="pd-stepper" role="group" aria-label={label}>
       <button type="button" aria-label={`${label} 줄이기`} disabled={disabled || value <= min} onClick={() => onChange(value - 1)}>−</button>
@@ -221,7 +222,7 @@ function NamePop({ o, onName, onColor, onClose }: { o: EOwner; onName: (n: strin
   const box = useRef<HTMLSpanElement>(null);
   useEffect(() => {
     const away = (e: MouseEvent) => { if (!box.current?.contains(e.target as Node)) onClose(); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape" && !e.defaultPrevented) onClose(); }; // the name field closes its own suggestions first
     document.addEventListener("mousedown", away);
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
@@ -238,12 +239,49 @@ function NamePop({ o, onName, onColor, onClose }: { o: EOwner; onName: (n: strin
   }, []);
   return (
     <span className="pd-npop" ref={box} role="group" aria-label="이름과 대표 색">
-      <input aria-label="이름" value={o.name} maxLength={30} autoFocus onChange={(e) => onName(e.target.value)} aria-invalid={!o.name.trim()} />
+      <NameCombo value={o.name} onChange={onName} />
       <span className="pd-swatches">
         {CHARACTER_COLORS.map((c, i) => (
           <button type="button" key={c} style={{ background: c }} aria-pressed={c === o.color} aria-label={CHARACTER_COLOR_NAMES[i]} title={CHARACTER_COLOR_NAMES[i]} onClick={() => onColor(c)} />
         ))}
       </span>
+    </span>
+  );
+}
+
+// Name input with job suggestions (combobox). Typing and IME composition stay the browser's; a suggestion only fills the field with its alias.
+function NameCombo({ value, onChange }: { value: string; onChange: (v: string) => void }) {
+  const jobs = useJobs();
+  const [open, setOpen] = useState(false);
+  const [active, setActive] = useState(0);
+  const list = open ? suggestJobs(jobs, value) : [];
+  const choose = (i: number) => { const job = list[i]; if (!job) return; onChange(jobInputValue(job)); setOpen(false); };
+  const shown = list.length > 0;
+  return (
+    <span className="pd-combo">
+      <input
+        role="combobox" aria-label="이름" aria-expanded={shown} aria-controls="pd-jobs" aria-autocomplete="list" aria-activedescendant={shown ? `pd-job-${active}` : undefined}
+        value={value} maxLength={30} autoFocus aria-invalid={!value.trim()} autoComplete="off"
+        onChange={(e) => { onChange(e.target.value); setOpen(true); setActive(0); }}
+        onBlur={() => setOpen(false)}
+        onKeyDown={(e) => {
+          if (!shown || e.nativeEvent.isComposing) return; // while composing, Enter/arrows belong to the IME
+          if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => (a + 1) % list.length); }
+          else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => (a + list.length - 1) % list.length); }
+          else if (e.key === "Enter") { e.preventDefault(); choose(active); }
+          else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); setOpen(false); }
+        }}
+      />
+      {shown && (
+        <ul id="pd-jobs" role="listbox" aria-label="직업" className="pd-jobs">
+          {list.map((j, i) => (
+            <li key={j.jobKey} id={`pd-job-${i}`} role="option" aria-selected={i === active} onMouseDown={(e) => { e.preventDefault(); choose(i); }} onMouseEnter={() => setActive(i)}>
+              <CharacterFace name={jobInputValue(j)} jobKey={j.jobKey} />
+              <span>{jobLabel(j)}</span>
+            </li>
+          ))}
+        </ul>
+      )}
     </span>
   );
 }
@@ -435,13 +473,13 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader 
     const problem = ownerProblem(entries, catalog);
     const openEntry = entries.find((e) => e.id === open);
     return (
-      <article className="pd-char" data-hidden={o.hidden ? "1" : undefined} data-new={o.isNew ? "1" : undefined} data-failed={failed[o.id] ? "1" : undefined} data-over={dragOver === o.id ? "1" : undefined} aria-busy={busyOwner === o.id || undefined}
+      <article className="pd-char pd-charcard" data-hidden={o.hidden ? "1" : undefined} data-new={o.isNew ? "1" : undefined} data-failed={failed[o.id] ? "1" : undefined} data-over={dragOver === o.id ? "1" : undefined} aria-busy={busyOwner === o.id || undefined}
         onDragOver={o.hidden ? undefined : (ev) => { if (ev.dataTransfer.types.includes("Files")) { ev.preventDefault(); setDragOver(o.id); } }}
         onDragLeave={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget as Node | null)) setDragOver(null); }}
         onDrop={o.hidden ? undefined : (ev) => { ev.preventDefault(); setDragOver(null); void importImage(o, ev.dataTransfer.files[0]); }}
         key={o.id} aria-label={o.name} style={colors.get(o.id) ? ({ "--cc": colors.get(o.id) } as CSSProperties) : undefined}>
-        <div className="pd-portrait">
-          <IconTile label={o.name || "?"} size={72} />
+        <header className="pd-charband">
+          <CharacterFace name={o.name} />
           <span className="pd-nameline">
             <button type="button" className="pd-job pd-jobbtn" title="이름과 색 바꾸기" aria-expanded={pop === o.id} onClick={() => setPop(pop === o.id ? null : o.id)}>{o.name || "이름 없음"}</button>
             {pop === o.id && <NamePop o={o} onName={(n) => setName(o.id, n)} onColor={(c) => setColor(o.id, c)} onClose={() => setPop(null)} />}
@@ -455,7 +493,7 @@ export function EditView({ reg, draft, setDraft, catalog, icons, failed, reader 
               <Ib icon="trash" label="캐릭터 삭제" danger onClick={() => hideChar(o, true)} />
             </div>
           )}
-        </div>
+        </header>
         <div className="pd-right">
           {!o.hidden && (
             <>

@@ -9,7 +9,7 @@ export default {
   },
   devIndicators: false,
   outputFileTracingIncludes: {
-    "/": ["./data/boss-catalog.csv", "./public/maple/boss-icons/index.csv", "./data/doping-items.csv"],
+    "/": ["./data/boss-catalog.csv", "./public/maple/boss-icons/index.csv", "./data/doping-items.csv", "./data/job-aliases.csv"],
     "/register": ["./data/boss-catalog.csv"],
     "/retro": ["./public/maple/boss-icons/index.csv"],
   },

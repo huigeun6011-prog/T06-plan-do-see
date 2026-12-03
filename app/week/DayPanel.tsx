@@ -5,8 +5,9 @@ import { arrange, arrangeWithMustDos, recommend, recommendWithMustDos, type Plan
 import type { DopingItem } from "../../lib/doping-items";
 import { activePins, candidateCharacters, narrowByCharacter, samePins, setPin as pinTo, tapListPin, type Pins } from "../../lib/ui/day-narrow";
 import { bossImageUrl } from "../../lib/boss-icons";
-import { IconTile } from "../components/IconTile";
-import { buildDayRuns, chipText, remainingMustDos, pickDone, plannedMesoPerUnit, recommendRuns, confirmPayload, cyclePick, pickSource, picksFromPlan, planOrder, runsFromPicks, samePicks, segmentsFromPicks, segmentView, historyDefaultId, storedPickState, tapMeaning, type Picks, type RunGroup } from "../../lib/ui/day";
+import { CharacterFace } from "../components/CharacterFace";
+import { PLAN_TEXT } from "../../lib/ui/plan-text";
+import { segmentTotalMinutes, buildDayRuns, chipText, remainingMustDos, pickDone, plannedMesoPerUnit, recommendRuns, confirmPayload, cyclePick, pickSource, picksFromPlan, planOrder, runsFromPicks, samePicks, segmentsFromPicks, segmentView, historyDefaultId, storedPickState, tapMeaning, type Picks, type RunGroup } from "../../lib/ui/day";
 import { koMessage } from "../../lib/ui/messages";
 import { formatMesoOk } from "../../lib/ui/meso";
 import { remainingUnits } from "../../lib/week-logic";
@@ -45,7 +46,9 @@ function PlanCards({ segments, items, names, colors, renderTile }: {
         return (
           <section key={`${seg.characterId}:${i}`} className="pd-hseg" style={color ? ({ "--cc": color } as CSSProperties) : undefined}>
             <div className="pd-hseghead">
+              <CharacterFace name={name ?? ""} />
               {name && <span className="pd-segname" title={name}>{name}</span>}
+              <span className="pd-segmin">{segmentTotalMinutes(seg)}{PLAN_TEXT.minutes}</span>
             </div>
             <div className="pd-hruns">
               {groups.map((g) => <div key={g.run.todoId} className="pd-hrun">{renderTile(g, name ?? "")}</div>)}
@@ -146,6 +149,9 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
     setRevising(true);
   };
   const cancelRevise = () => { reset(); setRevising(false); };
+  // Back to the start state of an unconfirmed plan (browser state only).
+  const clear = () => { reset(); setMinutes(MINUTES_DEFAULT); };
+  const hasAnything = Object.keys(picks).length > 0 || Object.keys(pins).length > 0 || !!rec;
 
   async function confirm() {
     if (inFlight.current || confirming || hasDraft || !hasPicks) return;
@@ -179,7 +185,7 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
     };
     return undefined;
   }
-  return { runs, monthly, todoById, names, items, stored, minutes, setN, rec, plan, need, conflict, hasPicks, confirming, error, hasDraft, recommendNow, confirm, pickMode, characters, only, setOnly, pins: active, revising, startRevise, cancelRevise };
+  return { runs, monthly, todoById, names, items, stored, minutes, setN, rec, plan, need, conflict, hasPicks, confirming, error, hasDraft, recommendNow, confirm, pickMode, characters, only, setOnly, pins: active, revising, startRevise, cancelRevise, clear, hasAnything };
 }
 export type DayPlanner = ReturnType<typeof useDayPlanner>;
 
@@ -305,8 +311,9 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, c
           {pl.characters.length > 1 && (
             <span className="pd-charrow" role="group" aria-label="캐릭터">
               {pl.characters.map((id) => (
-                <button type="button" key={id} className="pd-charbtn" aria-pressed={pl.only === id} aria-label={names.get(id) ?? ""} title={names.get(id)} onClick={() => pl.setOnly(pl.only === id ? null : id)}>
-                  <IconTile label={names.get(id) ?? ""} size={28} />
+                <button type="button" key={id} className="pd-charbtn" style={{ "--cc": colors.get(id) } as CSSProperties}
+                  aria-pressed={pl.only === id} aria-label={names.get(id) ?? ""} title={names.get(id)} onClick={() => pl.setOnly(pl.only === id ? null : id)}>
+                  <CharacterFace name={names.get(id) ?? ""} />
                 </button>
               ))}
             </span>
@@ -333,6 +340,11 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, c
           {pl.revising && (
             <button type="button" className="pd-ab" aria-label="취소" title="취소" onClick={pl.cancelRevise}>
               <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9" /></svg>
+            </button>
+          )}
+          {!pl.revising && pl.hasAnything && (
+            <button type="button" className="pd-ab" aria-label={PLAN_TEXT.reset} title={PLAN_TEXT.reset} disabled={pl.confirming} onClick={pl.clear}>
+              <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 6h12M8 6V4h4v2M6 6l.7 10h6.6L14 6" /></svg>
             </button>
           )}
           {pl.hasDraft && (
