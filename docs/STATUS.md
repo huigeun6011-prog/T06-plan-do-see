@@ -4,7 +4,7 @@
 
 - **Phase:** Active
 - **Last updated:** 2026-12-03 by Codex (Orchestrator)
-- **Branches:** `origin/main` is at `9f4a8a6`, including the daily plan through D5, execution cards, the weekly retro UI and the today-plan replanning/pins/history (ADR 0012). Local `main` also has recent docs, a mockup and an ignore rule. The experimental retro overlay is on `feat/retro-integrate` (`ce47192`). The latest deployment was not verified. Production has the 24-color CHECK and the `plan_pick` schema (the three revision columns were added before this release).
+- **Branches:** `origin/main` is at `9f4a8a6`, including the daily plan through D5, execution cards, the weekly retro UI and the today-plan replanning/pins/history (ADR 0012). Local `main` also has recent docs, a mockup and an ignore rule. The experimental retro overlay and character header changes are on `feat/retro-integrate` (`4b0682f`). The latest deployment was not verified. Production has the 24-color CHECK and the `plan_pick` schema (the three revision columns were added before this release).
 
 ## Summary
 
@@ -60,11 +60,11 @@ ALEPH task 6: a Plan-Do-See diary for the owner's weekly MapleStory (KR) boss ro
 
 ## In flight
 
-Home and Edit character cards (2026-12-03): the Implementer is moving the portrait and name into a Retro-style top band on `feat/home-edit-character-band` while the UI profile is rate-limited. The home totals are a separate follow-up.
+Home and Edit character cards (2026-12-03): the Implementer returned `feat/home-edit-character-band` (`4b0682f`), now in `feat/retro-integrate` on port 3010. The existing portrait and name appear in a tinted top band, and the existing Edit actions sit at its right. The build and full test suite passed (661 passed, 2 skipped). Browser checks at 1280 and 360 px found four portraits with outlines on each tab, all cards inside the viewport, and the Edit name/color popover inside the viewport. The home totals are a separate follow-up.
 
 Today Plan character picker (2026-12-03): each choice uses the existing job portrait (letter fallback) and a character-colored outline. The UI worker hit its usage limit, so the Orchestrator made the two-file change on `feat/day-character-picker-faces` (`d86221e`) and fast-forwarded `feat/retro-integrate` for the preview on port 3010. Build and 42 focused tests passed. Browser inspection is pending.
 
-Retro overlay (2026-12-03): both workers returned. The monthly check fix (`b03cf7f`) and the counter, fading and block-label changes (`d6b2dbe`) are together on `feat/retro-integrate` (`ce47192`) in `T06-dev`. The preview runs on port 3010. The data worker reported 648 tests passed and 2 skipped, and the UI worker reported 354 non-DB tests passed. Both worker builds passed. The owner asked to inspect this iteration personally. The Orchestrator reviewed and integrated the commits without rerunning the suites or opening the screen. After the owner's inspection, the next UI chunk is to move the job face and name to the top band on home and edit cards and put the character's total time and mesos on the home band. Earlier browser screenshots are in `../T06-backups/ego/`.
+Retro overlay (2026-12-03): both workers returned. The monthly check fix (`b03cf7f`) and the counter, fading and block-label changes (`d6b2dbe`) were integrated in `ce47192` on `feat/retro-integrate` in `T06-dev`. The preview runs on port 3010. The data worker reported 648 tests passed and 2 skipped, and the UI worker reported 354 non-DB tests passed. Both worker builds passed. The owner asked to inspect that iteration personally. The Orchestrator reviewed and integrated the commits without rerunning the suites or opening the screen at that point. Earlier browser screenshots are in `../T06-backups/ego/`.
 
 The UI refinement is complete on `feat/today-plan-replanning` (`6a94b1a`), with the local dev preview on port 3017. The UI worker returned from `feat/today-pin-history-ui`. On the integrated branch 359 UI and planner tests passed and `npm run build` passed. Browser QA on the test branch verified tap-to-pin and unpin, the pin background and removal of the colored selection outline, first/last placement after recommendation, both directions of switching history versions with portraits and no timers or rewards, and 72 px timers with no overhang at a 360 px viewport. The isolated test fixtures were removed. No production release has been approved.
 
