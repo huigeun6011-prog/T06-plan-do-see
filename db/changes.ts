@@ -32,7 +32,7 @@ function inputFields(fields: EntryFields, characterId: string): EntryInput {
     clear_minutes: fields.minutes,
     party_size: boss ? fields.partySize : 1,
     reward_meso: boss ? Math.floor(fields.rewardMeso) : 0,
-    doping: boss ? fields.doping || "base" : "",
+    doping: boss ? fields.doping || "base" : fields.doping,
     memo: fields.memo,
     target_count: fields.targetCount,
     tags: [fields.kind],

@@ -8,6 +8,8 @@ import { listRuns } from "../db/runs";
 import { createTodo, getTodo, listTodos } from "../db/todos";
 import { loadWeek } from "../db/week";
 import type { Change, EntryFields } from "../lib/changes";
+import { recommend } from "../lib/day-planner";
+import { buildDayRuns } from "../lib/ui/day";
 import { applySchema, connectSchemaDatabase } from "../scripts/schema.mjs";
 import { useTestDatabase } from "./helpers/db";
 
@@ -62,6 +64,38 @@ describe("edit mode changes", () => {
     expect((await loadWeek(sql, now)).summary.weekly.characters[0]).toMatchObject({
       name: "Owner", color: "#c5cbea", totalMinutes: 0, doneMinutes: 0, doneItems: 1,
     });
+  }, 30_000);
+
+  it("preserves mission doping on batch add and edit and fills a boss block with it", async () => {
+    const character = await createCharacter(sql, "Owner");
+    const { results } = await applyChanges(sql, [
+      { op: "entry.add", tempId: "hunt", characterId: character.id, fields: { ...mission, minutes: 10, doping: "콜렉터" } },
+      { op: "entry.add", tempId: "boss", characterId: character.id, fields: {
+        ...mission, kind: "boss", title: "Boss", minutes: 20, doping: "풀도핑",
+      } },
+    ], now);
+    expect(results.map(({ ok }) => ok)).toEqual([true, true]);
+    const added = results[0];
+    if (!added.ok || !added.id) throw new Error("Expected a new mission entry");
+    const rootId = added.id;
+    const created = await getActiveEntry(sql, rootId);
+    expect(created?.doping).toBe("콜렉터");
+    if (!created) throw new Error("Expected the active mission entry");
+
+    const edited = await applyChanges(sql, [
+      { op: "entry.edit", rootId, expectedVersion: created.id, fields: { doping: "풀도핑" } },
+    ], now);
+    expect(edited.results).toMatchObject([{ ok: true }]);
+    await expect(getActiveEntry(sql, rootId)).resolves.toMatchObject({ doping: "풀도핑" });
+
+    const week = await loadWeek(sql, now);
+    expect(week.weekly.groups[0].missions[0]).toMatchObject({ doping: "풀도핑" });
+    const plan = recommend(buildDayRuns(week).runs, [], 30);
+    expect(plan).toMatchObject({ minutes: 30, warnings: [] });
+    expect(plan.segments[0].blocks).toMatchObject([{
+      level: 3, minutes: 30, capacityMinutes: 30,
+      runs: [{ kind: "boss", level: 3 }, { kind: "mission", level: 3, mesoPerUnit: 0 }],
+    }]);
   }, 30_000);
 
   it("sets only today's units, repeats safely, and resets to the earlier-day floor", async () => {
