@@ -34,6 +34,10 @@ export const samePins = (a: Pins, b: Pins): boolean => {
 export const narrowByCharacter = <T extends { characterId: string }>(runs: readonly T[], characterId: string | null): T[] =>
   characterId === null ? [...runs] : runs.filter((r) => r.characterId === characterId);
 
+// Candidates the recommendation may plan: only the selected character's, plus pinned todos of any character; `null` keeps all.
+export const runsForRecommendation = <T extends { characterId: string; todoId: string }>(runs: readonly T[], characterId: string | null, pins: Pins): T[] =>
+  characterId === null ? [...runs] : runs.filter((r) => r.characterId === characterId || r.todoId in pins);
+
 // Characters that still have a candidate, in first-seen order (the icon row).
 export const candidateCharacters = (runs: readonly { characterId: string }[]): string[] => [...new Set(runs.map((r) => r.characterId))];
 

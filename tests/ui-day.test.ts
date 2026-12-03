@@ -395,3 +395,29 @@ describe("segmentTotalMinutes", () => {
     expect(plan.segments.reduce((n, s) => n + s.minutes, 0)).toBeLessThanOrEqual(plan.minutes);
   });
 });
+
+describe("a failed plan lookup", () => {
+  const w = { today: "2026-12-02", weekly: { plan: {}, groups: [group("c1", [todo({ id: "w1", doping: "base", meso: 100 })])] }, monthly: { plan: {}, groups: [] },
+    summary: { weekly: { cutEntryIds: [] }, monthly: { cutEntryIds: [] } } } as unknown as WeekData;
+  const render = (data: DayLoad | null, failed: boolean) => {
+    function Fixture() {
+      const planner = useDayPlanner(w, data, false, () => {});
+      return createElement(DayPanel, { icons: {}, planner, data, loading: false, failed, onRetry: () => {}, open: true, onToggle: () => {}, colors: new Map(),
+        ctx: { base: { today: w.today, chars: [], entries: [], todos: {} }, cut: new Set<string>(), pick: planner.pickMode(true), setDraft: () => {}, failed: {} },
+        timers: { get: () => undefined, toggle: () => {}, reset: () => {} } });
+    }
+    return renderToStaticMarkup(createElement(Fixture));
+  };
+  it("shows an error and a retry, and no confirm or recommend actions", () => {
+    const html = render(null, true);
+    expect(html).toContain("오늘 계획을 불러오지 못했습니다");
+    expect(html).toContain('aria-label="다시 불러오기"');
+    expect(html).not.toContain("확정");
+    expect(html).not.toContain('aria-label="추천"');
+  });
+  it("shows the normal panel once a lookup succeeded", () => {
+    const html = render({ today: w.today, items: [], itemsProblem: null, stored: null }, false);
+    expect(html).not.toContain("불러오지 못했습니다");
+    expect(html).toContain('aria-label="추천"');
+  });
+});

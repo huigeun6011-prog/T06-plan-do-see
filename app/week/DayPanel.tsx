@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type Keyboard
 import type { DayPlanDetail, DayPlanPick } from "../../db/day-plan";
 import { arrange, arrangeWithMustDos, recommend, recommendWithMustDos, type Plan, type Segment } from "../../lib/day-planner";
 import type { DopingItem } from "../../lib/doping-items";
-import { activePins, candidateCharacters, narrowByCharacter, samePins, setPin as pinTo, tapListPin, type Pins } from "../../lib/ui/day-narrow";
+import { activePins, candidateCharacters, narrowByCharacter, runsForRecommendation, samePins, setPin as pinTo, tapListPin, type Pins } from "../../lib/ui/day-narrow";
 import { bossImageUrl } from "../../lib/boss-icons";
 import { CharacterFace } from "../components/CharacterFace";
 import { PLAN_TEXT } from "../../lib/ui/plan-text";
@@ -109,7 +109,7 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
 
   const setN = (n: number) => setMinutes(Math.min(MINUTES_MAX, Math.max(MINUTES_MIN, Math.round(n) || MINUTES_MIN)));
   const recommendNow = () => {
-    const r = recommendWithMustDos(runs, items, minutes, active, monthly);
+    const r = recommendWithMustDos(runsForRecommendation(runs, only, active), items, minutes, active, monthly);
     if (!r.ok) {
       if ("pinConflict" in r) setError(PIN_CONFLICT);
       else if ("requiredMinutes" in r) setError(`최소 ${r.requiredMinutes}분`);
@@ -190,8 +190,8 @@ export function useDayPlanner(view: WeekData, data: DayLoad | null, hasDraft: bo
 export type DayPlanner = ReturnType<typeof useDayPlanner>;
 
 // The collapsible `오늘 계획` panel between the summary and the character cards.
-export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, ctx, timers, icons }: {
-  icons: Record<string, string>; planner: DayPlanner; data: DayLoad | null; loading: boolean; open: boolean; onToggle: () => void; colors: Map<string, string>;
+export function DayPanel({ planner: pl, data, loading, failed = false, onRetry = () => {}, open, onToggle, colors, ctx, timers, icons }: {
+  icons: Record<string, string>; planner: DayPlanner; data: DayLoad | null; loading: boolean; failed?: boolean; onRetry?: () => void; open: boolean; onToggle: () => void; colors: Map<string, string>;
   ctx: WeekTileContext; timers: Timers;
 }) {
   const { stored, items, monthly, todoById, names, plan, rec, minutes } = pl;
@@ -255,7 +255,17 @@ export function DayPanel({ planner: pl, data, loading, open, onToggle, colors, c
   );
   let body: ReactNode;
   if (loading && !data) body = <p className="pd-dim" role="status"><Spinner /></p>;
-  else if (showStored) {
+  else if (!data && failed) {
+    // No successful lookup yet: never show the "no plan" state, and offer no confirm/recommend until a lookup succeeds.
+    body = (
+      <div className="pd-dayact">
+        <p className="pd-err" role="alert">오늘 계획을 불러오지 못했습니다</p>
+        <button type="button" className="pd-ab" aria-label="다시 불러오기" title="다시 불러오기" onClick={onRetry}>
+          <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5v4h4M4.4 8.7a6 6 0 1 1-.1 3.1" /></svg>
+        </button>
+      </div>
+    );
+  } else if (showStored) {
     body = (
       <>
         {cards}

@@ -58,12 +58,20 @@ export function HomeScreen({ week, reg, catalog, icons, jobs, edit: editProp, da
   const [dayLoading, setDayLoading] = useState(false);
   const [dayOpen, setDayOpen] = useState(dayProp && !editProp); // old `/?day=1` links open it expanded
   const dayFetched = useRef(false);
-  const fetchDay = () => loadDayAction().then((r) => { if (r.ok) setDayData({ items: r.items, itemsProblem: r.itemsProblem, stored: r.stored, today: r.today }); });
+  const fetchDay = () => loadDayAction().then((r) => {
+    if (!r.ok) throw new Error("day lookup failed");
+    setDayData({ items: r.items, itemsProblem: r.itemsProblem, stored: r.stored, today: r.today });
+  });
+  const [dayFailed, setDayFailed] = useState(false); // the lookup of today's plan failed: the panel must not look like "no plan yet"
+  const loadDay = () => {
+    setDayLoading(true);
+    setDayFailed(false);
+    fetchDay().catch(() => setDayFailed(true)).finally(() => setDayLoading(false));
+  };
   useEffect(() => {
     if (mode !== "view" || dayFetched.current) return;
     dayFetched.current = true;
-    setDayLoading(true);
-    fetchDay().catch(() => { dayFetched.current = false; }).finally(() => setDayLoading(false));
+    loadDay();
   }, [mode]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const pop = () => setMode((m) => modeOnPop(location.pathname, location.search, m));
@@ -254,7 +262,7 @@ export function HomeScreen({ week, reg, catalog, icons, jobs, edit: editProp, da
         ) : (
           <WeekView
             data={view} edits={{ base, setDraft: setD, failed, finishTiming }} colors={colors} rank={rank} onEdit={() => goMode("edit")} pick={planner.pickMode(dayOpen)}
-            panel={(ctx) => <DayPanel icons={icons} planner={planner} data={dayData} loading={dayLoading} open={dayOpen} onToggle={() => setDayOpen((o) => !o)} colors={colors} ctx={ctx} timers={timers} />}
+            panel={(ctx) => <DayPanel icons={icons} planner={planner} data={dayData} loading={dayLoading} failed={dayFailed} onRetry={loadDay} open={dayOpen} onToggle={() => setDayOpen((o) => !o)} colors={colors} ctx={ctx} timers={timers} />}
           />
         )}
       </div>
