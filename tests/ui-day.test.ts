@@ -1,3 +1,5 @@
+import type { Plan } from "../lib/day-planner";
+import type { Pins } from "../lib/ui/day-narrow";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -6,7 +8,7 @@ import type { DayPlan, DayPlanPick } from "../db/day-plan";
 import type { WeekData, WeekTodo } from "../db/week";
 import { arrange, arrangeWithMustDos, mustDoCandidates, recommend, recommendWithMustDos } from "../lib/day-planner";
 import type { DopingItem } from "../lib/doping-items";
-import { buildDayRuns, confirmPayload, cyclePick, pickSource, picksFromPlan, planOrder, runsFromPicks, segmentsFromPicks, segmentView, toConfirmInput } from "../lib/ui/day";
+import { keepRecommendation, planAvailability, buildDayRuns, confirmPayload, cyclePick, pickSource, picksFromPlan, planOrder, runsFromPicks, segmentsFromPicks, segmentView, toConfirmInput } from "../lib/ui/day";
 
 vi.mock("../app/week/day-actions", () => ({ confirmDayPlanAction: vi.fn() }));
 
@@ -423,5 +425,34 @@ describe("a failed plan lookup", () => {
     const html = render({ today: w.today, items: [], itemsProblem: null, stored: null }, false);
     expect(html).not.toContain("불러오지 못했습니다");
     expect(html).toContain('aria-label="추천"');
+  });
+});
+
+describe("keepRecommendation", () => {
+  const plan = { minutes: 80, segments: [] } as unknown as Plan;
+  const rec = { plan, picks: { a: 1 }, pins: { a: "any" } as Pins };
+  it("keeps the plan while picks and pins match, whatever the minutes", () => {
+    expect(keepRecommendation(rec, { a: 1 }, { a: "any" })).toBe(plan);
+    expect(keepRecommendation({ ...rec, pins: {} }, { a: 1 }, {})).toBe(plan);
+  });
+  it("falls back on a pick or pin change, or without a recommendation", () => {
+    expect(keepRecommendation(rec, { a: 2 }, { a: "any" })).toBeNull();
+    expect(keepRecommendation(rec, { a: 1 }, { a: "first" })).toBeNull();
+    expect(keepRecommendation(null, {}, {})).toBeNull();
+  });
+});
+
+describe("planAvailability", () => {
+  const withSeg = { minutes: 80, segments: [{}] } as unknown as Plan;
+  const empty = { minutes: 0, segments: [] } as unknown as Plan;
+  it("shows an over-budget plan but blocks confirm", () => {
+    expect(planAvailability({ a: 1 }, withSeg, 80)).toEqual({ show: true, canConfirm: false });
+  });
+  it("allows confirm within budget", () => {
+    expect(planAvailability({ a: 1 }, withSeg, null)).toEqual({ show: true, canConfirm: true });
+  });
+  it("shows nothing without picks or without a plan", () => {
+    expect(planAvailability({}, empty, null)).toEqual({ show: false, canConfirm: false });
+    expect(planAvailability({ a: 1 }, empty, 120)).toEqual({ show: false, canConfirm: false });
   });
 });
