@@ -1,5 +1,6 @@
-import type { WeekRetroRow } from "../../db/weekly-retro";
+import type { LatestClosedWeekRetro, WeekRetroCandidate, WeekRetroChips, WeekRetroRow, WeekRetroTodo, WeeklyRetro } from "../../db/weekly-retro";
 import { diffText } from "./exec";
+import { RETRO_TEXT } from "./retro-text";
 
 export const DRILL_VALUES = ["all", "done", "late", "blocked", "time"] as const;
 export type DrillValue = (typeof DRILL_VALUES)[number];
@@ -22,10 +23,10 @@ export type StatusView = { label: string; text: string };
 export function rowStatus(row: Pick<WeekRetroRow, "status" | "expectedMinutes" | "actualMinutes">): StatusView {
   const expected = row.expectedMinutes ?? 0;
   switch (row.status) {
-    case "undone": return { label: "미완료", text: "" };
-    case "late": return { label: "지연", text: diffText(expected, row.actualMinutes) };
-    case "early": return { label: "빠름", text: diffText(expected, row.actualMinutes) };
-    case "on-time": return { label: "정시", text: diffText(expected, row.actualMinutes) };
+    case "undone": return { label: RETRO_TEXT.undone, text: "" };
+    case "late": return { label: RETRO_TEXT.late, text: diffText(expected, row.actualMinutes) };
+    case "early": return { label: RETRO_TEXT.early, text: diffText(expected, row.actualMinutes) };
+    case "on-time": return { label: RETRO_TEXT.onTime, text: diffText(expected, row.actualMinutes) };
     default: return { label: "", text: row.expectedMinutes === null ? "" : `${expected}` }; // untimed: no actual minutes to compare
   }
 }
@@ -35,12 +36,35 @@ export function rowStatus(row: Pick<WeekRetroRow, "status" | "expectedMinutes" |
 export type Choice = { change: boolean; minutes: number };
 export type PendingRetro = { planId: string; title: string; rows: WeekRetroRow[] };
 
-// Bosses whose registration can be updated and whose average differs from the registered minutes.
-export const decisionRows = (rows: readonly WeekRetroRow[]): WeekRetroRow[] =>
-  rows.filter((r) => r.canUpdateRegistration && r.diffMinutes !== null && r.diffMinutes !== 0 && r.suggestedMinutes !== null);
+export type RetroOverlayGroup = {
+  characterId: string | null;
+  characterName: string | null;
+  characterColor: string | null;
+  jobKey: string | null;
+  rows: WeekRetroTodo[];
+};
+export type RetroOverlay = {
+  plan: WeeklyRetro["plan"];
+  decision: WeeklyRetro["decision"];
+  decisionRows: WeekRetroCandidate[];
+  chips: WeekRetroChips;
+  previous: WeeklyRetro["previous"];
+  groups: RetroOverlayGroup[];
+};
+export type RetroBell = LatestClosedWeekRetro;
 
-export const defaultChoices = (rows: readonly WeekRetroRow[]): Record<string, Choice> =>
-  Object.fromEntries(rows.map((r) => [r.entryId, { change: false, minutes: clampMinutes(r.suggestedMinutes ?? 1) }]));
+// Only offer whole-minute changes to active registrations.
+export const decisionRows = <T extends WeekRetroCandidate>(rows: readonly T[]): T[] =>
+  rows.filter((r) => r.canUpdateRegistration && r.registrationDiffMinutes !== null
+    && Math.abs(r.registrationDiffMinutes) >= 1 && r.actualMinutesPerUnit !== null);
+
+export const defaultChoices = (rows: readonly WeekRetroCandidate[]): Record<string, Choice> =>
+  Object.fromEntries(rows.map((r) => [r.entryId, { change: false, minutes: clampMinutes(r.actualMinutesPerUnit ?? 1) }]));
+
+// The time chip shows the same rows as the plan chip.
+export function matchesRetroDrill(row: WeekRetroTodo, drill: DrillValue): boolean {
+  return drill === "all" || drill === "time" || row[drill];
+}
 
 // What `확인` sends: only the rows set to change. An empty list is a valid answer (it marks the week decided).
 export const decisionChanges = (choices: Record<string, Choice>): { entryId: string; minutes: number }[] =>

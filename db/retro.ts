@@ -104,7 +104,7 @@ function totals(row: TotalsRow): RetroTotals {
   };
 }
 
-async function refreshWeeklyReasons(sql: SqlClient, root: string, now: Date): Promise<void> {
+export async function refreshWeeklyReasons(sql: SqlClient, root: string, now: Date): Promise<void> {
   // Materialize missed todos only once, and backfill late reasons for existing timed runs.
   await sql`
     WITH week AS (

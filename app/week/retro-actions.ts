@@ -1,8 +1,9 @@
 "use server";
 
 import { connectDatabase } from "../../db/client";
-import { getPendingWeekRetro } from "../../db/weekly-retro";
-import { decisionRows, type PendingRetro } from "../../lib/ui/retro";
+import { getLatestClosedWeekRetro, getPendingWeekRetro, getWeeklyRetro } from "../../db/weekly-retro";
+import { jobKeyForName } from "../../lib/job-aliases";
+import { decisionRows, type PendingRetro, type RetroBell, type RetroOverlay, type RetroOverlayGroup } from "../../lib/ui/retro";
 import { withRegistrationResult } from "../register/action-result";
 import type { WeekActionResult } from "./types";
 
@@ -13,5 +14,38 @@ export async function loadPendingRetroAction(): Promise<WeekActionResult<{ retro
       ok: true,
       retro: retro ? { planId: retro.plan.root_id, title: retro.plan.title, rows: decisionRows(retro.rows) } : null,
     };
+  });
+}
+
+export async function loadRetroBellAction(): Promise<WeekActionResult<{ bell: RetroBell | null }>> {
+  return withRegistrationResult(async () => ({
+    ok: true,
+    bell: await getLatestClosedWeekRetro(connectDatabase(), new Date()),
+  }));
+}
+
+export async function loadRetroOverlayAction(planId?: string): Promise<WeekActionResult<{ retro: RetroOverlay | null }>> {
+  return withRegistrationResult<{ retro: RetroOverlay | null }>(async () => {
+    const sql = connectDatabase();
+    const now = new Date();
+    const id = planId ?? (await getLatestClosedWeekRetro(sql, now))?.planId;
+    const retro = id ? await getWeeklyRetro(sql, id, now) : null;
+    if (!retro) return { ok: true, retro: null };
+
+    const groups = new Map<string | null, RetroOverlayGroup>();
+    for (const row of retro.allRows) {
+      const { characterId, characterName, characterColor } = row;
+      let group = groups.get(characterId);
+      if (!group) {
+        group = { characterId, characterName, characterColor, jobKey: jobKeyForName(characterName ?? ""), rows: [] };
+        groups.set(characterId, group);
+      }
+      group.rows.push(row);
+    }
+    const { plan, decision, chips, previous } = retro;
+    const candidates = !decision && new Date(plan.ends_at) <= now
+      ? decisionRows(retro.rows).map(({ suggestedMinutes: _legacy, ...row }) => row)
+      : [];
+    return { ok: true, retro: { plan, decision, chips, previous, decisionRows: candidates, groups: [...groups.values()] } };
   });
 }

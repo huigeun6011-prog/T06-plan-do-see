@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import type { WeekRetroRow } from "../db/weekly-retro";
-import { clampMinutes, decisionChanges, decisionRows, defaultChoices, drillOf, retroHref, rowStatus, weekNeighbors } from "../lib/ui/retro";
+import { clampMinutes, decisionChanges, decisionRows, defaultChoices, drillOf, matchesRetroDrill, retroHref, rowStatus, weekNeighbors } from "../lib/ui/retro";
 
 const row = (o: Partial<WeekRetroRow> = {}): WeekRetroRow => ({
   todoId: "t", entryId: "e1", characterId: "c", characterName: "A", title: "하드 스우", expectedMinutes: 15, actualMinutes: 17, diffMinutes: 2, status: "late",
-  suggestedMinutes: 17, missReason: null, runReasons: [], canUpdateRegistration: true, ...o,
+  characterColor: null, isBoss: true, targetCount: 1, previous: null, done: true, late: true, blocked: false,
+  registeredMinutes: 15, actualMinutesPerUnit: 17, registrationDiffMinutes: 2, suggestedMinutes: 17, missReason: null, runReasons: [], canUpdateRegistration: true, ...o,
 });
 
 describe("drill and links", () => {
@@ -41,11 +42,11 @@ describe("rowStatus", () => {
 describe("the question after a week", () => {
   const rows = [
     row({ entryId: "a" }),
-    row({ entryId: "b", diffMinutes: 0, status: "on-time" }),
+    row({ entryId: "b", registrationDiffMinutes: 0, diffMinutes: 1, status: "on-time" }),
     row({ entryId: "c", canUpdateRegistration: false }),
-    row({ entryId: "d", diffMinutes: null, status: "untimed" }),
-    row({ entryId: "e", suggestedMinutes: null }),
-    row({ entryId: "f", diffMinutes: -3, suggestedMinutes: 12, status: "early" }),
+    row({ entryId: "d", registrationDiffMinutes: null, status: "untimed" }),
+    row({ entryId: "e", actualMinutesPerUnit: null }),
+    row({ entryId: "f", registrationDiffMinutes: -3, actualMinutesPerUnit: 12, status: "early" }),
   ];
   it("only bosses with a difference and an updatable registration are asked about", () => {
     expect(decisionRows(rows).map((r) => r.entryId)).toEqual(["a", "f"]);
@@ -63,4 +64,14 @@ describe("the question after a week", () => {
   it("the stepper stays between 1 and 10000", () => {
     expect([clampMinutes(0), clampMinutes(-5), clampMinutes(12.4), clampMinutes(99999), clampMinutes(NaN)]).toEqual([1, 1, 12, 10000, 1]);
   });
+});
+
+it("filters chip evidence from the same rows, with time using the entire list", () => {
+  const delayedClear = row();
+  expect(matchesRetroDrill(delayedClear, "all")).toBe(true);
+  expect(matchesRetroDrill(delayedClear, "time")).toBe(true);
+  expect(matchesRetroDrill(delayedClear, "done")).toBe(true);
+  expect(matchesRetroDrill(delayedClear, "blocked")).toBe(false);
+  expect(matchesRetroDrill(delayedClear, "late")).toBe(true);
+  expect(matchesRetroDrill(row({ done: false, late: false, blocked: true }), "blocked")).toBe(true);
 });
