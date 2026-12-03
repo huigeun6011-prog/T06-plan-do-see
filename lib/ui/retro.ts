@@ -112,9 +112,9 @@ export const overlayChanges = (choices: Record<string, OverlayChoice>): { entryI
 // `추천으로 되돌리기` is only useful when the value differs from the recommendation.
 export const canRestore = (c: OverlayChoice): boolean => c.minutes !== c.recommended;
 
-// The measured time as `mm:ss.s` (minutes may pass 59), cut to a tenth of a second.
+// The measured time as `mm:ss.s` (minutes may pass 59), rounded to a tenth of a second.
 export function exactText(ms: number): string {
-  const tenths = Math.floor(Math.max(0, ms) / 100);
+  const tenths = Math.round(Math.max(0, ms) / 100);
   const m = Math.floor(tenths / 600);
   const s = Math.floor((tenths % 600) / 10);
   return `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}.${tenths % 10}`;

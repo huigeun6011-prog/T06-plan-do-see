@@ -74,6 +74,7 @@
   .pd-unit .pd-ico img { width: 36px; height: 36px; }
   .pd-umid { margin-top: 14px; height: 42px; }
   .pd-umid .pd-rarrow { width: 16px; height: 16px; }
+  .pd-pill2 { min-width: 0; padding: 0 4px; font-size: .66rem; }
   .pd-rchips { gap: 4px; }
 }
 

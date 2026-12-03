@@ -48,16 +48,13 @@ function Card({ name, color, jobKey, right, children }: CardProps) {
   );
 }
 
-// exactMs arrives with the row from the server (the measured time of the week); null when there was no measurement.
-const exactOf = (r: object): number | null => (r as { exactMs?: number | null }).exactMs ?? null;
-
 function Unit({ row, choice, icons, editing, onToggle, onEdit, onChange }: {
   row: RetroOverlay["decisionRows"][number]; choice: OverlayChoice; icons: ReadonlyMap<string, string>; editing: boolean;
   onToggle: () => void; onEdit: (open: boolean) => void; onChange: (minutes: number) => void;
 }) {
   const edit = useRef<HTMLButtonElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  const exact = exactOf(row);
+  const exact = row.exactMs;
   const tone = minutesTone(clampMinutes(choice.minutes) - choice.base);
   useEffect(() => { // the editor: focus the number, close on a click outside, give the focus back to the button
     if (!editing) return;

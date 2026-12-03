@@ -41,6 +41,7 @@ describe("the question after a week", () => {
     expect(exactText(583600)).toBe("09:43.6");
     expect(exactText(3725500)).toBe("62:05.5");
     expect(exactText(0)).toBe("00:00.0");
+    expect(exactText(59960)).toBe("01:00.0"); // rounds up across the minute
     expect(pillTone(1038700, 16)).toBe("late"); // 17:18.7 > 16:00
     expect(pillTone(763700, 15)).toBe("ok");
     expect(pillTone(1000, null)).toBe("ok");
