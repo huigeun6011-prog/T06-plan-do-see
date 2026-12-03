@@ -60,6 +60,8 @@ ALEPH task 6: a Plan-Do-See diary for the owner's weekly MapleStory (KR) boss ro
 
 ## In flight
 
+Retro time comparison (2026-12-03): the Implementer is updating the existing `예상→실제` chip and evidence filter on `fix/retro-comparable-time`.
+
 Home and Edit character cards (2026-12-03): the Implementer returned `feat/home-edit-character-band` (`4b0682f`), now in `feat/retro-integrate` on port 3010. The existing portrait and name appear in a tinted top band, and the existing Edit actions sit at its right. The build and full test suite passed (661 passed, 2 skipped). Browser checks at 1280 and 360 px found four portraits with outlines on each tab, all cards inside the viewport, and the Edit name/color popover inside the viewport. The home totals are a separate follow-up.
 
 Today Plan character picker (2026-12-03): each choice uses the existing job portrait (letter fallback) and a character-colored outline. The UI worker hit its usage limit, so the Orchestrator made the two-file change on `feat/day-character-picker-faces` (`d86221e`) and fast-forwarded `feat/retro-integrate` for the preview on port 3010. Build and 42 focused tests passed. Browser inspection is pending.
@@ -77,6 +79,7 @@ R2 verification: `npm test` on the test branch passed 611 tests, with 2 skipped.
 Everything launched on 2026-12-01 returned, was checked (full DB suite 492 tests green on `dev/local`, 288 non-DB tests and the build on `main`) and is pushed. Workers of that day and their branches: QHD recognizer `feat/recognizer-qhd`, mode switch and catalog cache `feat/edit-switch-fast`, cheap week load `feat/load-week-fast`, 24 colors `feat/colors-24-data` and `feat/colors-24-ui`, time sync `fix/sync-time-with-progress`, done badge and refresh `feat/done-badge-refresh`. Details: the decision log and `docs/ARCHITECTURE.md`. Earlier work (2026-11-26 to 30): `docs/history/decision-log-2026-11.md`.
 
 ## Decision log
+- 2026-12-03: Use the same weekly and monthly item scope for `계획` and `예상→실제`. Keep the existing time chip and sum actual minus expected only for comparable completed items. Show unfinished items and early or late completions in the time evidence so a missed item cannot look like time saved.
 - 2026-12-03: Move Home and Edit portraits and names from the left column to a tinted top band in the Retro style so the existing item rows can use the width below.
 - 2026-12-03: Use a job portrait and a character-colored outline on each Today Plan character choice to make the characters recognizable before selection.
 - 2026-12-03: Keep the progress pie and show `N/M` below it. Fade completed retro tiles to 28% so incomplete work stands out. A monthly item is `막힘` only when the reviewed week contains the last Seoul date of that item's month and the monthly target was missed. Exclude undone runs from the weekly activity test so a December undo cannot produce a November block.
