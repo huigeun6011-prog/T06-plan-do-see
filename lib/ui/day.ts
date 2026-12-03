@@ -289,3 +289,6 @@ export const badgeFor = (todoId: string, state: { picks: Picks; order: ReadonlyM
 
 // History tabs open on the latest PREVIOUS version when there are several (the current one is already on screen); else the only one.
 export const historyDefaultId = (ids: readonly string[]): string | null => ids.length === 0 ? null : ids[ids.length > 1 ? ids.length - 2 : 0];
+
+// Minutes of one character's visit: the picks' minutes, the same numbers the plan's total (plan.minutes) adds up. The doping slack (`transitionMinutes`) is not part of it.
+export const segmentTotalMinutes = (seg: Pick<Segment, "minutes">): number => Math.round(seg.minutes);

@@ -350,8 +350,9 @@ button.pd-swapimg:active .pd-ico { filter: brightness(.92); }
 .pd-hl:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
 .pd-hseg { flex: none; display: grid; gap: 8px; padding: 10px 12px; border-radius: var(--r-card); background: var(--card); border: 2px solid var(--cc, var(--line)); }
 .pd-hseg { width: max-content; }
-.pd-hseghead { display: flex; align-items: center; gap: 8px; }
-.pd-hseghead:empty { display: none; }
+.pd-hseghead { --pd-icon: 32px; display: flex; align-items: center; gap: 8px; }
+.pd-hseghead > .pd-icon { outline: 3px solid var(--cc, var(--line)); outline-offset: 1px; margin: 3px; }
+.pd-segmin { font-size: .8rem; color: var(--dim); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .pd-segname { font-weight: 800; font-size: .9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 9em; }
 .pd-hruns { display: flex; flex-wrap: nowrap; align-items: flex-start; gap: 10px; }
 .pd-hrun { flex: none; display: grid; justify-items: start; align-content: start; gap: 6px; }
