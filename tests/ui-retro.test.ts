@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WeekRetroRow } from "../db/weekly-retro";
-import { chipText, clampMinutes, decisionRows, faceLetters, faceSrc, filterGroups, groupCandidates, matchesRetroDrill, minutesTone, overlayChanges, overlayChoices, rowLine, isFaded } from "../lib/ui/retro";
+import { chipText, clampMinutes, decisionRows, faceLetters, faceSrc, filterGroups, groupCandidates, matchesRetroDrill, minutesTone, overlayChanges, overlayChoices, rowLine, isFaded, weekNeighbors } from "../lib/ui/retro";
 
 const row = (o: Partial<WeekRetroRow> = {}): WeekRetroRow => ({
   todoId: "t", entryId: "e1", characterId: "c", characterName: "A", title: "하드 스우", expectedMinutes: 15, actualMinutes: 17, diffMinutes: 2, status: "late",
@@ -89,4 +89,11 @@ describe("overlay text and filters", () => {
     expect(faceLetters("세렌디피티")).toBe("세렌");
     expect(faceLetters(null)).toBe("");
   });
+});
+
+it("week neighbours: the list is newest first, previous is the older week", () => {
+  expect(weekNeighbors(["30", "20", "10"], "20")).toEqual({ prev: "10", next: "30" });
+  expect(weekNeighbors(["30", "20", "10"], "30")).toEqual({ prev: "20", next: null });
+  expect(weekNeighbors(["30", "20", "10"], "10")).toEqual({ prev: null, next: "20" });
+  expect(weekNeighbors(["30"], "x")).toEqual({ prev: null, next: null });
 });
