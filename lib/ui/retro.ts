@@ -1,4 +1,4 @@
-import type { LatestClosedWeekRetro, PreviousBossResult, WeekRetroCandidate, WeekRetroChips, WeekRetroRow, WeekRetroTodo, WeeklyRetro } from "../../db/weekly-retro";
+import type { LatestClosedWeekRetro, WeekRetroCandidate, WeekRetroChips, WeekRetroRow, WeekRetroTodo, WeeklyRetro } from "../../db/weekly-retro";
 import { RETRO_OVERLAY_TEXT, RETRO_TEXT } from "./retro-text";
 
 export const DRILL_VALUES = ["all", "done", "late", "blocked", "time"] as const;
@@ -48,28 +48,31 @@ export const minutesTone = (diff: number | null): Tone => (!diff ? "" : diff > 0
 // The time chip is a signed number of minutes; the others are counts.
 export const chipText = (chips: WeekRetroChips, key: DrillValue): string => (key === "time" ? signed(chips.time) : String(chips[key]));
 
-// This week's result under a tile: `완료`, `막힘` (not finished), `+4분` (late, red), `−3분` (fast, blue).
-export function rowLine(row: Pick<WeekRetroTodo, "status" | "diffMinutes">): { text: string; tone: Tone } {
+// Fields the server adds for counter missions and the period; absent on older payloads.
+export type RetroRowUnits = { unitsDone?: number; unitsTarget?: number; periodKind?: "weekly" | "monthly" };
+
+// What sits under a tile: `완료`, `막힘` (not finished), `+4분` (late, red), `−3분` (fast, blue); a counter shows `3/7` and `4 남음`.
+export function rowLine(row: Pick<WeekRetroTodo, "status" | "diffMinutes"> & RetroRowUnits): { text: string; tone: Tone; rest: string } {
   const diff = row.diffMinutes === null ? "" : `${signed(row.diffMinutes)}${RETRO_OVERLAY_TEXT.minutes}`;
+  const target = row.unitsTarget ?? 1;
+  if (target > 1) {
+    const done = Math.min(row.unitsDone ?? 0, target);
+    return done >= target ? { text: `${done}/${target}`, tone: "", rest: "" } : { text: `${done}/${target}`, tone: "blocked", rest: `${target - done} ${RETRO_OVERLAY_TEXT.left}` };
+  }
   switch (row.status) {
-    case "late": return { text: diff, tone: "late" };
-    case "early": return { text: diff, tone: "fast" };
-    case "undone": return { text: RETRO_OVERLAY_TEXT.blocked, tone: "blocked" };
-    default: return { text: RETRO_OVERLAY_TEXT.done, tone: "" };
+    case "late": return { text: diff, tone: "late", rest: "" };
+    case "early": return { text: diff, tone: "fast", rest: "" };
+    case "undone": return { text: RETRO_OVERLAY_TEXT.blocked, tone: "blocked", rest: "" };
+    default: return { text: RETRO_OVERLAY_TEXT.done, tone: "", rest: "" };
   }
 }
 
-// The same boss a week earlier: the number the row shows (`+6분`, `31분`, `미완료`), `—` when there is none.
-export function previousText(prev: PreviousBossResult | null): string {
-  const label = RETRO_OVERLAY_TEXT.previous;
-  if (!prev) return `${label} ${RETRO_OVERLAY_TEXT.none}`;
-  const m = RETRO_OVERLAY_TEXT.minutes;
-  switch (prev.status) {
-    case "late": case "early": return `${label} ${prev.diffMinutes === null ? RETRO_OVERLAY_TEXT.none : `${signed(prev.diffMinutes)}${m}`}`;
-    case "undone": return `${label} ${RETRO_TEXT.undone}`;
-    default: return `${label} ${prev.actualMinutes === null ? RETRO_OVERLAY_TEXT.done : `${prev.actualMinutes}${m}`}`;
-  }
-}
+// Finished on plan or untimed rows fade; late, fast and unfinished ones stay at full strength.
+export const isFaded = (row: Pick<WeekRetroTodo, "status" | "done"> & RetroRowUnits): boolean => {
+  const target = row.unitsTarget ?? 1;
+  const finished = target > 1 ? (row.unitsDone ?? 0) >= target : row.done;
+  return finished && row.status !== "late" && row.status !== "early";
+};
 
 // A chip hides rows and then the groups left empty.
 export const filterGroups = (groups: readonly RetroOverlayGroup[], drill: DrillValue): RetroOverlayGroup[] =>

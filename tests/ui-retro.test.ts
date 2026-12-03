@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { WeekRetroRow } from "../db/weekly-retro";
-import { chipText, clampMinutes, decisionRows, faceLetters, faceSrc, filterGroups, groupCandidates, matchesRetroDrill, minutesTone, overlayChanges, overlayChoices, previousText, rowLine } from "../lib/ui/retro";
+import { chipText, clampMinutes, decisionRows, faceLetters, faceSrc, filterGroups, groupCandidates, matchesRetroDrill, minutesTone, overlayChanges, overlayChoices, rowLine, isFaded } from "../lib/ui/retro";
 
 const row = (o: Partial<WeekRetroRow> = {}): WeekRetroRow => ({
   todoId: "t", entryId: "e1", characterId: "c", characterName: "A", title: "하드 스우", expectedMinutes: 15, actualMinutes: 17, diffMinutes: 2, status: "late",
@@ -49,17 +49,23 @@ describe("overlay text and filters", () => {
     expect([minutesTone(4), minutesTone(-2), minutesTone(0), minutesTone(null)]).toEqual(["late", "fast", "", ""]);
   });
   it("row lines under a tile", () => {
-    expect(rowLine(row())).toEqual({ text: "+2분", tone: "late" });
-    expect(rowLine(row({ status: "early", diffMinutes: -3 }))).toEqual({ text: "−3분", tone: "fast" });
-    expect(rowLine(row({ status: "on-time" }))).toEqual({ text: "완료", tone: "" });
-    expect(rowLine(row({ status: "untimed" }))).toEqual({ text: "완료", tone: "" });
-    expect(rowLine(row({ status: "undone", blocked: false }))).toEqual({ text: "막힘", tone: "blocked" });
+    expect(rowLine(row())).toEqual({ text: "+2분", tone: "late", rest: "" });
+    expect(rowLine(row({ status: "early", diffMinutes: -3 }))).toEqual({ text: "−3분", tone: "fast", rest: "" });
+    expect(rowLine(row({ status: "on-time" }))).toEqual({ text: "완료", tone: "", rest: "" });
+    expect(rowLine(row({ status: "undone", blocked: false }))).toEqual({ text: "막힘", tone: "blocked", rest: "" });
   });
-  it("previous week text", () => {
-    expect(previousText(null)).toBe("전주 —");
-    expect(previousText({ status: "late", actualMinutes: 20, diffMinutes: 6 })).toBe("전주 +6분");
-    expect(previousText({ status: "on-time", actualMinutes: 31, diffMinutes: 0 })).toBe("전주 31분");
-    expect(previousText({ status: "undone", actualMinutes: null, diffMinutes: null })).toBe("전주 미완료");
+  it("a counter shows done/target and what is left", () => {
+    expect(rowLine({ ...row({ status: "undone" }), unitsDone: 3, unitsTarget: 7 })).toEqual({ text: "3/7", tone: "blocked", rest: "4 남음" });
+    expect(rowLine({ ...row({ status: "on-time" }), unitsDone: 7, unitsTarget: 7 })).toEqual({ text: "7/7", tone: "", rest: "" });
+  });
+  it("only finished, on-plan rows fade", () => {
+    expect(isFaded(row({ status: "on-time", done: true }))).toBe(true);
+    expect(isFaded(row({ status: "untimed", done: true }))).toBe(true);
+    expect(isFaded(row({ status: "late", done: true }))).toBe(false);
+    expect(isFaded(row({ status: "early", done: true }))).toBe(false);
+    expect(isFaded(row({ status: "undone", done: false }))).toBe(false);
+    expect(isFaded({ ...row({ status: "undone", done: false }), unitsDone: 3, unitsTarget: 7 })).toBe(false);
+    expect(isFaded({ ...row({ status: "on-time", done: true }), unitsDone: 7, unitsTarget: 7 })).toBe(true);
   });
   it("chips: the time chip is signed", () => {
     const chips = { all: 9, done: 6, late: 2, blocked: 1, time: 12 };
