@@ -44,3 +44,10 @@ New order:
 5. Remaining budget goes to free (level 1) bosses: the subset with the most minutes, ties by meso per minute; counters and missions stay leftover fillers.
 
 Consequence: total meso can be lower than the old optimum; meso is only a late tie-break. Revisit if the human wants a meso floor or a cost per block (the champion coin cost of about 1,200 per 30-minute 가호 block is still not modelled).
+
+## Amendment 2026-12-03 (second: pinned blocks, no new underfilled block, missions with a level)
+
+- A pinned (required) boss opens a block like any other; the rest of that block is filled by rules 2 and 3 of the first amendment (same level first, then lower levels).
+- A new doping block is opened only when it can reach 80 percent within the remaining budget. Otherwise the leftover budget goes to the slack of already open blocks and to free bosses; if nothing fits the budget stays unused. Own picks (`arrange`) may still be underfilled.
+- A mission may carry a doping level (stored in the entry's `doping` text, no schema change). It can fill the slack of a block of that level, same-level fillers before lower-level ones, but it never opens a block and is never pinnable. With no boss of its level that day it is a free leftover item. Missions without a level behave as before.
+- Selecting a character in the daily plan panel limits the recommendation to that character (pins of other characters are still honoured).
