@@ -60,6 +60,8 @@ ALEPH task 6: a Plan-Do-See diary for the owner's weekly MapleStory (KR) boss ro
 
 ## In flight
 
+Retro chip labels (2026-12-03): the Implementer is updating the units, order, and unfinished count on `fix/retro-comparable-time`.
+
 Retro time comparison (2026-12-03): the Implementer returned `fix/retro-comparable-time` (`2049fe7`), now in `feat/retro-integrate` on port 3010. The weekly overlay reuses the Plan row set, including monthly items, and uses only comparable completed rows for time arithmetic. Unfinished rows remain visible in the time drill. Monthly counters compare the full target when it is completed, using the month's runs through the reviewed week. Build and 36 focused tests passed, including the weekly, standalone and UI retro suites. No browser check was run for this logic change.
 
 Home and Edit character cards (2026-12-03): the Implementer returned `feat/home-edit-character-band` (`4b0682f`), now in `feat/retro-integrate` on port 3010. The existing portrait and name appear in a tinted top band, and the existing Edit actions sit at its right. The build and full test suite passed (661 passed, 2 skipped). Browser checks at 1280 and 360 px found four portraits with outlines on each tab, all cards inside the viewport, and the Edit name/color popover inside the viewport. The home totals are a separate follow-up.
@@ -79,6 +81,7 @@ R2 verification: `npm test` on the test branch passed 611 tests, with 2 skipped.
 Everything launched on 2026-12-01 returned, was checked (full DB suite 492 tests green on `dev/local`, 288 non-DB tests and the build on `main`) and is pushed. Workers of that day and their branches: QHD recognizer `feat/recognizer-qhd`, mode switch and catalog cache `feat/edit-switch-fast`, cheap week load `feat/load-week-fast`, 24 colors `feat/colors-24-data` and `feat/colors-24-ui`, time sync `fix/sync-time-with-progress`, done badge and refresh `feat/done-badge-refresh`. Details: the decision log and `docs/ARCHITECTURE.md`. Earlier work (2026-11-26 to 30): `docs/history/decision-log-2026-11.md`.
 
 ## Decision log
+- 2026-12-03: Order the weekly overlay chips Plan, Done, Blocked, Late, then time. Label counts in cases and show the time difference in minutes beside the unfinished count for the same evidence.
 - 2026-12-03: Use the same weekly and monthly item scope for `계획` and `예상→실제`. Keep the existing time chip and sum actual minus expected only for comparable completed items. Show unfinished items and early or late completions in the time evidence so a missed item cannot look like time saved.
 - 2026-12-03: Move Home and Edit portraits and names from the left column to a tinted top band in the Retro style so the existing item rows can use the width below.
 - 2026-12-03: Use a job portrait and a character-colored outline on each Today Plan character choice to make the characters recognizable before selection.
