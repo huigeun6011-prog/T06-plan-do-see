@@ -60,6 +60,8 @@ ALEPH task 6: a Plan-Do-See diary for the owner's weekly MapleStory (KR) boss ro
 
 ## In flight
 
+Retro release (2026-12-03): the owner approved release to `main`. Git reported a clean merge preview and no schema diff. Read-only checks confirmed the required production columns, delay function and 24-color constraint. The integrated build and full test suite passed (663 passed, 2 skipped). Reviewer-Codex returned four medium findings after retrying the rate-limited session. The Implementer is fixing stale registration approval, latest-week lookup, dismissal without suggestions, and counter timing evidence on `fix/retro-release-review` before the push.
+
 Retro chip labels (2026-12-03): the Implementer returned `cbc8934`, now integrated on port 3010. Browser checks at 1280 and 360 px confirmed the new order, each unit, the `0분 / 1건` example, no clipping, and selection of the time filter. Build and all 17 UI retro tests passed.
 
 Retro time comparison (2026-12-03): the Implementer returned `fix/retro-comparable-time` (`2049fe7`), now in `feat/retro-integrate` on port 3010. The weekly overlay reuses the Plan row set, including monthly items, and uses only comparable completed rows for time arithmetic. Unfinished rows remain visible in the time drill. Monthly counters compare the full target when it is completed, using the month's runs through the reviewed week. Build and 36 focused tests passed, including the weekly, standalone and UI retro suites. No browser check was run for this logic change.
@@ -81,6 +83,7 @@ R2 verification: `npm test` on the test branch passed 611 tests, with 2 skipped.
 Everything launched on 2026-12-01 returned, was checked (full DB suite 492 tests green on `dev/local`, 288 non-DB tests and the build on `main`) and is pushed. Workers of that day and their branches: QHD recognizer `feat/recognizer-qhd`, mode switch and catalog cache `feat/edit-switch-fast`, cheap week load `feat/load-week-fast`, 24 colors `feat/colors-24-data` and `feat/colors-24-ui`, time sync `fix/sync-time-with-progress`, done badge and refresh `feat/done-badge-refresh`. Details: the decision log and `docs/ARCHITECTURE.md`. Earlier work (2026-11-26 to 30): `docs/history/decision-log-2026-11.md`.
 
 ## Decision log
+- 2026-12-03: The owner approved merging and releasing the retro overlay and character-card work to `main`. Resolve the release review findings before pushing. The release needs no production schema migration.
 - 2026-12-03: Order the weekly overlay chips Plan, Done, Blocked, Late, then time. Label counts in cases and show the time difference in minutes beside the unfinished count for the same evidence.
 - 2026-12-03: Use the same weekly and monthly item scope for `계획` and `예상→실제`. Keep the existing time chip and sum actual minus expected only for comparable completed items. Show unfinished items and early or late completions in the time evidence so a missed item cannot look like time saved.
 - 2026-12-03: Move Home and Edit portraits and names from the left column to a tinted top band in the Retro style so the existing item rows can use the width below.
