@@ -98,9 +98,10 @@ function Unit({ row, choice, icons, editing, onToggle, onEdit, onChange }: {
         }}>
           <span className="pd-tstep">
             <Stepper label="분" value={choice.minutes} min={1} max={10000} onChange={(n) => onChange(clampMinutes(n))} />
-            <span className="pd-unit">{T.minutes}</span>
           </span>
-          <button type="button" className="pd-rbtn pd-restore" disabled={!canRestore(choice)} onClick={() => { onChange(choice.recommended); box.current?.querySelector("input")?.focus(); }}>{T.restore}</button>
+          <button type="button" className="pd-restore" aria-label={T.restore} title={T.restore} disabled={!canRestore(choice)} onClick={() => { onChange(choice.recommended); box.current?.querySelector("input")?.focus(); }}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 5v4h4M4.4 8.7a6 6 0 1 1-.1 3.1" /></svg>
+          </button>
         </div>
       )}
     </div>
