@@ -85,20 +85,31 @@ it("keeps partial no-pin recommendations for counted bosses and batches just the
   expect(plan.segments[0].blocks[0].runs).toMatchObject([{ todoId: "recurring", batchUnits: 2, unitMinutes: 30 }]);
 });
 
-it("reports the final chain fill when it batches counted runs beside another block", () => {
+it("keeps a qualified counted block beside another block and skips a batch that cannot qualify", () => {
   const plan = recommend([
     run("full", "a", 3, 24, 1),
-    run("recurring", "a", 2, 18, 1, { kind: "boss", units: 2 }),
+    run("recurring", "a", 2, 12, 1, { kind: "boss", units: 2 }),
+    run("underfilled", "b", 2, 18, 1, { kind: "boss", units: 2 }),
   ], [], 60);
-  expect(plan.minutes).toBe(60);
+  expect(plan.minutes).toBe(48);
   expect(plan.segments[0].blocks).toMatchObject([
     { level: 3, minutes: 24, blockCount: 1, fill: 0.8, underfilled: false },
     {
-      level: 2, minutes: 36, capacityMinutes: 60, blockCount: 2, fill: 0.6, underfilled: true,
-      runs: [{ todoId: "recurring", batchUnits: 2, unitMinutes: 36 }],
+      level: 2, minutes: 24, capacityMinutes: 30, blockCount: 1, fill: 0.8, underfilled: false,
+      runs: [{ todoId: "recurring", batchUnits: 2, unitMinutes: 24 }],
     },
   ]);
-  expect(plan.warnings).toEqual([{ kind: "underfilled-block", characterId: "a", fill: 0.6 }]);
+  expect(plan.warnings).toEqual([]);
+});
+
+it("leaves a second counted unit out if batching it would underfill the new blocks", () => {
+  const plan = recommend([
+    run("recurring", "a", 2, 16, 1, { kind: "boss", units: 2 }),
+    run("short-1", "a", 2, 8, 1), run("short-2", "a", 2, 8, 1),
+  ], [], 48);
+  expect(plan).toMatchObject({ minutes: 24, warnings: [] });
+  expect(picked(plan)).toEqual(["recurring", "short-1"]);
+  expect(plan.segments[0].blocks).toMatchObject([{ minutes: 24, fill: 0.8 }]);
 });
 
 function timeline(segment: Segment, items: readonly DopingItem[]) {
@@ -141,7 +152,7 @@ it("opens the longer full-doping boss in the worked example and derives all drin
   expect(recommend(example, realItems, 60)).toEqual(plan);
 });
 
-it("fills the longest opener at 25, warns when it fits underfilled at 20, and names the shortest boss at 3", () => {
+it("fills the longest opener at 25, uses a free boss and hunting at 20, and names the shortest boss at 3", () => {
   const hunting = run("hunt", "나", "base", 5, 0, { units: 4, kind: "mission" });
   const at25 = recommend(example, realItems, 25);
   expect(picked(at25)).toEqual(["가4", "가3"]);
@@ -149,11 +160,9 @@ it("fills the longest opener at 25, warns when it fits underfilled at 20, and na
   expect(at25.segments[0].blocks[0].fill).toBe(25 / 30);
 
   const at20 = recommend([...example, hunting], realItems, 20);
-  expect(picked(at20)).toEqual(["가4"]);
-  expect(at20).toMatchObject({
-    minutes: 20, meso: 300_000_000,
-    warnings: [{ kind: "underfilled-block", characterId: "가", fill: 20 / 30 }],
-  });
+  expect(picked(at20)).toEqual(["hunt", "hunt", "hunt", "나2"]);
+  expect(at20).toMatchObject({ minutes: 20, meso: 40_000_000, warnings: [] });
+  expect(at20.segments[0].blocks).toEqual([]);
   expect(recommend(example, realItems, 3)).toEqual({
     minutes: 0, transitionMinutes: 0, meso: 0, segments: [],
     warnings: [{ kind: "shortest-run", title: "Five-minute boss", minutes: 5 }],
@@ -252,9 +261,10 @@ it("lets a paid low boss fill a block but keeps counter units out of it and assi
   expect(plan.segments[0].blocks[0].runs.map((entry) => entry.todoId)).toEqual(["high", "low", "zero-boss"]);
   expect(plan.segments[0].freeRuns.map((entry) => entry.todoId)).toEqual(["small"]);
   expect(plan).toMatchObject({ minutes: 30, meso: 101 });
-  const underfilled = recommend(runs.filter((entry) => entry.todoId !== "low"), [], 24);
-  expect(picked(underfilled)).toEqual(["high", "zero-boss"]);
-  expect(underfilled.warnings).toEqual([{ kind: "underfilled-block", characterId: "a", fill: 22 / 30 }]);
+  const withoutBlock = recommend(runs.filter((entry) => entry.todoId !== "low"), [], 24);
+  expect(picked(withoutBlock)).toEqual(["large", "large", "large", "large", "small", "zero-boss"]);
+  expect(withoutBlock.segments[0].blocks).toEqual([]);
+  expect(withoutBlock.warnings).toEqual([]);
 });
 
 it("uses the remaining budget for counters only after blocks and free bosses", () => {
@@ -322,22 +332,23 @@ it("keeps the collector block after grouping two full-doping bosses in a 48-minu
   expect(plan.segments[0].blocks.map((block) => block.level)).toEqual([3, 2]);
 });
 
-it("opens successive underfilled blocks, warning for each and leaving unaffordable runs out", () => {
-  const budget = 55;
+it("skips every underfilled opener when only free bosses can use the budget", () => {
+  const budget = 20;
   const plan = recommend([
-    run("full-19", "a", 3, 19, 3), run("full-17", "b", 3, 17, 2),
-    run("collector-15", "c", 2, 15, 1), run("collector-14", "d", 2, 14, 10),
+    run("full-19", "a", 3, 19, 3), run("collector-15", "b", 2, 15, 1000),
+    run("free-9", "b", 1, 9, 1), run("free-8", "c", 1, 8, 1),
   ], [], budget);
-  expect(picked(plan)).toEqual(["full-19", "full-17", "collector-15"]);
-  expect(plan.minutes).toBe(51);
+  expect(picked(plan)).toEqual(["free-9", "free-8"]);
+  expect(plan.minutes).toBe(17);
   expect(plan.minutes).toBeLessThanOrEqual(budget);
-  expect(plan.segments.map((segment) => segment.blocks.map(({ level, minutes, underfilled }) =>
-    [level, minutes, underfilled]))).toEqual([[[3, 19, true]], [[3, 17, true]], [[2, 15, true]]]);
-  expect(plan.warnings).toEqual([
-    { kind: "underfilled-block", characterId: "a", fill: 19 / 30 },
-    { kind: "underfilled-block", characterId: "b", fill: 17 / 30 },
-    { kind: "underfilled-block", characterId: "c", fill: 15 / 30 },
-  ]);
+  expect(plan.segments.every((segment) => segment.blocks.length === 0)).toBe(true);
+  expect(plan.warnings).toEqual([]);
+});
+
+it("leaves a 20-minute budget unused when the only run needs an underfilled block", () => {
+  expect(recommend([run("full-20", "a", 3, 20, 1)], [], 20)).toMatchObject({
+    minutes: 0, segments: [], warnings: [],
+  });
 });
 
 it("fills a full-doping block with 15, 10 and 5 minutes before considering a lucrative free boss", () => {
@@ -409,19 +420,90 @@ it("accepts 30 registered minutes of pinned bosses and displays the extra transi
   expect(result).toMatchObject({ ok: true, plan: { minutes: 30, transitionMinutes: 1 } });
 });
 
-it("reserves the pin before opening an underfilled optional block on the same character", () => {
+it("reserves the pin and selects a free boss when no optional block can qualify", () => {
   const boss = { kind: "boss" } as const;
   const result = recommendWithMustDos([
     run("pin", "a", 1, 10, 1, boss), run("collector", "a", 2, 20, 1, boss),
     run("free", "b", 1, 20, 1000, boss),
   ], [], 30, { pin: "first" });
   if (!result.ok) throw new Error("Expected a recommendation");
-  expect(picked(result.plan)).toEqual(["pin", "collector"]);
+  expect(picked(result.plan)).toEqual(["pin", "free"]);
   expect(result.plan).toMatchObject({
-    minutes: 30, mustDos: { pin: "first" },
-    warnings: [{ kind: "underfilled-block", characterId: "a", fill: 20 / 30 }],
-    segments: [{ blocks: [{ level: 2, minutes: 20, underfilled: true }] }],
+    minutes: 30, mustDos: { pin: "first" }, warnings: [],
+    segments: [{ blocks: [] }, { blocks: [] }],
   });
+});
+
+it("fills a pinned boss's block with the best same-level subset before opening another block", () => {
+  const boss = { kind: "boss" } as const;
+  const runs = [
+    run("limbo", "a", 3, 20, 1, boss), run("a-six", "a", 3, 6, 1, boss),
+    run("b-four", "a", 3, 4, 1, boss), run("low", "a", 1, 10, 1000, boss),
+    run("other-character", "b", 2, 10, 1000, boss),
+  ];
+  const pins = { limbo: "first" } as const;
+  const result = recommendWithMustDos(runs, [], 30, pins);
+  if (!result.ok) throw new Error("Expected a recommendation");
+  expect(picked(result.plan)).toEqual(["limbo", "a-six", "b-four"]);
+  expect(result.plan).toMatchObject({
+    minutes: 30, transitionMinutes: 2, warnings: [],
+    segments: [{ characterId: "a", blocks: [{ level: 3, minutes: 30, fill: 1 }] }],
+  });
+  expect(recommendWithMustDos(runs, [], 30, pins)).toEqual(result);
+});
+
+it("fills a pinned block's remaining minutes with lower-level bosses, using meso to break a tie", () => {
+  const boss = { kind: "boss" } as const;
+  const result = recommendWithMustDos([
+    run("limbo", "a", 3, 20, 1, boss), run("a-low", "a", 1, 10, 1, boss),
+    run("b-low", "a", 2, 10, 10, boss), run("short-valuable", "a", 1, 9, 1000, boss),
+    run("other-character", "b", 2, 10, 1000, boss),
+  ], [], 30, { limbo: "any" });
+  if (!result.ok) throw new Error("Expected a recommendation");
+  expect(picked(result.plan)).toEqual(["limbo", "b-low"]);
+  expect(result.plan).toMatchObject({
+    minutes: 30, warnings: [], segments: [{ characterId: "a", blocks: [{ level: 3, minutes: 30, fill: 1 }] }],
+  });
+});
+
+it("keeps a required underfilled block, but spends remaining minutes on a free boss when no filler fits", () => {
+  const boss = { kind: "boss" } as const;
+  const result = recommendWithMustDos([
+    run("limbo", "a", 3, 20, 1, boss), run("too-long", "a", 1, 11, 1, boss),
+    run("other-character", "b", 2, 10, 1000, boss), run("free", "b", 1, 9, 1, boss),
+  ], [], 30, { limbo: "first" });
+  if (!result.ok) throw new Error("Expected a recommendation");
+  expect(picked(result.plan)).toEqual(["limbo", "free"]);
+  expect(result.plan).toMatchObject({
+    minutes: 29, warnings: [{ kind: "underfilled-block", characterId: "a", fill: 20 / 30 }],
+    segments: [{ characterId: "a", blocks: [{ minutes: 20 }] }, { characterId: "b", blocks: [] }],
+  });
+});
+
+it("keeps first and last pins in order inside filled blocks and rejects a budget below their registered minutes", () => {
+  const boss = { kind: "boss" } as const;
+  const runs = [
+    run("z-first", "a", 3, 20, 1, boss), run("a-first-filler", "a", 3, 10, 1, boss),
+    run("a-last", "a", 2, 20, 1, boss), run("z-last-filler", "a", 2, 10, 1, boss),
+  ];
+  const pins = { "z-first": "first", "a-last": "last" } as const;
+  expect(recommendWithMustDos(runs, [], 39, pins)).toEqual({ ok: false, requiredMinutes: 40 });
+  const result = recommendWithMustDos(runs, [], 60, pins);
+  if (!result.ok) throw new Error("Expected a recommendation");
+  expect(picked(result.plan)).toEqual(["z-first", "a-first-filler", "z-last-filler", "a-last"]);
+  expect(result.plan).toMatchObject({ minutes: 60, transitionMinutes: 2, warnings: [] });
+  expect(result.plan.segments[0].blocks.map((block) => block.minutes)).toEqual([30, 30]);
+});
+
+it("keeps all first pins ahead of a filler when a pinned character has a block and a free pin", () => {
+  const boss = { kind: "boss" } as const;
+  const result = recommendWithMustDos([
+    run("limbo", "a", 3, 20, 1, boss), run("a-free", "a", 1, 2, 1, boss),
+    run("filler", "a", 3, 4, 1, boss), run("b-free", "b", 1, 4, 1, boss),
+  ], [], 30, { limbo: "first", "a-free": "first", "b-free": "first" });
+  if (!result.ok) throw new Error("Expected a recommendation");
+  expect(picked(result.plan)).toEqual(["b-free", "a-free", "limbo", "filler"]);
+  expect(result.plan).toMatchObject({ minutes: 30, warnings: [] });
 });
 
 it("finishes an exact 13-run character well under one second", () => {

@@ -126,12 +126,12 @@ function groupRuns(runs: readonly Run[]): CharacterRuns[] {
 }
 
 type PickedRuns = { runs: UnitRun[]; minutes: number; meso: number };
-type BlockPick = {
-  opener: UnitRun;
+type BlockFill = {
   same: PickedRuns;
   lower: PickedRuns;
   filled: boolean;
 };
+type BlockPick = BlockFill & { opener: UnitRun };
 type RunOrder = ReadonlyMap<UnitRun, number>;
 
 const emptyPick: PickedRuns = { runs: [], minutes: 0, meso: 0 };
@@ -201,28 +201,34 @@ function subsetChoices(
   }));
 }
 
-function compareBlocks(a: BlockPick, b: BlockPick, order: RunOrder): number {
-  return Number(b.filled) - Number(a.filled) || byOpener(a.opener, b.opener) ||
-    order.get(a.opener)! - order.get(b.opener)! ||
-    b.same.minutes - a.same.minutes || comparePicks(a.lower, b.lower, order) ||
+function compareFills(a: BlockFill, b: BlockFill, order: RunOrder): number {
+  return b.same.minutes - a.same.minutes || comparePicks(a.lower, b.lower, order) ||
     compareRunOrder(a.same.runs, b.same.runs, order);
 }
 
-function chooseBlock(
-  opener: UnitRun, runs: readonly UnitRun[], budget: number, exact: boolean, order: RunOrder,
-): BlockPick {
-  const capacity = blockCapacity(opener.unitMinutes);
-  const slack = Math.min(capacity, budget) - opener.unitMinutes;
-  const candidates = runs.filter((run) => run !== opener && run.level <= opener.level && canJoin([opener], run));
-  const same = subsetChoices(candidates.filter((run) => run.level === opener.level), slack, exact, order, false);
-  const lower = subsetChoices(candidates.filter((run) => run.level < opener.level), slack, exact, order);
-  let best: BlockPick = { opener, same: emptyPick, lower: emptyPick, filled: opener.unitMinutes >= capacity * MIN_BLOCK_FILL };
+function compareBlocks(a: BlockPick, b: BlockPick, order: RunOrder): number {
+  return byOpener(a.opener, b.opener) || order.get(a.opener)! - order.get(b.opener)! || compareFills(a, b, order);
+}
+
+function chooseBlockFill(
+  block: readonly UnitRun[], runs: readonly UnitRun[], budget: number, exact: boolean, order: RunOrder,
+  requireMinimum: boolean,
+): BlockFill {
+  const capacity = blockCapacity(largestHigh(block));
+  const used = sumMinutes(block);
+  const slack = Math.min(capacity - used, budget);
+  const level = topLevel(block);
+  const candidates = runs.filter((run) => !block.includes(run) && run.level <= level && canJoin(block, run));
+  const same = subsetChoices(candidates.filter((run) => run.level === level), slack, exact, order, false);
+  const lower = subsetChoices(candidates.filter((run) => run.level < level), slack, exact, order);
+  let best: BlockFill = { same: emptyPick, lower: emptyPick, filled: used >= capacity * MIN_BLOCK_FILL };
   for (const samePick of same) {
     for (const lowerPick of lower) {
       const fill = samePick.minutes + lowerPick.minutes;
       if (fill > slack) continue;
-      const pick = { opener, same: samePick, lower: lowerPick, filled: opener.unitMinutes + fill >= capacity * MIN_BLOCK_FILL };
-      if (compareBlocks(pick, best, order) < 0) best = pick;
+      const pick = { same: samePick, lower: lowerPick, filled: used + fill >= capacity * MIN_BLOCK_FILL };
+      if (requireMinimum && !pick.filled) continue;
+      if ((requireMinimum && !best.filled) || compareFills(pick, best, order) < 0) best = pick;
     }
   }
   return best;
@@ -389,7 +395,7 @@ function packingParts({ blocks, freeRuns }: Packing): UnitRun[][] {
 
 function finish(
   characters: CharacterRuns[], packings: Packing[][], items: readonly DopingItem[],
-  ranges?: ReadonlyMap<string, PinRange>,
+  ranges?: ReadonlyMap<string, PinRange>, mustDos?: MustDos,
 ): Plan {
   const required = activeItems(items);
   const ordered = characters.flatMap(({ characterId }, index) => {
@@ -424,6 +430,7 @@ function finish(
         continue;
       }
       const runs = orderBlock(part, required, expires, start);
+      if (mustDos) runs.sort((a, b) => mustDoRank(mustDos[a.todoId]) - mustDoRank(mustDos[b.todoId]));
       const duration = sumMinutes(runs);
       const capacityMinutes = blockCapacity(largestHigh(runs));
       const fill = duration / capacityMinutes;
@@ -465,6 +472,7 @@ export function arrange(runs: readonly Run[], items: readonly DopingItem[]): Pla
 
 type Recommendation = {
   packings: Packing[];
+  pinnedFills: Map<UnitRun[], BlockFill>;
   blocks: BlockPick[];
   free: PickedRuns;
   missions: UnitRun[];
@@ -477,6 +485,7 @@ const runOrder = (characters: CharacterRuns[]) => new Map(
 
 function recommendPackings(
   characters: CharacterRuns[], budget: number, entered: ReadonlySet<string>, order = runOrder(characters),
+  pinned?: ReadonlyMap<string, Packing[]>,
 ): Recommendation {
   const packings = characters.map((): Packing => ({ blocks: [], freeRuns: [] }));
   const started = new Set(entered);
@@ -486,37 +495,56 @@ function recommendPackings(
     packing: packings[index],
   }]));
   const exact = new Set([...remaining].filter(([, { runs }]) => runs.size <= MAX_RECOMMEND_RUNS).map(([id]) => id));
+  const pinnedFills = new Map<UnitRun[], BlockFill>();
+  for (const [id, { runs }] of remaining) {
+    const groups = pinned?.get(id);
+    if (!groups) continue;
+    // Only the blocks touching the middle can share a block with optional runs.
+    const [first, middle, last] = groups;
+    const blocks = [first.blocks.at(-1), ...middle.blocks, last.blocks[0]];
+    for (const block of blocks) {
+      if (!block) continue;
+      const fill = chooseBlockFill(block, [...runs], budget, exact.has(id), order, false);
+      if (!fill.same.runs.length && !fill.lower.runs.length) continue;
+      pinnedFills.set(block, fill);
+      for (const run of [...fill.same.runs, ...fill.lower.runs]) runs.delete(run);
+      budget -= fill.same.minutes + fill.lower.minutes;
+    }
+  }
   const openers = [...remaining.values()].flatMap(({ runs }) => [...runs].filter(isHigh)).sort(byOpener);
   const blocks: BlockPick[] = [];
   while (true) {
-    let block: BlockPick | undefined;
+    let opened = false;
     for (const opener of openers) {
       const { characterId } = opener;
-      const { runs } = remaining.get(characterId)!;
+      const { runs, packing } = remaining.get(characterId)!;
       const available = budget - switchCost(characterId);
       if (!runs.has(opener) || opener.unitMinutes > available) continue;
-      const candidate = chooseBlock(opener, [...runs], available, exact.has(characterId), order);
-      if (candidate.filled) {
-        block = candidate;
-        break;
+      const fill = chooseBlockFill([opener], [...runs], available - opener.unitMinutes, exact.has(characterId), order, true);
+      if (!fill.filled) continue;
+      const picked = [opener, ...fill.same.runs, ...fill.lower.runs];
+      packing.blocks.push(picked);
+      // A counted todo must save at one position. Check that batching it keeps each new block qualified.
+      if (batchSelectedBosses(packing).blocks.some((block) => sumMinutes(block) < blockCapacity(largestHigh(block)) * MIN_BLOCK_FILL)) {
+        packing.blocks.pop();
+        continue;
       }
-      block ??= candidate;
+      blocks.push({ opener, ...fill });
+      for (const run of picked) runs.delete(run);
+      budget -= opener.unitMinutes + fill.same.minutes + fill.lower.minutes + switchCost(characterId);
+      started.add(characterId);
+      opened = true;
+      break;
     }
-    if (!block) break;
-    blocks.push(block);
-    const { opener, same, lower } = block;
-    const { characterId } = opener;
-    const { runs, packing } = remaining.get(characterId)!;
-    const picked = [opener, ...same.runs, ...lower.runs];
-    packing.blocks.push(picked);
-    for (const run of picked) runs.delete(run);
-    budget -= opener.unitMinutes + same.minutes + lower.minutes + switchCost(characterId);
-    started.add(characterId);
+    if (!opened) break;
   }
 
-  const free = chooseFree(characters.map(({ characterId }) => ({
-    characterId, runs: [...remaining.get(characterId)!.runs],
-  })), budget, started, exact, order);
+  const free = chooseFree(characters.map(({ characterId }) => {
+    const { runs, packing } = remaining.get(characterId)!;
+    Object.assign(packing, batchSelectedBosses(packing));
+    const inBlocks = new Set(packing.blocks.flat().filter((run) => run.kind === "boss").map((run) => run.todoId));
+    return { characterId, runs: [...runs].filter((run) => !inBlocks.has(run.todoId)) };
+  }), budget, started, exact, order);
   for (const run of free.runs) {
     const { characterId } = run;
     remaining.get(characterId)!.packing.freeRuns.push(run);
@@ -541,7 +569,13 @@ function recommendPackings(
     started.add(characterId);
   }
 
-  return { packings: packings.map(batchSelectedBosses), blocks, free, missions };
+  return {
+    packings: packings.map(({ blocks, freeRuns }) => ({
+      blocks,
+      freeRuns: batchSelectedBosses({ blocks: [], freeRuns }).freeRuns,
+    })),
+    pinnedFills, blocks, free, missions,
+  };
 }
 
 function batchSelectedBosses(packing: Packing): Packing {
@@ -565,8 +599,12 @@ function batchSelectedBosses(packing: Packing): Packing {
 
 export function recommend(runs: readonly Run[], items: readonly DopingItem[], minutes: number): Plan {
   const characters = groupRuns(runs);
-  const { packings } = recommendPackings(characters, fitBudget(minutes), new Set());
-  return finish(characters, packings.map((packing) => [packing]), items);
+  const budget = fitBudget(minutes);
+  const { packings } = recommendPackings(characters, budget, new Set());
+  const plan = finish(characters, packings.map((packing) => [packing]), items);
+  // Use the empty recommendation message when a run fits the clock but cannot qualify for a block.
+  plan.warnings = plan.warnings.filter((warning) => warning.kind !== "shortest-run" || warning.minutes > budget);
+  return plan;
 }
 
 export const mustDoCandidates = (runs: readonly Run[], characterId: string): Run[] =>
@@ -617,6 +655,17 @@ function packingRuns(packing: Packing): UnitRun[] {
 }
 
 function compareRecommendations(a: Recommendation, b: Recommendation, order: RunOrder): number {
+  function pinnedPicks(recommendation: Recommendation, level: "same" | "lower"): PickedRuns {
+    const picks = [...recommendation.pinnedFills.values()].map((fill) => fill[level]);
+    const runs = picks.flatMap((pick) => pick.runs).sort((a, b) => order.get(a)! - order.get(b)!);
+    return { runs, minutes: sumMinutes(runs), meso: picks.reduce((sum, pick) => sum + pick.meso, 0) };
+  }
+  const sameA = pinnedPicks(a, "same");
+  const sameB = pinnedPicks(b, "same");
+  const pinnedDifference = sameB.minutes - sameA.minutes ||
+    comparePicks(pinnedPicks(a, "lower"), pinnedPicks(b, "lower"), order) ||
+    compareRunOrder(sameA.runs, sameB.runs, order);
+  if (pinnedDifference) return pinnedDifference;
   for (let i = 0; i < Math.min(a.blocks.length, b.blocks.length); i++) {
     const difference = compareBlocks(a.blocks[i], b.blocks[i], order);
     if (difference) return difference;
@@ -627,7 +676,8 @@ function compareRecommendations(a: Recommendation, b: Recommendation, order: Run
 
 function recommendOptional(
   runs: readonly Run[], ranges: ReadonlyMap<string, PinRange>, budget: number,
-): Map<string, Packing> {
+  pinned: ReadonlyMap<string, Packing[]>,
+) {
   // From each end, at most one character can carry both end-pinned and middle runs.
   const first: string[] = [];
   const last: string[] = [];
@@ -647,14 +697,17 @@ function recommendOptional(
       const candidates = characters.filter(({ characterId }) =>
         (ranges.get(characterId)?.last !== FIRST || characterId === firstId) &&
         (ranges.get(characterId)?.first !== LAST || characterId === lastId));
-      const recommendation = recommendPackings(candidates, budget, entered, order);
+      const recommendation = recommendPackings(candidates, budget, entered, order, pinned);
       if (!best || compareRecommendations(recommendation, best.recommendation, order) < 0) {
         best = { candidates, recommendation };
       }
     }
   }
-  return new Map(best?.candidates.map(({ characterId }, index) =>
-    [characterId, best.recommendation.packings[index]]));
+  return {
+    extra: new Map(best?.candidates.map(({ characterId }, index) =>
+      [characterId, best.recommendation.packings[index]])),
+    fills: best?.recommendation.pinnedFills ?? new Map<UnitRun[], BlockFill>(),
+  };
 }
 
 export function recommendWithMustDos(
@@ -693,18 +746,32 @@ function planWithMustDos(
   const budget = fitBudget(minutes);
   if (requiredMinutes > budget) return { ok: false, requiredMinutes };
 
-  const extra = manual ? new Map<string, Packing>() : recommendOptional(eligibleOptional, ranges, budget - requiredMinutes);
-  const selected = [...extra.values()].flatMap(packingRuns);
   const characters = groupRuns(fixed);
-  for (const [characterId, packing] of extra) {
+  const pinned = new Map(characters.map(({ characterId, runs }) => [characterId, [FIRST, MIDDLE, LAST].map((rank) =>
+    packOwn(runs.filter((run) => mustDoRank(mustDos[run.todoId]) === rank)))]));
+  const recommendation = manual ? undefined : recommendOptional(eligibleOptional, ranges, budget - requiredMinutes, pinned);
+  for (const [characterId, packing] of recommendation?.extra ?? []) {
     if (!ranges.has(characterId) && packingRuns(packing).length) characters.push({ characterId, runs: [] });
   }
-  const packings = characters.map(({ characterId, runs }) => {
-    const [first, middle, last] = [FIRST, MIDDLE, LAST].map((rank) =>
-      packOwn(runs.filter((run) => mustDoRank(mustDos[run.todoId]) === rank)));
-    const optional = extra.get(characterId);
-    return optional ? [first, middle, optional, last] : [first, middle, last];
+  function fillBlock(block: UnitRun[]): UnitRun[] {
+    const fill = recommendation?.fills.get(block);
+    return fill ? [...block, ...fill.same.runs, ...fill.lower.runs] : block;
+  }
+  const packings = characters.map(({ characterId }) => {
+    const optional = recommendation?.extra.get(characterId);
+    const groups = pinned.get(characterId);
+    if (!groups) return optional ? [optional] : [];
+    const [first, middle, last] = groups;
+    const boundary = first.blocks.at(-1);
+    const before = boundary && recommendation?.fills.has(boundary)
+      ? [{ ...first, blocks: first.blocks.slice(0, -1) }, { blocks: [fillBlock(boundary)], freeRuns: [] }]
+      : [first];
+    return [
+      ...before, { ...middle, blocks: middle.blocks.map(fillBlock) }, ...(optional ? [optional] : []),
+      { ...last, blocks: last.blocks.map(fillBlock) },
+    ];
   });
-  const plan = finish(characters, packings, items, rangesFor([...fixed, ...selected], mustDos));
+  const plan = finish(characters, packings, items, rangesFor(packings.flat().flatMap(packingRuns), mustDos),
+    manual ? undefined : mustDos);
   return { ok: true, plan: { ...plan, mustDos: { ...mustDos } } };
 }
