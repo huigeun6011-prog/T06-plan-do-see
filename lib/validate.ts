@@ -87,7 +87,7 @@ export function validateEntry({
   clear_minutes,
   reward_meso,
   party_size,
-  doping = "base",
+  doping,
   memo = "",
   target_count = 1,
   tags = [],
@@ -95,13 +95,14 @@ export function validateEntry({
   character_id = null,
 }: EntryInput) {
   const cleanTags = validateTags(tags, true);
+  const mission = entryKind(cleanTags) === "mission";
   return {
     title: text(title, "title", 1, 100),
     period_kind: validatePeriodKind(period_kind),
     clear_minutes: clear_minutes === null ? null : validateClearMinutes(clear_minutes),
     reward_meso: validateReward(reward_meso),
     party_size: integer(party_size, "party_size", 1, 99),
-    doping: entryKind(cleanTags) === "mission" ? "" : text(doping, "doping", 1, 100),
+    doping: text(doping === undefined ? (mission ? "" : "base") : doping, "doping", mission ? 0 : 1, 100),
     memo: text(memo, "memo", 0, 500, false),
     target_count: integer(target_count, "target_count", 1, 1000),
     tags: cleanTags,

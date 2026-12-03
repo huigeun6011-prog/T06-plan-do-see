@@ -14,7 +14,7 @@ type WeekTodoFields = WeekProgress & {
   title: string;
   tags: string[];
   party_size: number | null;
-  doping: string | null; // the CURRENT registration's doping text (bosses only), so the home follows edits
+  doping: string | null; // the CURRENT registration's doping text, so the home follows edits
   memo: string;
   actual_minutes: number;
 };
@@ -119,7 +119,7 @@ export async function loadWeek(sql: SqlClient, now: Date): Promise<WeekData> {
   const rows = (todoRows as WeekTodoRow[]).map((row) => {
     const { plan_id, character_id, character_name, character_color, due_at, reward_meso, ...fields } = row;
     const kind = classifyWeekTodo(fields);
-    if (kind !== "boss") fields.doping = null;
+    if (kind === "other" || (kind === "mission" && fields.doping === "")) fields.doping = null;
     const rewards = bossRewards(catalog, kind, fields.title, fields.party_size, Number(reward_meso));
     const todo: WeekTodo = {
       ...fields, kind, ...rewards, due_at: due_at.toISOString(),

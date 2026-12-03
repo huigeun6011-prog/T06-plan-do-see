@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, it } from "vitest";
-import { arrange, arrangeWithMustDos, recommend, recommendWithMustDos, segmentParts, simulate, type Plan, type Run, type Segment } from "../lib/day-planner";
+import { arrange, arrangeWithMustDos, mustDoCandidates, recommend, recommendWithMustDos, segmentParts, simulate, type Plan, type Run, type Segment } from "../lib/day-planner";
 import { parseDopingItems, type DopingItem } from "../lib/doping-items";
 import { DAY_PLAN } from "../lib/limits";
 
@@ -278,6 +278,63 @@ it("uses the remaining budget for counters only after blocks and free bosses", (
   expect(plan.segments[0].blocks[0].runs.map((entry) => entry.todoId)).toEqual(["high", "block-free"]);
   expect(plan.segments.flatMap((segment) => segment.freeRuns.map((entry) => entry.todoId)))
     .toEqual(["z-small-counter", "free"]);
+});
+
+it.each(["풀도핑", "콜렉터"] as const)("fills a full block with a %s mission before free bosses", (level) => {
+  const boss = run("boss", "a", "풀도핑", 20, 100, { kind: "boss" });
+  const mission = run("mission", "a", level, 10, 0, { kind: "mission" });
+  const runs = [mission, boss];
+  if (level === "풀도핑") runs.push(run("free", "a", "쌀먹", 10, 1000));
+  const plan = recommend(runs, [], 30);
+  expect(picked(plan)).toEqual(["boss", "mission"]);
+  expect(plan.segments[0].blocks).toMatchObject([{ level: 3, minutes: 30, capacityMinutes: 30 }]);
+  expect(plan).toMatchObject({ minutes: 30, meso: 100, warnings: [] });
+  expect(recommend(runs, [], 30)).toEqual(plan);
+  expect(recommend(runs, [], 29).minutes).toBeLessThanOrEqual(29);
+});
+
+it("breaks same-level filler ties by todo order even when a boss pays more", () => {
+  const plan = recommend([
+    run("opener", "a", 3, 20, 100),
+    run("b-boss", "a", 3, 10, 1000),
+    run("a-mission", "a", 3, 10, 0, { kind: "mission" }),
+  ], [], 30);
+  expect(picked(plan)).toEqual(["opener", "a-mission"]);
+});
+
+it("chooses the fullest subset when a leveled counter adds many candidates", () => {
+  const plan = recommend([
+    run("boss", "a", 3, 18, 100),
+    run("short", "a", 3, 6, 0, { kind: "mission", units: DAY_PLAN.MAX_RECOMMEND_RUNS }),
+    run("long", "a", 3, 8, 0, { kind: "mission" }),
+  ], [], 30);
+  expect(plan.segments[0].blocks[0]).toMatchObject({
+    minutes: 30, runs: [{ todoId: "boss" }, { todoId: "short", batchUnits: 2 }],
+  });
+});
+
+it("leaves a leveled mission free without a matching block and rejects mission pins", () => {
+  const mission = run("mission", "a", 3, 24, 0, { kind: "mission" });
+  const boss = run("boss", "a", 1, 4, 1, { kind: "boss" });
+  const runs = [mission, boss];
+  const buffs = [item("Full", "풀도핑", 30)];
+  for (const plan of [recommend(runs, buffs, 28), arrange(runs, buffs)]) {
+    expect(plan.segments[0].blocks).toEqual([]);
+    expect(picked(plan)).toEqual(["boss", "mission"]);
+    expect(simulate(plan.segments[0], buffs)).toEqual([]);
+  }
+  expect(mustDoCandidates(runs, "a")).toEqual([boss]);
+  expect(recommendWithMustDos(runs, [], 28, { mission: "first" })).toEqual({ ok: false, unavailableTodoIds: ["mission"] });
+});
+
+it("fills a pinned boss's block without assigning a counted mission to two positions", () => {
+  const boss = run("boss", "a", 3, 20, 100, { kind: "boss" });
+  const mission = run("mission", "a", 3, 5, 0, { kind: "mission", units: 3 });
+  const result = recommendWithMustDos([boss, mission], [], 35, { boss: "first" });
+  expect(result).toMatchObject({ ok: true, plan: { minutes: 30, warnings: [] } });
+  if (!result.ok) throw new Error("Expected a recommendation");
+  expect(result.plan.segments[0].blocks[0].runs[1]).toMatchObject({ todoId: "mission", batchUnits: 2 });
+  expect(result.plan.segments[0].freeRuns).toEqual([]);
 });
 
 it("keeps own picks in first-fit blocks and warns when a block is underfilled", () => {

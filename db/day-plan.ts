@@ -106,10 +106,11 @@ function validateSequence(picks: SequencePick[]): void {
       characters.add(character);
     }
     if (pick.block_no === null) {
-      if (pick.block_level !== null || pick.preview_level !== 1) throw invalid();
+      if (pick.block_level !== null || (pick.is_boss && pick.preview_level !== 1)) throw invalid();
       continue;
     }
-    if (!pick.is_boss || pick.block_level === null || pick.preview_level! > pick.block_level) throw invalid();
+    if (pick.block_level === null || pick.preview_level! > pick.block_level ||
+        (!pick.is_boss && pick.preview_level === 1)) throw invalid();
     const block = blocks.get(pick.block_no);
     if (block) {
       if (prev?.block_no !== pick.block_no || block[0].segment_no !== pick.segment_no ||
@@ -118,7 +119,7 @@ function validateSequence(picks: SequencePick[]): void {
     } else blocks.set(pick.block_no, [pick]);
   }
   for (const block of blocks.values()) {
-    const high = block.filter((p) => p.preview_level! > 1);
+    const high = block.filter((p) => p.is_boss && p.preview_level! > 1);
     const lengths = high.map((p) => p.preview_unit_minutes! * p.planned_units);
     const longest = Math.max(0, ...lengths);
     const capacity = Math.ceil(longest / DAY_PLAN.BLOCK_MINUTES) * DAY_PLAN.BLOCK_MINUTES;
@@ -215,7 +216,7 @@ async function writeDayPlan(
             row_number() OVER (PARTITION BY character_id ORDER BY position) AS character_visit,
           (segment_no IS NULL OR (
             is_boss = boss AND preview_character_id = character_id AND preview_unit_minutes = unit_minutes
-            AND preview_level = CASE WHEN boss THEN COALESCE(array_position(${[...DOPING_LEVELS]}::text[], doping), 1) ELSE 1 END
+            AND preview_level = COALESCE(array_position(${[...DOPING_LEVELS]}::text[], doping), 1)
           )) IS TRUE AS matches_preview
         FROM candidates
         WHERE must_do IS NULL OR (boss AND planned_units = remaining_units)
