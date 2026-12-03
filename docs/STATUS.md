@@ -4,7 +4,7 @@
 
 - **Phase:** Active
 - **Last updated:** 2026-12-03 by Codex (Orchestrator)
-- **Branches:** `origin/main` is at `9f4a8a6`, including the daily plan through D5, execution cards, the weekly retro UI and the today-plan replanning/pins/history (ADR 0012). Local `main` also has recent docs, a mockup and an ignore rule. The experimental retro overlay and character header changes are on `feat/retro-integrate` (`2049fe7`). The latest deployment was not verified. Production has the 24-color CHECK and the `plan_pick` schema (the three revision columns were added before this release).
+- **Branches:** `origin/main` is at `9f4a8a6`, including the daily plan through D5, execution cards, the weekly retro UI and the today-plan replanning/pins/history (ADR 0012). Local `main` also has recent docs, a mockup and an ignore rule. The experimental retro overlay and character header changes are on `feat/retro-integrate` (`cbc8934`). The latest deployment was not verified. Production has the 24-color CHECK and the `plan_pick` schema (the three revision columns were added before this release).
 
 ## Summary
 
@@ -60,7 +60,7 @@ ALEPH task 6: a Plan-Do-See diary for the owner's weekly MapleStory (KR) boss ro
 
 ## In flight
 
-Retro chip labels (2026-12-03): the Implementer is updating the units, order, and unfinished count on `fix/retro-comparable-time`.
+Retro chip labels (2026-12-03): the Implementer returned `cbc8934`, now integrated on port 3010. Browser checks at 1280 and 360 px confirmed the new order, each unit, the `0분 / 1건` example, no clipping, and selection of the time filter. Build and all 17 UI retro tests passed.
 
 Retro time comparison (2026-12-03): the Implementer returned `fix/retro-comparable-time` (`2049fe7`), now in `feat/retro-integrate` on port 3010. The weekly overlay reuses the Plan row set, including monthly items, and uses only comparable completed rows for time arithmetic. Unfinished rows remain visible in the time drill. Monthly counters compare the full target when it is completed, using the month's runs through the reviewed week. Build and 36 focused tests passed, including the weekly, standalone and UI retro suites. No browser check was run for this logic change.
 
