@@ -58,8 +58,9 @@ export function Shell({ children, wide, notice, mode = "view", onMode, retro }: 
           </Link>
         </div>
         {retro && mode === "view" && (
-          <button type="button" className="pd-retrobtn" aria-haspopup="dialog" aria-label={retro.dot ? RETRO_OVERLAY_TEXT.buttonUndecided : RETRO_OVERLAY_TEXT.button} onClick={retro.onOpen}>
-            {RETRO_OVERLAY_TEXT.button}{retro.dot && <span className="pd-retrodot" aria-hidden="true" />}
+          <button type="button" className="pd-ib pd-retrobtn" aria-haspopup="dialog" aria-label={retro.dot ? RETRO_OVERLAY_TEXT.buttonUndecided : RETRO_OVERLAY_TEXT.button} title={RETRO_OVERLAY_TEXT.button} onClick={retro.onOpen}>
+            <svg viewBox="0 0 20 20" aria-hidden="true"><rect x="4" y="3" width="12" height="14" rx="2" /><path d="M7 13v-2m3 2V7m3 6V9" /></svg>
+            {retro.dot && <span className="pd-retrodot" aria-hidden="true" />}
           </button>
         )}
         <button type="button" className="pd-pill" aria-pressed={theme === "dark"} aria-label="다크 모드" onClick={toggleTheme}>
