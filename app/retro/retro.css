@@ -88,8 +88,9 @@
 .pd-rt2[data-faded="1"] { opacity: .45; }
 
 /* the minutes popover: the app's name/color popover look, under the minutes button */
-.pd-npop.pd-upop { top: 28px; width: max-content; max-width: calc(100vw - 32px); grid-auto-flow: column; align-items: center; gap: 8px; padding: 8px; }
-.pd-upop .pd-stepper input { height: 36px; min-height: 36px; width: 40px; border-color: var(--line); }
+.pd-editor.pd-upop { width: max-content; grid-template-columns: auto auto; align-items: center; gap: 8px; padding: 8px; }
+/* the same emphasis as the edit tab's open tile (.pd-wtile[data-open] .pd-ico): an outline in the character color around the icon, nothing else */
+.pd-ucol[data-open="1"] .pd-ico { outline: 3px solid var(--cc, var(--fg)); outline-offset: 3px; }
 .pd .pd-restore { width: 36px; height: 36px; padding: 0; display: grid; place-items: center; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--tile); color: var(--fg); }
 .pd-restore svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .pd-restore:disabled { opacity: .4; }

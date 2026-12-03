@@ -187,7 +187,7 @@
 .pd-lbl { font-size: .8rem; color: var(--dim); white-space: nowrap; }
 .pd-stepper { display: inline-flex; align-items: center; gap: 2px; justify-self: start; }
 .pd-stepper button { width: 28px; height: 36px; border-radius: var(--r-sm); border: 1px solid var(--line); background: var(--tile); font-size: 1rem; }
-.pd-editor .pd-stepper input, .pd-upop .pd-stepper input { width: 44px; padding: 0; text-align: center; }
+.pd-editor .pd-stepper input { width: 44px; padding: 0; text-align: center; }
 .pd-seg3 { display: inline-flex; justify-self: start; padding: 2px; gap: 2px; border-radius: var(--r-sm); background: var(--tile); border: 1px solid var(--line); }
 .pd-seg3 button { min-height: 30px; padding: 0 10px; border-radius: 6px; border: 1px solid transparent; color: var(--dim); font-size: .85rem; font-weight: 400; }
 .pd .pd-seg3 button[aria-pressed="true"] { color: var(--fg); background: color-mix(in srgb, var(--done) 18%, transparent); border-color: var(--done); }

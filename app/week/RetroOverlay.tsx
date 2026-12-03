@@ -15,6 +15,7 @@ import { CharacterFace } from "../components/CharacterFace";
 import { Spinner } from "../components/Spinner";
 import { Stepper } from "./EditView";
 import { loadRetroOverlayAction } from "./retro-actions";
+import { EDITOR_GAP, EDITOR_MARGIN, TAIL_INSET } from "../../lib/ui/editor-place";
 
 const FOCUSABLE = "button:not(:disabled), input:not(:disabled)";
 
@@ -50,6 +51,7 @@ function Card({ name, color, jobKey, right, children }: CardProps) {
   );
 }
 
+type Place2 = { left: number; top?: number; bottom?: number; tailX: number; flip: boolean };
 function Unit({ row, choice, icons, editing, onToggle, onEdit, onChange }: {
   row: RetroOverlay["decisionRows"][number]; choice: OverlayChoice; icons: ReadonlyMap<string, string>; editing: boolean;
   onToggle: () => void; onEdit: (open: boolean) => void; onChange: (minutes: number) => void;
@@ -67,17 +69,29 @@ function Unit({ row, choice, icons, editing, onToggle, onEdit, onChange }: {
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("mousedown", away); document.removeEventListener("keydown", esc); };
   }, [editing]); // eslint-disable-line react-hooks/exhaustive-deps
-  useLayoutEffect(() => { // keep the popover inside the sheet (8px margin): shift it sideways after layout
+  // Placed like the edit tab's editor: centered under the changed tile (above it when there is no room), kept inside the sheet, tail on the tile.
+  const [place, setPlace] = useState<Place2 | null>(null);
+  const measure = () => {
     const el = box.current;
+    const card = el?.offsetParent as HTMLElement | null;
+    const tile = card?.querySelector<HTMLElement>(".pd-ucol[data-open='1'] .pd-ico");
     const sheet = el?.closest(".pd-rsheet");
-    if (!editing || !el || !sheet) return;
-    el.style.left = "0px";
-    const r = el.getBoundingClientRect();
-    const s = sheet.getBoundingClientRect();
-    const m = 8;
-    const shift = r.right > s.right - m ? s.right - m - r.right : 0;
-    el.style.left = `${Math.max(shift, s.left + m - r.left)}px`;
-  }, [editing]);
+    if (!el || !card || !tile || !sheet) return;
+    const t = tile.getBoundingClientRect(), c = card.getBoundingClientRect(), s = sheet.getBoundingClientRect();
+    const width = el.offsetWidth, h = el.offsetHeight;
+    const cx = t.left + t.width / 2;
+    const left = Math.max(s.left + EDITOR_MARGIN, Math.min(cx - width / 2, s.right - EDITOR_MARGIN - width));
+    const flip = !(t.bottom + EDITOR_GAP + h <= window.innerHeight - EDITOR_MARGIN) && t.top - EDITOR_GAP - h >= EDITOR_MARGIN;
+    const next: Place2 = { left: left - c.left, tailX: Math.max(TAIL_INSET, Math.min(cx - left, width - TAIL_INSET)), flip, ...(flip ? { bottom: c.bottom - t.top + EDITOR_GAP } : { top: t.bottom + EDITOR_GAP - c.top }) };
+    setPlace((cur) => (cur && cur.left === next.left && cur.tailX === next.tailX && cur.flip === next.flip && cur.top === next.top && cur.bottom === next.bottom ? cur : next));
+  };
+  useLayoutEffect(() => { if (editing) measure(); else setPlace(null); }); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!editing) return;
+    window.addEventListener("resize", measure);
+    window.addEventListener("scroll", measure, { passive: true, capture: true });
+    return () => { window.removeEventListener("resize", measure); window.removeEventListener("scroll", measure, true); };
+  }, [editing]); // eslint-disable-line react-hooks/exhaustive-deps
   const close = () => { onEdit(false); edit.current?.focus(); };
   return (
     <div className="pd-ucard" data-off={choice.on ? undefined : "1"}>
@@ -85,7 +99,7 @@ function Unit({ row, choice, icons, editing, onToggle, onEdit, onChange }: {
       {choice.on && <span className="pd-chk" aria-hidden="true">✓</span>}
       <span className="pd-ucol"><Clock minutes={choice.base} /><Tile title={row.title} isBoss icons={icons} /></span>
       <span className="pd-umid" aria-hidden="true"><svg className="pd-rarrow" viewBox="0 0 20 20"><path d="M3 10h13M11 5l5 5-5 5" /></svg></span>
-      <span className="pd-ucol">
+      <span className="pd-ucol" data-open={editing ? "1" : undefined}>
         <button type="button" ref={edit} className="pd-unitedit pd-tm" data-tone={tone || undefined} aria-expanded={editing} aria-label={`${row.title} ${T.edit}`} onClick={() => onEdit(!editing)}>
           <svg viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="7" r="4" /><path d="M6 7V4.8M4.5 1.2h3" /></svg>{choice.minutes}{T.minutes}
         </button>
@@ -93,7 +107,7 @@ function Unit({ row, choice, icons, editing, onToggle, onEdit, onChange }: {
         <span className="pd-pill2" data-tone={exact === null ? undefined : pillTone(exact, row.registeredMinutes)} aria-hidden={exact === null || undefined}>{exact === null ? "" : exactText(exact)}</span>
       </span>
       {editing && (
-        <div className="pd-npop pd-upop" ref={box} role="group" aria-label={`${row.title} ${T.edit}`} onKeyDown={(e) => {
+        <div className="pd-editor pd-upop" ref={box} role="group" aria-label={`${row.title} ${T.edit}`} data-flip={place?.flip ? "1" : undefined} style={place ? ({ left: place.left, top: place.top, bottom: place.bottom, "--tail": `${place.tailX}px` } as CSSProperties) : { visibility: "hidden" }} onKeyDown={(e) => {
           if (e.key === "Enter" && (e.target as HTMLElement).tagName === "INPUT") { e.preventDefault(); close(); }
         }}>
           <span className="pd-tstep">
