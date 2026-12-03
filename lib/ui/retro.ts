@@ -5,7 +5,6 @@ import { RETRO_TEXT } from "./retro-text";
 export const DRILL_VALUES = ["all", "done", "late", "blocked", "time"] as const;
 export type DrillValue = (typeof DRILL_VALUES)[number];
 
-// The time comparison uses the same underlying rows as the plan count.
 export const drillOf = (value: string | undefined): DrillValue | null => (DRILL_VALUES.find((v) => v === value) ?? null);
 
 export const retroHref = (weekId: string, show?: DrillValue | null): string => `/retro?week=${encodeURIComponent(weekId)}${show ? `&show=${show}` : ""}`;
@@ -48,7 +47,6 @@ export type RetroOverlay = {
   decision: WeeklyRetro["decision"];
   decisionRows: WeekRetroCandidate[];
   chips: WeekRetroChips;
-  previous: WeeklyRetro["previous"];
   groups: RetroOverlayGroup[];
 };
 export type RetroBell = LatestClosedWeekRetro;
@@ -61,9 +59,11 @@ export const decisionRows = <T extends WeekRetroCandidate>(rows: readonly T[]): 
 export const defaultChoices = (rows: readonly WeekRetroCandidate[]): Record<string, Choice> =>
   Object.fromEntries(rows.map((r) => [r.entryId, { change: false, minutes: clampMinutes(r.actualMinutesPerUnit ?? 1) }]));
 
-// The time chip shows the same rows as the plan chip.
+// Monthly rows count in the plan chip but contribute no time to the weekly retro.
 export function matchesRetroDrill(row: WeekRetroTodo, drill: DrillValue): boolean {
-  return drill === "all" || drill === "time" || row[drill];
+  if (drill === "all") return true;
+  if (drill === "time") return row.periodKind === "weekly";
+  return row[drill];
 }
 
 // What `확인` sends: only the rows set to change. An empty list is a valid answer (it marks the week decided).
