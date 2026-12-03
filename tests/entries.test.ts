@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { createCharacter, getCharacter, listCharacters, renameCharacter, setCharacterColor, setCharacterOrder } from "../db/characters";
 import { createEntry, deleteEntry, editEntry, getEntryHistory, listEntries } from "../db/entries";
+import { completeTodo, listRuns, uncompleteTodo } from "../db/runs";
+import { getTodo, listTodos } from "../db/todos";
 import { type EntryInput, ValidationError } from "../lib/validate";
 import { useTestDatabase } from "./helpers/db";
 
@@ -122,6 +124,62 @@ describe("characters and registrations", () => {
     await expect(deleteEntry(sql, original.root_id)).resolves.toBe(false);
     await expect(getEntryHistory(sql, original.root_id)).resolves.toEqual([{ ...original, use_yn: "N" }]);
   });
+
+  it("syncs a todo without runs at the start of the new week and leaves the ended week intact", async () => {
+    const before = new Date("2026-11-26T00:00:00Z");
+    const owned = { ...base, character_id: (await createCharacter(sql, "Owner")).id };
+    const original = await createEntry(sql, owned, before);
+    const [ended] = await listTodos(sql, {}, before);
+    const now = new Date(ended.due_at!);
+    const edited = await editEntry(sql, original.root_id, original.id, {
+      ...owned, title: "New", clear_minutes: 8, target_count: 3,
+    }, now);
+    if (!("id" in edited)) throw new Error("Edit unexpectedly conflicted.");
+
+    await expect(getTodo(sql, ended.id)).resolves.toEqual(ended);
+    const todos = await listTodos(sql, {}, now);
+    expect(todos).toHaveLength(2);
+    expect(todos.find((todo) => todo.plan_id !== ended.plan_id)).toMatchObject({
+      entry_id: original.root_id, entry_version_id: edited.id, title: "New", expected_minutes: 24, target_count: 3,
+    });
+  }, 30_000);
+
+  it("keeps the original todo version and minutes after check, undo, edit and recheck", async () => {
+    const now = new Date("2026-11-28T00:00:00Z");
+    const owned = { ...base, character_id: (await createCharacter(sql, "Owner")).id };
+    const original = await createEntry(sql, owned, now);
+    const [todo] = await listTodos(sql, {}, now);
+    const completed = await completeTodo(sql, todo.id, now, undefined, "plain");
+    if (!("run" in completed)) throw new Error("First check unexpectedly skipped.");
+    await expect(uncompleteTodo(sql, todo.id, completed.run.run_date, "plain")).resolves.toBe(true);
+    await expect(listRuns(sql, todo.id)).resolves.toMatchObject([{ id: completed.run.id, done: false, use_yn: "Y" }]);
+
+    await expect(editEntry(sql, original.root_id, original.id, { ...owned, clear_minutes: 8, target_count: 3 }, now))
+      .resolves.toEqual({ id: expect.any(String) });
+    await expect(getTodo(sql, todo.id)).resolves.toMatchObject({
+      entry_version_id: original.id, expected_minutes: 5, target_count: 1, is_done: false,
+    });
+    await expect(completeTodo(sql, todo.id, now, undefined, "plain")).resolves.toMatchObject({
+      run: { id: completed.run.id, done: true },
+      todo: { entry_version_id: original.id, expected_minutes: 5, target_count: 1, is_done: true },
+    });
+  }, 30_000);
+
+  it.each([
+    { runState: "none", visible: false },
+    { runState: "done", visible: true },
+    { runState: "undone", visible: false },
+  ])("preserves retirement behavior with run state $runState", async ({ runState, visible }) => {
+    const now = new Date("2026-11-28T00:00:00Z");
+    const owned = { ...base, character_id: (await createCharacter(sql, "Owner")).id };
+    const original = await createEntry(sql, owned, now);
+    const [todo] = await listTodos(sql, {}, now);
+    if (runState !== "none") await completeTodo(sql, todo.id, now);
+    if (runState === "undone") await uncompleteTodo(sql, todo.id, "2026-11-28");
+
+    await expect(deleteEntry(sql, original.root_id, now)).resolves.toBe(true);
+    expect((await getTodo(sql, todo.id)) !== null).toBe(visible);
+  }, 30_000);
 
   it("keeps the old row current when PostgreSQL rejects the replacement", async () => {
     const owned = { ...base, character_id: (await createCharacter(sql, "Owner")).id };

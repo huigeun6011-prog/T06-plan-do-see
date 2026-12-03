@@ -19,7 +19,7 @@ const weeklyEntry = { period_kind: "weekly" as const, clear_minutes: 5, reward_m
 describe("week data", () => {
   const sql = useTestDatabase();
 
-  it("fully syncs open todos, refreshes estimates on progressed todos, and retains progressed todos on deletion", async () => {
+  it("syncs todos without runs, freezes progressed todos, and retains them on registration deletion", async () => {
     const beforeWeek = new Date("2026-11-24T15:00:00Z");
     const character = await createCharacter(sql, "Hero");
     const base = { ...weeklyEntry, character_id: character.id, tags: ["mission"] };
@@ -45,7 +45,7 @@ describe("week data", () => {
     const synced = await read(current.root_id);
     expect(synced).toMatchObject([
       { id: openTodo.id, title: "Renamed", note: "new", expected_minutes: null, target_count: 4, entry_version_id: edited.id },
-      { id: partialTodo.id, title: "Partial", expected_minutes: 40, target_count: 2, done_n: 1 },
+      { id: partialTodo.id, title: "Partial", expected_minutes: 10, target_count: 2, entry_version_id: ready.id, done_n: 1 },
     ]);
     await expect(deleteEntry(sql, open.root_id, now)).resolves.toBe(true);
     await expect(deleteEntry(sql, ready.root_id, now)).resolves.toBe(true);
