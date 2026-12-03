@@ -9,6 +9,7 @@ import { completeTodo, listRuns } from "../db/runs";
 import { getTodo, listTodos } from "../db/todos";
 import { getLatestClosedWeekRetro, getPendingWeekRetro, getWeeklyRetro, getWeekRetroImprovement } from "../db/weekly-retro";
 import { todaySeoul } from "../lib/time";
+import { decisionRows } from "../lib/ui/retro";
 import type { Change } from "../lib/changes";
 import { useTestDatabase } from "./helpers/db";
 
@@ -297,6 +298,32 @@ describe("weekly retro", () => {
       expect.objectContaining({ entryId: partial.id, periodKind: "monthly", unitsDone: 2, unitsTarget: 3, blocked: true, status: "undone" }),
     ]);
     expect((await getWeeklyRetro(sql, following.root_id, after))?.allRows).toEqual([]);
+  });
+
+  it("provides exact duration on decision rows only for a single timestamped one-unit run", async () => {
+    const { week, caught, missed, noted, caughtTodo, missedTodo, notedTodo, add } = await setup();
+    const multi = await add("Multi", 2);
+    const multiTodo = (await listTodos(sql, { planRootId: week.root_id }, now)).find((todo) => todo.entry_id === multi.id)!;
+    const started_at = new Date("2026-12-02T20:00:00+09:00");
+    const ended_at = new Date("2026-12-02T20:17:18.700+09:00");
+    await completeTodo(sql, caughtTodo.id, now, { actual_minutes: 17, started_at, ended_at });
+    await completeTodo(sql, notedTodo.id, now, { actual_minutes: 12 });
+    await completeTodo(sql, multiTodo.id, now, { units: 2, actual_minutes: 17, started_at, ended_at });
+    await completeTodo(sql, missedTodo.id, now, { actual_minutes: 17, started_at, ended_at });
+    // Legacy one-unit history can have more than one clear on different days.
+    await sql`
+      INSERT INTO run_record (todo_id, run_date, actual_minutes, started_at, ended_at)
+      VALUES (${missedTodo.id}, '2026-12-01', 5, '2026-12-01T12:00:00+09:00', '2026-12-01T12:05:00+09:00')
+    `;
+
+    const retro = await getWeeklyRetro(sql, week.root_id, reset);
+    const candidates = decisionRows(retro?.rows ?? []);
+    expect(Object.fromEntries(candidates.map(({ entryId, exactMs }) => [entryId, exactMs]))).toEqual({
+      [caught.id]: 1_038_700,
+      [noted.id]: null,
+      [multi.id]: null,
+      [missed.id]: null,
+    });
   });
 
   it("offers a one-minute change per unit but excludes a difference that rounds to zero", async () => {
