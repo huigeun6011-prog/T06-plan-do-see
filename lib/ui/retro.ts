@@ -48,15 +48,14 @@ export const minutesTone = (diff: number | null): Tone => (!diff ? "" : diff > 0
 // The time chip is a signed number of minutes; the others are counts.
 export const chipText = (chips: WeekRetroChips, key: DrillValue): string => (key === "time" ? signed(chips.time) : String(chips[key]));
 
-// This week's result of one boss row, short because the tile has no name: `+4분` (red), `−3분` (blue), `30분`, `미완료`, `막힘`.
-export function rowLine(row: Pick<WeekRetroTodo, "status" | "actualMinutes" | "diffMinutes" | "blocked">): { text: string; tone: Tone } {
-  const m = RETRO_OVERLAY_TEXT.minutes;
-  const diff = row.diffMinutes === null ? "" : `${signed(row.diffMinutes)}${m}`;
+// This week's result under a tile: `완료`, `막힘` (not finished), `+4분` (late, red), `−3분` (fast, blue).
+export function rowLine(row: Pick<WeekRetroTodo, "status" | "diffMinutes">): { text: string; tone: Tone } {
+  const diff = row.diffMinutes === null ? "" : `${signed(row.diffMinutes)}${RETRO_OVERLAY_TEXT.minutes}`;
   switch (row.status) {
     case "late": return { text: diff, tone: "late" };
     case "early": return { text: diff, tone: "fast" };
-    case "undone": return row.blocked ? { text: RETRO_OVERLAY_TEXT.blocked, tone: "blocked" } : { text: RETRO_TEXT.undone, tone: "" };
-    default: return { text: row.actualMinutes === null ? RETRO_OVERLAY_TEXT.done : `${row.actualMinutes}${m}`, tone: "" };
+    case "undone": return { text: RETRO_OVERLAY_TEXT.blocked, tone: "blocked" };
+    default: return { text: RETRO_OVERLAY_TEXT.done, tone: "" };
   }
 }
 

@@ -48,13 +48,12 @@ describe("overlay text and filters", () => {
   it("tones: slower red, faster blue, equal none", () => {
     expect([minutesTone(4), minutesTone(-2), minutesTone(0), minutesTone(null)]).toEqual(["late", "fast", "", ""]);
   });
-  it("row lines are short because tiles have no names", () => {
+  it("row lines under a tile", () => {
     expect(rowLine(row())).toEqual({ text: "+2분", tone: "late" });
     expect(rowLine(row({ status: "early", diffMinutes: -3 }))).toEqual({ text: "−3분", tone: "fast" });
-    expect(rowLine(row({ status: "on-time", actualMinutes: 30 }))).toEqual({ text: "30분", tone: "" });
-    expect(rowLine(row({ status: "untimed", actualMinutes: null }))).toEqual({ text: "완료", tone: "" });
-    expect(rowLine(row({ status: "undone", blocked: true, actualMinutes: null }))).toEqual({ text: "막힘", tone: "blocked" });
-    expect(rowLine(row({ status: "undone", blocked: false }))).toEqual({ text: "미완료", tone: "" });
+    expect(rowLine(row({ status: "on-time" }))).toEqual({ text: "완료", tone: "" });
+    expect(rowLine(row({ status: "untimed" }))).toEqual({ text: "완료", tone: "" });
+    expect(rowLine(row({ status: "undone", blocked: false }))).toEqual({ text: "막힘", tone: "blocked" });
   });
   it("previous week text", () => {
     expect(previousText(null)).toBe("전주 —");

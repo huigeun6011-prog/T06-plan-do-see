@@ -19,8 +19,6 @@ export const RETRO_OVERLAY_TEXT = {
   nextWeek: "다음 주",
   close: "닫기",
   decide: "등록 시간, 바꿀까요?",
-  before: "기존",
-  lastWeek: "지난주",
   previous: "전주",
   skip: "넘기기",
   apply: "적용",

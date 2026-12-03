@@ -6,8 +6,8 @@ import { applyChanges } from "../../lib/ui/apply-client";
 import { nextFocusIndex } from "../../lib/ui/leave";
 import { koMessage } from "../../lib/ui/messages";
 import {
-  DRILL_VALUES, chipText, faceLetters, filterGroups, groupCandidates, minutesTone, overlayChanges, overlayChoices, previousText, rowLine, clampMinutes,
-  type DrillValue, type OverlayChoice, type RetroOverlay,
+  DRILL_VALUES, chipText, faceLetters, filterGroups, groupCandidates, minutesTone, overlayChanges, overlayChoices, rowLine, clampMinutes,
+  type DrillValue, type OverlayChoice, type Tone, type RetroOverlay,
 } from "../../lib/ui/retro";
 import { RETRO_OVERLAY_TEXT as T } from "../../lib/ui/retro-text";
 import { CharacterFace } from "../components/CharacterFace";
@@ -28,10 +28,19 @@ function Tile({ title, isBoss, icons }: { title: string; isBoss: boolean; icons:
   );
 }
 
-type CardProps = { name: string | null; color: string | null; jobKey: string | null; children: React.ReactNode };
-function Card({ name, color, jobKey, children }: CardProps) { // same grammar as the home character card
+// The timer icon of the home cell with minutes beside it (blank when there is no number, so tiles keep their height).
+function Clock({ minutes, tone }: { minutes: number | null; tone?: Tone }) {
   return (
-    <section className="pd-rgrp" style={color ? ({ "--cc": color } as CSSProperties) : undefined} aria-label={name ?? undefined}>
+    <span className="pd-tm" data-tone={tone || undefined} aria-hidden="true">
+      {minutes === null ? null : <><svg viewBox="0 0 12 12"><circle cx="6" cy="7" r="4" /><path d="M6 7V4.8M4.5 1.2h3" /></svg>{minutes}{T.minutes}</>}
+    </span>
+  );
+}
+
+type CardProps = { name: string | null; color: string | null; jobKey: string | null; flat?: boolean; children: React.ReactNode };
+function Card({ name, color, jobKey, flat, children }: CardProps) { // same grammar as the home character card
+  return (
+    <section className="pd-rgrp" data-flat={flat ? "1" : undefined} style={color ? ({ "--cc": color } as CSSProperties) : undefined} aria-label={name ?? undefined}>
       <div className="pd-rpor"><CharacterFace name={name ?? ""} jobKey={jobKey} />{name && <span className="pd-rjob" title={name}>{name}</span>}</div>
       <div className="pd-rbl">{children}</div>
     </section>
@@ -70,19 +79,20 @@ function Decision({ retro, icons, colors, locked, onBusy, onDecided }: { retro: 
     <div className="pd-rdec" aria-busy={busy || undefined}>
       <h2 className="pd-rh">{T.decide}</h2>
       {groupCandidates(retro.decisionRows).map((g) => (
-        <Card key={g.characterId} name={g.characterName} color={colors.get(g.characterId) ?? g.characterColor} jobKey={jobs.get(g.characterId) ?? null}>
+        <Card flat key={g.characterId} name={g.characterName} color={colors.get(g.characterId) ?? g.characterColor} jobKey={jobs.get(g.characterId) ?? null}>
           {g.rows.map((r) => {
             const c = choices[r.entryId];
             const tone = minutesTone(r.registrationDiffMinutes);
             return (
               <div key={r.entryId} className="pd-rrow2" data-off={c.on ? undefined : "1"}>
-                <Tile title={r.title} isBoss icons={icons} />
-                <span className="pd-rtx" data-tone={tone || undefined}>{`${T.before} ${r.registeredMinutes}${T.minutes} → ${T.lastWeek} ${r.actualMinutesPerUnit}${T.minutes}`}</span>
-                <span className="pd-rctl">
+                <span className="pd-rcol"><Clock minutes={r.registeredMinutes} /><Tile title={r.title} isBoss icons={icons} /></span>
+                <span className="pd-rarrow" aria-hidden="true">→</span>
+                <span className="pd-rcol">
+                  <Clock minutes={r.actualMinutesPerUnit} tone={tone} />
+                  <Tile title={r.title} isBoss icons={icons} />
                   <Stepper label={r.title} value={c.minutes} min={1} max={10000} disabled={!c.on} onChange={(n) => set(r.entryId, { minutes: clampMinutes(n) })} />
-                  <span className="pd-rtx">{T.minutes}</span>
-                  <button type="button" role="checkbox" aria-checked={c.on} aria-label={`${r.title} ${T.apply}`} className="pd-rck" onClick={() => set(r.entryId, { on: !c.on })} />
                 </span>
+                <button type="button" role="checkbox" aria-checked={c.on} aria-label={`${r.title} ${T.apply}`} className="pd-rck" onClick={() => set(r.entryId, { on: !c.on })} />
               </div>
             );
           })}
@@ -187,10 +197,10 @@ export function RetroOverlayView({ startId, icons, colors, locked, onClose, onDe
                   {g.rows.map((r) => {
                     const line = rowLine(r);
                     return (
-                      <div key={r.todoId} className="pd-rtile">
+                      <div key={r.todoId} className="pd-rt2">
+                        <Clock minutes={r.actualMinutes} />
                         <Tile title={r.title} isBoss={r.isBoss} icons={iconMap} />
                         <span className="pd-rtx" data-tone={line.tone || undefined}>{line.text}</span>
-                        <span className="pd-rtx pd-dim">{previousText(r.previous)}</span>
                       </div>
                     );
                   })}
