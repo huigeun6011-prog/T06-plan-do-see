@@ -33,3 +33,6 @@ coverage/
 
 # Private test images (game screenshots), kept in the folder but never tracked
 tests/private-fixtures/
+
+# large original images to process (human drops files here)
+raw-assets/
